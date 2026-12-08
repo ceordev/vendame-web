@@ -11,18 +11,15 @@ import {
   ChevronDown,
   Menu,
   X,
-  Smartphone,
   Download,
   Store,
 } from "lucide-react";
 import { useShop } from "./providers";
-export function Brand() {
+export function Brand({ onDark = false }: { onDark?: boolean }) {
   return (
-    <span className="brand">
-      <span className="brand-icon">
-        <ShoppingBag size={23} strokeWidth={2.5} />
-      </span>
-      vendame<span className="brand-period">.</span>
+    <span className={`brand${onDark ? " brand-on-dark" : ""}`} role="img" aria-label="Véndame">
+      <img src="/brand/isotipo.webp" alt="" width={40} height={40} />
+      <span className="brand-wordmark">véndame</span>
     </span>
   );
 }
@@ -169,8 +166,7 @@ export function Footer() {
         aria-labelledby="app-download-title"
       >
         <div className="app-download-symbol" aria-hidden="true">
-          <Smartphone size={54} strokeWidth={1.4} />
-          <span>✦</span>
+          <img src="/brand/icon-192.png" alt="" width={80} height={80} />
         </div>
         <div className="app-download-copy">
           <span className="eyebrow">VENDAME, DONDE VAYAS</span>

@@ -158,32 +158,17 @@ textarea:focus {
   align-items: center;
   gap: 42px;
 }
-.brand {
-  display: inline-flex;
-  align-items: center;
-  color: var(--primary);
-  font-size: 32px;
-  letter-spacing: -1.8px;
-  font-weight: 700;
-  white-space: nowrap;
-  gap: 9px;
+@font-face {
+  font-family: "Sniglet";
+  src: url("/fonts/sniglet/Sniglet-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
 }
-.brand-icon {
-  width: 37px;
-  height: 40px;
-  background: var(--primary);
-  border-radius: 11px 11px 13px 13px;
-  color: white;
-  display: grid;
-  place-items: center;
-  transform: rotate(-7deg);
-}
-.brand-icon svg {
-  transform: rotate(7deg);
-}
-.brand-period {
-  margin-left: -8px;
-}
+.brand { display: inline-flex; align-items: center; gap: 9px; color: var(--primary); white-space: nowrap; }
+.brand img { display: block; width: 40px; height: 40px; flex-shrink: 0; }
+.brand-wordmark { font-family: "Sniglet", sans-serif; font-size: 32px; font-weight: 400; line-height: 1.1; letter-spacing: 0; }
+.brand-on-dark { color: #fff; }
 .header-search {
   border: 1px solid #e9e5ef;
   border-radius: 10px;
@@ -1075,17 +1060,9 @@ textarea:focus {
   gap: 35px;
   padding-bottom: 35px;
 }
-.footer .brand {
-  font-size: 26px;
-}
-.footer .brand-icon {
-  width: 29px;
-  height: 32px;
-  border-radius: 9px;
-}
-.footer .brand-icon svg {
-  width: 19px;
-}
+
+
+
 .footer-grid p {
   font-size: 12px;
   color: #8b8197;
@@ -1967,13 +1944,8 @@ select {
     padding-top: 17px;
     padding-bottom: 15px;
   }
-  .brand {
-    font-size: 28px;
-  }
-  .brand-icon {
-    height: 34px;
-    width: 32px;
-  }
+
+
   .header-search {
     order: 3;
     max-width: none;
@@ -3858,4 +3830,12 @@ select {
     transition: none !important;
     animation: none !important;
   }
+}
+
+.footer .brand-wordmark { font-size: 28px; }
+.footer .brand img { width: 34px; height: 34px; }
+.app-download-symbol img { display: block; border-radius: 20px; }
+@media(max-width:600px) {
+  .header .brand-wordmark { font-size: 27px; }
+  .header .brand img { width: 34px; height: 34px; }
 }
