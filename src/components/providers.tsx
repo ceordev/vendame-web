@@ -1,0 +1,454 @@
+"use client";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import type { User } from "@supabase/supabase-js";
+import { getSupabase } from "@/lib/supabase";
+import { mapProduct, productSelect } from "@/lib/product-mapper";
+import type { CartItem, Product, Variant } from "@/lib/types";
+import { Check, X } from "lucide-react";
+const guestKey = "vendame-guest-cart";
+const uuid = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
+function readGuest(): CartItem[] {
+  try {
+    const data = JSON.parse(localStorage.getItem(guestKey) || "[]");
+    return Array.isArray(data)
+      ? data.filter(
+          (i) =>
+            uuid.test(i?.product?.id) &&
+            uuid.test(i?.product?.store?.id) &&
+            Number.isInteger(i.quantity) &&
+            i.quantity > 0,
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+function saveGuest(items: CartItem[]) {
+  try {
+    localStorage.setItem(guestKey, JSON.stringify(items));
+  } catch {
+    /* Browser storage may be unavailable. */
+  }
+}
+type State = {
+  user: User | null;
+  ready: boolean;
+  cartReady: boolean;
+  cartError: string;
+  cart: CartItem[];
+  pendingGuest: CartItem[];
+  favorites: string[];
+  notice: (message: string) => void;
+  toggleFavorite: (p: Product) => Promise<void>;
+  addCart: (
+    p: Product,
+    quantity: number,
+    variant?: Variant,
+    color?: string,
+  ) => Promise<boolean>;
+  removeCart: (key: string) => Promise<void>;
+  clearCart: () => Promise<void>;
+  restoreGuestCart: () => Promise<void>;
+  refreshCart: () => Promise<void>;
+};
+const Context = createContext<State | null>(null);
+export function useShop() {
+  const ctx = useContext(Context);
+  if (!ctx) throw new Error("Shop provider missing");
+  return ctx;
+}
+export function Providers({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [ready, setReady] = useState(false);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartReady, setCartReady] = useState(false);
+  const [cartError, setCartError] = useState("");
+  const [pendingGuest, setPendingGuest] = useState<CartItem[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [toast, setToast] = useState("");
+  const currentUser = useRef<string | null>(null);
+  const mutating = useRef(false);
+  const notice = useCallback((text: string) => setToast(text), []);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(""), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  const refreshCart = useCallback(async () => {
+    const db = getSupabase();
+    const id = currentUser.current;
+    if (!db || !id) return;
+    setCartError("");
+    try {
+      const { data: ownCart, error: cartFailure } = await db
+        .from("carts")
+        .select("id,store_id,stores!carts_store_id_fkey(id,name,currency_code)")
+        .eq("buyer_id", id)
+        .maybeSingle();
+      if (cartFailure) throw cartFailure;
+      if (!ownCart) {
+        if (currentUser.current === id) {
+          setCart([]);
+          setCartReady(true);
+        }
+        return;
+      }
+      const { data, error } = await db
+        .from("cart_items")
+        .select(
+          `id,product_id,quantity,selected_color,variant_id,products!cart_items_product_id_fkey(${productSelect})`,
+        )
+        .eq("cart_id", ownCart.id);
+      if (error) throw error;
+      if (currentUser.current !== id) return;
+      setCart(
+        (data || []).map((row) => {
+          if (!row.products) {
+            const store = ownCart.stores as unknown as {
+              name?: string;
+              currency_code?: string;
+            } | null;
+            return {
+              key: row.id,
+              quantity: row.quantity,
+              unavailable: true,
+              product: {
+                id: row.product_id,
+                title: "Publicación no disponible",
+                description:
+                  "Esta publicación fue retirada, está en revisión o ya no está disponible para tu cuenta.",
+                price: 0,
+                category: "",
+                condition: "",
+                stock: 0,
+                images: [],
+                colors: [],
+                variants: [],
+                shipping: false,
+                shippingCost: 0,
+                store: {
+                  id: ownCart.store_id,
+                  name: store?.name || "Tienda del carrito",
+                  city: "",
+                  description: "",
+                  verified: false,
+                  rating: 0,
+                  reviews: 0,
+                  currency: store?.currency_code || "BOB",
+                },
+              },
+            };
+          }
+          const product = mapProduct(
+            row.products as unknown as Record<string, unknown>,
+          );
+          return {
+            key: row.id,
+            product,
+            quantity: row.quantity,
+            color: row.selected_color || undefined,
+            variant: product.variants.find((v) => v.id === row.variant_id),
+            unavailable:
+              product.stock <= 0 ||
+              !product.visible ||
+              product.moderation !== "approved" ||
+              (!!row.variant_id &&
+                !product.variants.some(
+                  (v) => v.id === row.variant_id && v.stock >= row.quantity,
+                )),
+          };
+        }),
+      );
+    } catch {
+      if (currentUser.current === id)
+        setCartError(
+          "No se pudo cargar tu carrito. Vuelve a intentarlo antes de continuar.",
+        );
+    } finally {
+      if (currentUser.current === id) setCartReady(true);
+    }
+  }, []);
+  useEffect(() => {
+    const db = getSupabase();
+    if (!db) {
+      setReady(true);
+      return;
+    }
+    const { data } = db.auth.onAuthStateChange((_event, session) => {
+      const next = session?.user || null;
+      currentUser.current = next?.id || null;
+      setUser((previous) => (previous?.id === next?.id ? previous : next));
+      setReady(true);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    let active = true;
+    setCart([]);
+    setFavorites([]);
+    setCartError("");
+    setCartReady(false);
+    const guest = readGuest();
+    saveGuest(guest);
+    currentUser.current = user?.id || null;
+    if (!user) {
+      setCart(guest);
+      setPendingGuest([]);
+      setCartReady(true);
+      try {
+        const ids = JSON.parse(
+          localStorage.getItem("vendame-favorites") || "[]",
+        );
+        setFavorites(
+          Array.isArray(ids)
+            ? ids.filter((id) => typeof id === "string" && uuid.test(id))
+            : [],
+        );
+      } catch {
+        setFavorites([]);
+      }
+    } else {
+      setPendingGuest(guest);
+      void refreshCart();
+      getSupabase()!
+        .from("wishlist_items")
+        .select("product_id")
+        .eq("profile_id", user.id)
+        .then(({ data, error }) => {
+          if (active) {
+            if (error) notice("No se pudieron cargar tus favoritos.");
+            else setFavorites((data || []).map((row) => row.product_id));
+          }
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [user, ready, refreshCart, notice]);
+  async function toggleFavorite(p: Product) {
+    const id = currentUser.current;
+    const removing = favorites.includes(p.id);
+    try {
+      if (id) {
+        const db = getSupabase()!;
+        const { error } = removing
+          ? await db
+              .from("wishlist_items")
+              .delete()
+              .eq("profile_id", id)
+              .eq("product_id", p.id)
+          : await db
+              .from("wishlist_items")
+              .upsert({ profile_id: id, product_id: p.id });
+        if (error) throw error;
+      }
+      if (currentUser.current !== id) return;
+      const next = removing
+        ? favorites.filter((key) => key !== p.id)
+        : [...favorites, p.id];
+      setFavorites(next);
+      if (!id) {
+        try {
+          localStorage.setItem("vendame-favorites", JSON.stringify(next));
+        } catch {
+          notice(
+            "Favorito guardado para esta visita. Tu navegador no permite conservarlo.",
+          );
+          return;
+        }
+      }
+      notice(
+        removing
+          ? "Producto eliminado de tus favoritos"
+          : "Producto guardado en tus favoritos",
+      );
+    } catch {
+      notice("No se pudo guardar el cambio en favoritos.");
+    }
+  }
+  async function addCart(
+    p: Product,
+    quantity: number,
+    variant?: Variant,
+    color?: string,
+  ) {
+    if (mutating.current || !cartReady || cartError) {
+      notice("Espera a que se cargue el carrito o vuelve a intentarlo.");
+      return false;
+    }
+    if (
+      !Number.isInteger(quantity) ||
+      quantity < 1 ||
+      quantity > (variant?.stock ?? p.stock)
+    ) {
+      notice("Revisa la cantidad disponible.");
+      return false;
+    }
+    if (p.store.ownerId === user?.id) {
+      notice("No puedes comprar productos de tu propia tienda.");
+      return false;
+    }
+    if (cart.length && cart[0].product.store.id !== p.store.id) {
+      notice(
+        "Tu carrito pertenece a otra tienda. Completa la solicitud o vacíalo antes de cambiar de vendedor.",
+      );
+      return false;
+    }
+    mutating.current = true;
+    try {
+      if (user) {
+        const { error } = await getSupabase()!.rpc("add_item_to_cart", {
+          p_product_id: p.id,
+          p_variant_id: variant?.id || null,
+          p_color: color || null,
+          p_quantity: quantity,
+        });
+        if (error) throw error;
+        await refreshCart();
+      } else {
+        const key = [p.id, variant?.id, color].filter(Boolean).join(":");
+        const existing = cart.find((i) => i.key === key);
+        if (
+          (existing?.quantity || 0) + quantity >
+          (variant?.stock ?? p.stock)
+        ) {
+          notice("Ya tienes la cantidad disponible en tu carrito.");
+          return false;
+        }
+        const next = existing
+          ? cart.map((i) =>
+              i.key === key ? { ...i, quantity: i.quantity + quantity } : i,
+            )
+          : [...cart, { key, product: p, variant, color, quantity }];
+        setCart(next);
+        saveGuest(next);
+      }
+      notice("Producto añadido al carrito");
+      return true;
+    } catch {
+      notice(
+        "No se pudo añadir el producto. Revisa el stock, la disponibilidad o tu sesión.",
+      );
+      return false;
+    } finally {
+      mutating.current = false;
+    }
+  }
+  async function removeCart(key: string) {
+    if (mutating.current) return;
+    mutating.current = true;
+    try {
+      if (user) {
+        const { error } = await getSupabase()!
+          .from("cart_items")
+          .delete()
+          .eq("id", key);
+        if (error) throw error;
+        await refreshCart();
+      } else {
+        const next = cart.filter((i) => i.key !== key);
+        setCart(next);
+        saveGuest(next);
+      }
+    } catch {
+      notice("No se pudo eliminar el producto.");
+    } finally {
+      mutating.current = false;
+    }
+  }
+  async function clearCart() {
+    if (mutating.current) return;
+    mutating.current = true;
+    try {
+      if (user) {
+        const { error } = await getSupabase()!.rpc("clear_my_cart");
+        if (error) throw error;
+        await refreshCart();
+      } else {
+        setCart([]);
+        saveGuest([]);
+      }
+      notice("Carrito vaciado");
+    } catch {
+      notice("No se pudo vaciar el carrito.");
+    } finally {
+      mutating.current = false;
+    }
+  }
+  async function restoreGuestCart() {
+    if (!user || mutating.current || !pendingGuest.length) return;
+    if (
+      cart.length &&
+      cart[0].product.store.id !== pendingGuest[0].product.store.id
+    ) {
+      notice(
+        "La selección guardada pertenece a otra tienda. Completa o vacía el carrito actual para recuperarla.",
+      );
+      return;
+    }
+    mutating.current = true;
+    const remaining = [...pendingGuest];
+    try {
+      while (remaining.length) {
+        const item = remaining[0];
+        const { error } = await getSupabase()!.rpc("add_item_to_cart", {
+          p_product_id: item.product.id,
+          p_variant_id: item.variant?.id || null,
+          p_color: item.color || null,
+          p_quantity: item.quantity,
+        });
+        if (error) throw error;
+        remaining.shift();
+        saveGuest(remaining);
+        setPendingGuest([...remaining]);
+      }
+      notice("Selección guardada añadida a tu carrito");
+    } catch {
+      notice(
+        "Algunos productos no se pudieron recuperar. El stock o la publicación pueden haber cambiado. Los pendientes siguen guardados.",
+      );
+    } finally {
+      await refreshCart();
+      mutating.current = false;
+    }
+  }
+  return (
+    <Context.Provider
+      value={{
+        user,
+        ready,
+        cartReady,
+        cartError,
+        cart,
+        pendingGuest,
+        favorites,
+        notice,
+        toggleFavorite,
+        addCart,
+        removeCart,
+        clearCart,
+        restoreGuestCart,
+        refreshCart,
+      }}
+    >
+      {children}
+      {toast && (
+        <div className="toast" role="status">
+          <Check size={19} />
+          <span>{toast}</span>
+          <button aria-label="Cerrar aviso" onClick={() => setToast("")}>
+            <X size={18} />
+          </button>
+        </div>
+      )}
+    </Context.Provider>
+  );
+}

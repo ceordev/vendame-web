@@ -1,0 +1,428 @@
+"use client";
+import { useState } from "react";
+import {
+  categories,
+  categoryLabel,
+  type Product,
+  type Variant,
+} from "@/lib/types";
+import { getSupabase } from "@/lib/supabase";
+import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
+import { ProductImage } from "./product-card";
+import { useShop } from "./providers";
+export function ProductEditor({
+  storeId,
+  product,
+  onSaved,
+  onCancel,
+}: {
+  storeId: string;
+  product?: Product;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [images, setImages] = useState(product?.images || []);
+  const [variants, setVariants] = useState<Variant[]>(product?.variants || []);
+  const { notice } = useShop();
+  function changeVariant(index: number, patch: Partial<Variant>) {
+    setVariants((current) =>
+      current.map((v, i) => (i === index ? { ...v, ...patch } : v)),
+    );
+  }
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setError("");
+    const form = new FormData(event.currentTarget);
+    const files = (form.getAll("images") as File[]).filter((file) => file.size);
+    if (images.length + files.length < 1 || images.length + files.length > 4) {
+      setError("El producto necesita entre 1 y 4 fotografías.");
+      return;
+    }
+    setBusy(true);
+    const uploaded: UploadedImage[] = [];
+    let createdId: string | undefined;
+    try {
+      const db = getSupabase()!;
+      const payload = {
+        title: String(form.get("title")).trim(),
+        description: String(form.get("description")).trim(),
+        price: Number(form.get("price")),
+        category: String(form.get("category")),
+        condition: String(form.get("condition")),
+        stock: Number(form.get("stock")),
+        shipping_cost: Number(form.get("shipping_cost")),
+        allows_national_shipping: form.has("shipping"),
+        is_unique_item: form.has("unique"),
+        is_visible: form.has("visible"),
+        available_colors: String(form.get("colors") || "")
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean),
+      };
+      if (
+        !Number.isFinite(payload.price) ||
+        payload.price <= 0 ||
+        !Number.isInteger(payload.stock) ||
+        payload.stock < 0
+      )
+        throw new Error("Revisa el precio y el inventario.");
+      if (
+        variants.some(
+          (v) =>
+            !v.name.trim() ||
+            !Number.isFinite(v.price) ||
+            v.price <= 0 ||
+            !Number.isInteger(v.stock) ||
+            v.stock < 0,
+        )
+      )
+        throw new Error(
+          "Revisa el nombre, precio e inventario de cada variante.",
+        );
+      for (const file of files)
+        uploaded.push(await uploadImage(file, "products"));
+      const variantPayload = [];
+      for (const [index, variant] of variants.entries()) {
+        const photo = form.get(`variant-image-${index}`) as File;
+        const image = photo?.size
+          ? await uploadImage(photo, "products")
+          : undefined;
+        if (image) uploaded.push(image);
+        variantPayload.push({
+          id: variant.id || null,
+          name: variant.name.trim(),
+          available_colors: variant.colors.map((c) => c.trim()).filter(Boolean),
+          description: variant.description || null,
+          image_url: image?.url || variant.image || null,
+          price: variant.price,
+          stock: variant.stock,
+        });
+      }
+      let id = product?.id;
+      if (!id) {
+        const { data, error } = await db
+          .from("products")
+          .insert({ ...payload, store_id: storeId, is_visible: false })
+          .select("id")
+          .single();
+        if (error) throw error;
+        id = data.id;
+        createdId = id;
+      }
+      const { error } = await db.rpc("save_my_product_editor", {
+        p_product_id: id,
+        p_product: payload,
+        p_images: [
+          ...images,
+          ...uploaded.slice(0, files.length).map((i) => i.url),
+        ],
+        p_variants: variantPayload,
+      });
+      if (error) throw error;
+      notice(
+        "Producto guardado. Los cambios de contenido se revisan antes de mostrarse en el catálogo.",
+      );
+      onSaved();
+    } catch (e) {
+      if (createdId)
+        await getSupabase()!.from("products").delete().eq("id", createdId);
+      await Promise.allSettled(
+        uploaded.map((image) => deleteImage(image, "products")),
+      );
+      setError(
+        e instanceof Error
+          ? e.message
+          : "No se pudo guardar el producto. Revisa los datos, el cupo y la conexión.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="inventory-editor">
+      <div className="section-title">
+        <h2>{product ? "Editar producto" : "Publicar un producto"}</h2>
+        <button className="text-link" disabled={busy} onClick={onCancel}>
+          Cerrar editor
+        </button>
+      </div>
+      <form className="content-card form-stack" onSubmit={save}>
+        <fieldset disabled={busy}>
+          <label>
+            Título
+            <input
+              name="title"
+              defaultValue={product?.title}
+              minLength={6}
+              maxLength={120}
+              required
+            />
+          </label>
+          <label>
+            Descripción
+            <textarea
+              name="description"
+              defaultValue={product?.description}
+              minLength={12}
+              maxLength={5000}
+              rows={5}
+              required
+            />
+          </label>
+          <div className="form-grid">
+            <label>
+              Categoría
+              <select name="category" defaultValue={product?.category} required>
+                {categories.slice(1).map((c) => (
+                  <option key={c} value={c}>
+                    {categoryLabel(c)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Condición
+              <select
+                name="condition"
+                defaultValue={
+                  (
+                    {
+                      Nuevo: "new",
+                      Usado: "used",
+                      "Como nuevo": "refurbished",
+                    } as Record<string, string>
+                  )[product?.condition || "Nuevo"]
+                }
+              >
+                <option value="new">Nuevo</option>
+                <option value="refurbished">Como nuevo</option>
+                <option value="used">Usado</option>
+              </select>
+            </label>
+            <label>
+              Precio
+              <input
+                name="price"
+                type="number"
+                step="0.01"
+                min="0.01"
+                defaultValue={product?.price}
+                required
+              />
+            </label>
+            <label>
+              Unidades disponibles
+              <input
+                name="stock"
+                type="number"
+                min="0"
+                max="99999"
+                defaultValue={product?.stock ?? 1}
+                required
+              />
+            </label>
+          </div>
+          <label>
+            Colores disponibles (separados por coma)
+            <input
+              name="colors"
+              defaultValue={product?.colors.join(", ")}
+              maxLength={300}
+            />
+          </label>
+          <label>
+            Fotografías (hasta 4 en total)
+            <input
+              name="images"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+            />
+          </label>
+          <div className="editor-images">
+            {images.map((url) => (
+              <div key={url}>
+                <ProductImage src={url} alt="Fotografía del producto" />
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => setImages(images.filter((i) => i !== url))}
+                >
+                  Quitar fotografía
+                </button>
+              </div>
+            ))}
+          </div>
+          <label className="check-label">
+            <input
+              type="checkbox"
+              name="shipping"
+              defaultChecked={product?.shipping ?? true}
+            />
+            Acepto envíos nacionales
+          </label>
+          <label>
+            Costo referencial de envío
+            <input
+              name="shipping_cost"
+              type="number"
+              min="0"
+              step="0.01"
+              defaultValue={product?.shippingCost ?? 0}
+              required
+            />
+          </label>
+          <label className="check-label">
+            <input
+              type="checkbox"
+              name="unique"
+              defaultChecked={product?.unique}
+            />
+            Es una pieza única
+          </label>
+          <label className="check-label">
+            <input
+              type="checkbox"
+              name="visible"
+              defaultChecked={product?.visible ?? true}
+            />
+            Solicitar publicación en el catálogo
+          </label>
+          <h3>Variantes</h3>
+          <p className="field-hint">
+            Hasta 3 opciones con precio y stock propios. Cuando hay variantes,
+            su inventario se suma para calcular el total.
+          </p>
+          {variants.map((variant, index) => (
+            <div className="variant-editor" key={variant.id || index}>
+              <label>
+                Nombre de variante
+                <input
+                  value={variant.name}
+                  maxLength={80}
+                  required
+                  onChange={(e) =>
+                    changeVariant(index, { name: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Descripción de la variante
+                <textarea
+                  value={variant.description || ""}
+                  maxLength={500}
+                  onChange={(e) =>
+                    changeVariant(index, { description: e.target.value })
+                  }
+                />
+              </label>
+              {variant.image && (
+                <div className="editor-images">
+                  <div>
+                    <ProductImage src={variant.image} alt={variant.name} />
+                  </div>
+                </div>
+              )}
+              <label>
+                Fotografía de la variante (opcional)
+                <input
+                  name={`variant-image-${index}`}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                />
+              </label>
+              <div className="form-grid">
+                <label>
+                  Precio de variante
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={variant.price}
+                    required
+                    onChange={(e) =>
+                      changeVariant(index, { price: Number(e.target.value) })
+                    }
+                  />
+                </label>
+                <label>
+                  Stock de variante
+                  <input
+                    type="number"
+                    min="0"
+                    max="99999"
+                    value={variant.stock}
+                    required
+                    onChange={(e) =>
+                      changeVariant(index, { stock: Number(e.target.value) })
+                    }
+                  />
+                </label>
+              </div>
+              <label>
+                Colores de variante
+                <input
+                  value={variant.colors.join(", ")}
+                  onChange={(e) =>
+                    changeVariant(index, {
+                      colors: e.target.value.split(",").map((c) => c.trim()),
+                    })
+                  }
+                />
+              </label>
+              <button
+                type="button"
+                className="text-link"
+                onClick={() =>
+                  setVariants(variants.filter((_, i) => i !== index))
+                }
+              >
+                Quitar variante
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            disabled={variants.length >= 3}
+            className="button outlined"
+            onClick={() =>
+              setVariants([
+                ...variants,
+                {
+                  id: "",
+                  name: "",
+                  price: product?.price || 1,
+                  stock: 1,
+                  colors: [],
+                },
+              ])
+            }
+          >
+            Añadir variante
+          </button>
+        </fieldset>
+        {error && (
+          <p className="form-status form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="action-row">
+          <button className="button primary" disabled={busy}>
+            {busy ? "Guardando producto…" : "Guardar producto"}
+          </button>
+          <button
+            type="button"
+            className="button outlined"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}

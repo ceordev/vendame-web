@@ -1,0 +1,675 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { MessageCircle, Send, Store, Paperclip } from "lucide-react";
+import { getSupabase } from "@/lib/supabase";
+import { first } from "@/lib/orders";
+import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
+import { useShop } from "./providers";
+import { ActionForm } from "./action-form";
+import { ProtectedImage } from "./protected-image";
+import {
+  PurchaseCard,
+  OfferCard,
+  type PurchaseRequest,
+  type CustomOffer,
+} from "./purchase-card";
+type Thread = {
+  id: string;
+  name: string;
+  buyer_id: string;
+  store_id: string;
+  owner_id: string;
+  unread: number;
+  recipient?: string;
+  verified: boolean;
+};
+type Message = {
+  id: string;
+  sender_id: string;
+  content: string;
+  created_at: string;
+  image_url?: string;
+  message_type?: string;
+  event_type?: string;
+  system_order_id?: string;
+  products?: {
+    id: string;
+    title: string;
+    price: number;
+    stores: { currency_code: string };
+  };
+  direct_purchase_requests: PurchaseRequest[];
+  custom_offers: CustomOffer[];
+};
+const messageSelect = `id,sender_id,content,created_at,image_url,message_type,event_type,system_order_id,products!chat_messages_referenced_product_id_fkey(id,title,price,stores(currency_code)),direct_purchase_requests(id,currency_code,product_id,quantity,unit_price,shipping_amount,subtotal,total_amount,terms_version,buyer_accepted_version,status,order_id,delivery_method,local_delivery_mode,delivery_notes,products(title),direct_purchase_request_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal)),custom_offers(id,currency_code,product_id,quantity,unit_price,shipping_amount,total_amount,note,status,expires_at,accepted_order_id,products(title))`;
+export function Messages() {
+  const { user, ready, notice } = useShop();
+  const params = useSearchParams();
+  const requestedConversation = params.get("conversacion") || "";
+  const [threads, setThreads] = useState<Thread[]>([]);
+  const [active, setActive] = useState(params.get("conversacion") || "");
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [text, setText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [messageError, setMessageError] = useState("");
+  const [blocked, setBlocked] = useState(false);
+  const [hasOlder, setHasOlder] = useState(false);
+  const [olderBusy, setOlderBusy] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [inventory, setInventory] = useState<{ id: string; title: string }[]>(
+    [],
+  );
+  const [moreThreads, setMoreThreads] = useState(false);
+  const threadCursor = useRef<{
+    id: string;
+    created_at?: string;
+  } | null>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
+  const thread = threads.find((t) => t.id === active);
+  const seller = thread?.owner_id === user?.id;
+  const loadThreads = useCallback(
+    async (append = false) => {
+      if (!user) return;
+      setLoading(true);
+      setError("");
+      try {
+        const db = getSupabase()!;
+        const { data: page, error } = await db.rpc("get_chat_inbox_page", {
+          p_limit: 40,
+          p_before: append ? threadCursor.current?.created_at || null : null,
+          p_before_id: append ? threadCursor.current?.id || null : null,
+        });
+        if (error) throw error;
+        const summaries = (page?.rows || []) as {
+          id: string;
+          created_at?: string;
+          unread_count?: number;
+        }[];
+        const ids = summaries.map((r) => r.id);
+        const requested = requestedConversation;
+        if (
+          !append &&
+          requested &&
+          !ids.includes(requested) &&
+          /^[\da-f-]{36}$/i.test(requested)
+        )
+          ids.push(requested);
+        setMoreThreads(page?.has_more === true);
+        threadCursor.current = summaries.at(-1) || null;
+        if (!ids.length) {
+          setThreads([]);
+          return;
+        }
+        const { data, error: listError } = await db
+          .from("conversations")
+          .select(
+            "id,buyer_id,store_id,stores!conversations_store_id_fkey(id,owner_id,name,payment_recipient_name,payment_recipient_verified),profiles!conversations_buyer_id_fkey(full_name)",
+          )
+          .in("id", ids);
+        if (listError) throw listError;
+        const { data: identities } = await db.rpc(
+          "get_public_store_identities",
+          {
+            p_store_ids: [...new Set((data || []).map((row) => row.store_id))],
+          },
+        );
+        const rows = (data || []).map((row) => {
+          const store = first(
+            row.stores as unknown as {
+              id: string;
+              owner_id: string;
+              name: string;
+              payment_recipient_name: string;
+              payment_recipient_verified: boolean;
+            },
+          );
+          const buyer = first(row.profiles as unknown as { full_name: string });
+          const publicName = identities?.find(
+            (identity: { store_id: string }) =>
+              identity.store_id === row.store_id,
+          )?.public_display_name;
+          return {
+            id: row.id,
+            buyer_id: row.buyer_id,
+            store_id: row.store_id,
+            owner_id: store?.owner_id || "",
+            name:
+              row.buyer_id === user.id
+                ? publicName || store?.name || "Tienda"
+                : buyer?.full_name || "Comprador",
+            unread: summaries.find((s) => s.id === row.id)?.unread_count || 0,
+            recipient: store?.payment_recipient_name,
+            verified: store?.payment_recipient_verified === true,
+          };
+        });
+        rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+        setThreads((current) =>
+          append
+            ? [
+                ...current,
+                ...rows.filter((row) => !current.some((t) => t.id === row.id)),
+              ]
+            : rows,
+        );
+        setActive((current) =>
+          current && rows.some((t) => t.id === current)
+            ? current
+            : append
+              ? current
+              : rows[0]?.id || "",
+        );
+      } catch {
+        setError("No se pudieron cargar tus conversaciones.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [user, requestedConversation],
+  );
+  useEffect(() => {
+    if (user) void loadThreads();
+    else if (ready) setLoading(false);
+  }, [user, ready, loadThreads]);
+  useEffect(() => {
+    if (requestedConversation) setActive(requestedConversation);
+  }, [requestedConversation]);
+  useEffect(() => {
+    if (!active || !user) return;
+    const db = getSupabase()!;
+    let cancelled = false;
+    let initialPage = true;
+    setMessages([]);
+    setMessageError("");
+    atBottom.current = true;
+    async function load() {
+      try {
+        const { data, error } = await db
+          .from("chat_messages")
+          .select(messageSelect)
+          .eq("conversation_id", active)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(40);
+        if (error) throw error;
+        if (cancelled) return;
+        const rows = (data || []) as unknown as Message[];
+        if (initialPage) {
+          setHasOlder(rows.length === 40);
+          initialPage = false;
+        }
+        setMessages((current) =>
+          [
+            ...new Map([...current, ...rows].map((m) => [m.id, m])).values(),
+          ].sort(
+            (a, b) =>
+              a.created_at.localeCompare(b.created_at) ||
+              a.id.localeCompare(b.id),
+          ),
+        );
+        setMessageError("");
+        await db.rpc("mark_conversation_read", { p_conversation_id: active });
+        setThreads((current) =>
+          current.map((t) => (t.id === active ? { ...t, unread: 0 } : t)),
+        );
+      } catch {
+        if (!cancelled)
+          setMessageError(
+            "No se pudo actualizar la conversación. Vuelve a intentarlo.",
+          );
+      }
+    }
+    void load();
+    db.rpc("get_chat_user_block", { p_conversation_id: active }).then(
+      ({ data, error }) => {
+        if (!cancelled && !error) setBlocked(data === true);
+      },
+    );
+    const channel = db
+      .channel(`web-chat-${active}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "chat_messages",
+          filter: `conversation_id=eq.${active}`,
+        },
+        () => void load(),
+      )
+      .subscribe();
+    const timer = setInterval(() => void load(), 15000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      void db.removeChannel(channel);
+    };
+  }, [active, user, refresh]);
+  useEffect(() => {
+    if (atBottom.current)
+      bottom.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [messages]);
+  useEffect(() => {
+    if (!seller || !thread) return;
+    let cancelled = false;
+    getSupabase()!
+      .from("products")
+      .select("id,title")
+      .eq("store_id", thread.store_id)
+      .eq("is_visible", true)
+      .eq("moderation_status", "approved")
+      .order("title")
+      .limit(1000)
+      .then(({ data }) => {
+        if (!cancelled) setInventory(data || []);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [seller, thread?.store_id]);
+  async function older() {
+    if (!active || !messages.length || olderBusy) return;
+    setOlderBusy(true);
+    const before = messages[0];
+    try {
+      const { data, error } = await getSupabase()!
+        .from("chat_messages")
+        .select(messageSelect)
+        .eq("conversation_id", active)
+        .or(
+          `created_at.lt.${before.created_at},and(created_at.eq.${before.created_at},id.lt.${before.id})`,
+        )
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(40);
+      if (error) throw error;
+      atBottom.current = false;
+      setMessages((current) => [
+        ...(data as unknown as Message[]).reverse(),
+        ...current,
+      ]);
+      setHasOlder(data?.length === 40);
+    } catch {
+      notice("No se pudieron cargar los mensajes anteriores.");
+    } finally {
+      setOlderBusy(false);
+    }
+  }
+  async function updated() {
+    setRefresh((current) => current + 1);
+  }
+  async function send(event: React.FormEvent) {
+    event.preventDefault();
+    if (!user || !active || busy || blocked || (!text.trim() && !file)) return;
+    setBusy(true);
+    let image: UploadedImage | undefined;
+    try {
+      if (file) image = await uploadImage(file, "chat", active);
+      const { error } = await getSupabase()!
+        .from("chat_messages")
+        .insert({
+          conversation_id: active,
+          sender_id: user.id,
+          content: text.trim() || null,
+          image_url: image?.url || null,
+          referenced_product_id: null,
+          is_read: false,
+        });
+      if (error) throw error;
+      setText("");
+      setFile(null);
+      atBottom.current = true;
+      await updated();
+    } catch {
+      if (image) await deleteImage(image, "chat").catch(() => {});
+      notice(
+        "No se pudo enviar el mensaje. Conservamos tu texto para reintentarlo.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="container page-shell">
+      <div className="page-heading">
+        <h1>Hablemos de ese hallazgo</h1>
+        <p>Conversa, acuerda condiciones y continúa tus compras o ventas.</p>
+      </div>
+      {!ready || (loading && user && !threads.length) ? (
+        <p className="loading">Cargando conversaciones…</p>
+      ) : !user ? (
+        <div className="empty-state">
+          <MessageCircle size={42} />
+          <h3>Tus conversaciones empiezan aquí</h3>
+          <p>Ingresa para continuar los chats de tu cuenta de Vendame.</p>
+          <Link href="/cuenta?next=/mensajes" className="button primary">
+            Ingresar para conversar
+          </Link>
+        </div>
+      ) : error ? (
+        <div className="empty-state">
+          <p role="alert">{error}</p>
+          <button
+            className="button outlined"
+            onClick={() => void loadThreads()}
+          >
+            Reintentar
+          </button>
+        </div>
+      ) : !threads.length ? (
+        <div className="empty-state">
+          <MessageCircle size={40} />
+          <h3>Todavía no tienes conversaciones</h3>
+          <p>Abre una publicación y elige “Pregúntale al vendedor”.</p>
+          <Link href="/explorar" className="button primary">
+            Explorar productos
+          </Link>
+        </div>
+      ) : (
+        <div className="inbox">
+          <aside className="thread-list">
+            {threads.map((t) => (
+              <button
+                key={t.id}
+                className={t.id === active ? "selected" : ""}
+                onClick={() => setActive(t.id)}
+              >
+                <Store size={20} />
+                <span>{t.name}</span>
+                {t.unread > 0 && (
+                  <b className="unread-badge">
+                    {t.unread > 9 ? "9+" : t.unread}
+                  </b>
+                )}
+              </button>
+            ))}
+            {moreThreads && (
+              <button disabled={loading} onClick={() => void loadThreads(true)}>
+                Cargar más conversaciones
+              </button>
+            )}
+          </aside>
+          <div className="chat-pane">
+            <header className="chat-header">
+              <strong>{thread?.name || "Conversación"}</strong>
+              <div className="chat-security">
+                <ActionForm
+                  title={blocked ? "Desbloquear usuario" : "Bloquear usuario"}
+                  description="El bloqueo impide nuevos mensajes entre ambos. Los pedidos y reclamos continúan disponibles."
+                  confirmation={
+                    blocked
+                      ? "Quiero permitir mensajes nuevamente."
+                      : "Quiero bloquear los mensajes de esta persona."
+                  }
+                  onSubmit={async () => {
+                    const { error } = await getSupabase()!.rpc(
+                      "set_chat_user_block",
+                      { p_conversation_id: active, p_blocked: !blocked },
+                    );
+                    if (error)
+                      throw new Error("No se pudo actualizar el bloqueo.");
+                    setBlocked(!blocked);
+                  }}
+                />
+                <ActionForm
+                  title="Reportar usuario o mensajes"
+                  fields={[
+                    {
+                      name: "reason",
+                      label: "Describe el problema",
+                      type: "textarea",
+                      required: true,
+                    },
+                  ]}
+                  onSubmit={async (form) => {
+                    const { data, error } = await getSupabase()!.rpc(
+                      "report_chat_user",
+                      {
+                        p_conversation_id: active,
+                        p_description: String(form.get("reason")),
+                      },
+                    );
+                    if (error)
+                      throw new Error("No se pudo registrar el reporte.");
+                    notice(`Reporte registrado. Referencia: ${data}`);
+                  }}
+                />
+              </div>
+            </header>
+            {thread?.recipient && (
+              <div className="payment-identity">
+                <strong>
+                  {thread.verified
+                    ? "Titular verificado para cobros"
+                    : "Identidad de cobro pendiente de verificación"}
+                  :
+                </strong>{" "}
+                {thread.recipient}. Comprueba que coincida antes de pagar.
+                Vendame no recibe tu dinero.
+              </div>
+            )}
+            {messageError && (
+              <div className="form-status form-error" role="alert">
+                {messageError}
+                <button className="text-link" onClick={() => void updated()}>
+                  Reintentar
+                </button>
+              </div>
+            )}
+            <div
+              className="chat-messages"
+              ref={scroller}
+              onScroll={() => {
+                const el = scroller.current;
+                if (el)
+                  atBottom.current =
+                    el.scrollHeight - el.scrollTop - el.clientHeight < 100;
+              }}
+            >
+              {hasOlder && (
+                <button
+                  className="text-link"
+                  disabled={olderBusy}
+                  onClick={() => void older()}
+                >
+                  {olderBusy ? "Cargando…" : "Ver mensajes anteriores"}
+                </button>
+              )}
+              {!messages.length && !messageError && (
+                <p className="field-hint">
+                  Una buena compra empieza conversando.
+                </p>
+              )}
+              {messages.map((message) => (
+                <div
+                  key={message.id}
+                  className={`chat-bubble ${message.sender_id === user.id ? "mine" : ""} ${message.message_type === "system_event" ? "system-message" : ""}`}
+                >
+                  {message.content && <p>{message.content}</p>}
+                  {message.image_url && (
+                    <ProtectedImage
+                      url={message.image_url}
+                      alt="Imagen de la conversación"
+                    />
+                  )}
+                  {message.products && (
+                    <Link
+                      href={`/producto/${first(message.products)?.id}`}
+                      className="chat-product-reference"
+                    >
+                      {first(message.products)?.title}
+                    </Link>
+                  )}
+                  {message.direct_purchase_requests?.map((request) => (
+                    <PurchaseCard
+                      key={request.id}
+                      request={request}
+                      seller={seller}
+                      onUpdated={updated}
+                    />
+                  ))}
+                  {message.custom_offers?.map((offer) => (
+                    <OfferCard
+                      key={offer.id}
+                      offer={offer}
+                      seller={seller}
+                      onUpdated={updated}
+                    />
+                  ))}
+                  {message.message_type === "system_event" &&
+                    !message.content && <p>Actualización del pedido</p>}
+                  {message.system_order_id && (
+                    <Link
+                      href={`/compras/${message.system_order_id}`}
+                      className="text-link"
+                    >
+                      Consultar pedido
+                    </Link>
+                  )}
+                  <small>
+                    {new Date(message.created_at).toLocaleString("es-BO", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      day: "numeric",
+                      month: "short",
+                    })}
+                  </small>
+                </div>
+              ))}
+              <div ref={bottom} />
+            </div>
+            {seller && inventory.length > 0 && !blocked && (
+              <div className="chat-offer">
+                <ActionForm
+                  title="Crear una oferta"
+                  fields={[
+                    {
+                      name: "product",
+                      label: "Producto",
+                      type: "select",
+                      options: inventory.map((p) => [p.id, p.title]),
+                      required: true,
+                    },
+                    {
+                      name: "quantity",
+                      label: "Cantidad",
+                      type: "number",
+                      value: 1,
+                      min: 1,
+                      max: 999,
+                      required: true,
+                    },
+                    {
+                      name: "price",
+                      label: "Precio unitario acordado",
+                      type: "number",
+                      min: 0.01,
+                      required: true,
+                    },
+                    {
+                      name: "shipping",
+                      label: "Importe de envío",
+                      type: "number",
+                      min: 0,
+                      value: 0,
+                      required: true,
+                    },
+                    {
+                      name: "note",
+                      label: "Condiciones de la oferta",
+                      type: "textarea",
+                    },
+                    {
+                      name: "hours",
+                      label: "Vigencia en horas",
+                      type: "number",
+                      min: 1,
+                      max: 168,
+                      value: 24,
+                      required: true,
+                    },
+                  ]}
+                  onSubmit={async (form) => {
+                    const { error } = await getSupabase()!.rpc(
+                      "create_custom_offer",
+                      {
+                        p_conversation_id: active,
+                        p_product_id: String(form.get("product")),
+                        p_quantity: Number(form.get("quantity")),
+                        p_unit_price: Number(form.get("price")),
+                        p_shipping_amount: Number(form.get("shipping")),
+                        p_note: String(form.get("note") || "") || null,
+                        p_valid_hours: Number(form.get("hours")),
+                      },
+                    );
+                    if (error)
+                      throw new Error(
+                        "No se pudo crear la oferta. Revisa el precio y el inventario.",
+                      );
+                    await updated();
+                  }}
+                />
+              </div>
+            )}
+            {blocked ? (
+              <p className="form-status">
+                El usuario está bloqueado. Los pedidos y reclamos siguen
+                disponibles desde Compras o Ventas.
+              </p>
+            ) : (
+              <form className="chat-compose" onSubmit={send}>
+                <label
+                  className="attachment-label"
+                  aria-label="Adjuntar fotografía"
+                >
+                  <Paperclip size={20} />
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={busy}
+                    onChange={(e) => setFile(e.target.files?.[0] || null)}
+                  />
+                </label>
+                <div className="chat-compose-content">
+                  {file && (
+                    <span className="field-hint">
+                      {file.name}
+                      <button
+                        type="button"
+                        className="text-link"
+                        onClick={() => setFile(null)}
+                      >
+                        Quitar
+                      </button>
+                    </span>
+                  )}
+                  <input
+                    aria-label="Tu mensaje"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    placeholder="Escribe tu mensaje…"
+                    maxLength={4000}
+                    disabled={busy}
+                  />
+                </div>
+                <button
+                  disabled={busy || (!text.trim() && !file)}
+                  className="button primary"
+                  aria-label="Enviar mensaje"
+                >
+                  <Send size={18} />
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

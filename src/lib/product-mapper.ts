@@ -1,0 +1,82 @@
+﻿import type { Product, Store } from "./types";
+export const storeSelect =
+  "id,owner_id,name,description,city,payment_recipient_verified,rating,total_reviews,currency_code,logo_url,banner_url";
+export const productSelect = `id,title,description,price,category,condition,stock,is_visible,moderation_status,is_unique_item,available_colors,shipping_cost,allows_national_shipping,stores!products_store_id_fkey(${storeSelect}),product_images(url,position,is_primary),product_variants(id,name,description,price,stock,available_colors,image_url,is_active,position)`;
+export function mapStore(s: Record<string, unknown>): Store {
+  return {
+    id: String(s.id),
+    ownerId: s.owner_id as string | undefined,
+    name: String(s.public_display_name || s.name || "Tienda"),
+    city: String(s.city || ""),
+    description: String(s.description || ""),
+    verified: s.payment_recipient_verified === true,
+    rating: Number(s.rating || 0),
+    reviews: Number(s.total_reviews || 0),
+    currency: String(s.currency_code || "BOB"),
+    logo: s.logo_url as string | undefined,
+    banner: s.banner_url as string | undefined,
+  };
+}
+// Select only public storefront fields; never expose identity documents or payment details.
+export function mapProduct(row: Record<string, unknown>): Product {
+  const relation = row.stores;
+  const s =
+    ((Array.isArray(relation) ? relation[0] : relation) as Record<
+      string,
+      unknown
+    >) || {};
+  const store = mapStore(s);
+  const images = [
+    ...((row.product_images as { url: string; position: number }[]) || []),
+  ]
+    .sort((a, b) => a.position - b.position)
+    .map((i) => i.url);
+  const variants = (
+    (row.product_variants as {
+      id: string;
+      name: string;
+      description?: string;
+      price: number;
+      stock: number;
+      available_colors: string[];
+      image_url: string;
+      is_active: boolean;
+      position: number;
+    }[]) || []
+  )
+    .filter((v) => v.is_active)
+    .sort((a, b) => a.position - b.position)
+    .map((v) => ({
+      id: v.id,
+      name: v.name,
+      price: Number(v.price),
+      stock: v.stock,
+      colors: v.available_colors || [],
+      image: v.image_url,
+      description: v.description,
+    }));
+  return {
+    id: String(row.id),
+    title: String(row.title),
+    description: String(row.description || ""),
+    price: Number(row.price),
+    category: String(row.category),
+    condition:
+      (
+        { new: "Nuevo", used: "Usado", refurbished: "Como nuevo" } as Record<
+          string,
+          string
+        >
+      )[String(row.condition)] || String(row.condition),
+    stock: Number(row.stock),
+    visible: row.is_visible === true,
+    moderation: String(row.moderation_status || "pending"),
+    unique: row.is_unique_item === true,
+    colors: (row.available_colors as string[]) || [],
+    shipping: row.allows_national_shipping === true,
+    shippingCost: Number(row.shipping_cost || 0),
+    images,
+    variants,
+    store,
+  };
+}

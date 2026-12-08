@@ -1,0 +1,78 @@
+export const orderLabels: Record<string, string> = {
+  pending_payment: "Pendiente de pago",
+  payment_received: "Pago directo confirmado",
+  processing: "En preparación",
+  shipped: "En camino",
+  delivered: "Entregado, por confirmar",
+  completed: "Completado",
+  cancelled: "Cancelado",
+  refunded: "Reembolsado",
+};
+export type Resolution = {
+  id: string;
+  resolution_type: string;
+  amount: number | null;
+  notes: string;
+  status: string;
+  proposed_by?: string;
+  progress_status: string;
+  return_shipping_payer?: string;
+  replacement_requires_return?: boolean;
+  fulfilled_by?: string;
+  refund_reference?: string;
+  return_tracking?: string;
+  replacement_tracking?: string;
+};
+export type Dispute = {
+  id: string;
+  status: string;
+  reason: string;
+  dispute_resolution_proposals: Resolution[];
+};
+export type OrderData = {
+  id: string;
+  buyer_id: string;
+  store_id: string;
+  status: string;
+  currency: string;
+  total_amount: number;
+  subtotal: number;
+  shipping_amount: number;
+  delivery_method: string;
+  local_delivery_mode: string;
+  delivery_notes?: string;
+  created_at: string;
+  stores: { id: string; owner_id: string; name: string; currency_code: string };
+  order_items: {
+    id: string;
+    quantity: number;
+    unit_price: number;
+    subtotal: number;
+    variant_name_snapshot?: string;
+    variant_color_snapshot?: string;
+    products: { title: string; product_images: { url: string }[] };
+  }[];
+  shipments: {
+    carrier?: string;
+    tracking_number?: string;
+    estimated_delivery_text?: string;
+    label_photo_url?: string;
+    package_photo_url?: string;
+    delivery_notes?: string;
+  }[];
+  order_cancellations: {
+    status: string;
+    reason: string;
+    direct_refund_reference?: string;
+    direct_refund_sent_at?: string;
+    direct_refund_confirmed_at?: string;
+    refund_amount: number;
+  }[];
+  disputes: Dispute[];
+  store_reviews: { rating: number; comment: string; reviewer_id: string }[];
+  buyer_reviews: { rating: number; comment: string; reviewer_id: string }[];
+};
+export const orderDetailSelect = `id,buyer_id,store_id,status,currency,total_amount,subtotal,shipping_amount,delivery_method,local_delivery_mode,delivery_notes,created_at,stores!orders_store_id_fkey(id,owner_id,name,currency_code),order_items(id,quantity,unit_price,subtotal,variant_name_snapshot,variant_color_snapshot,products(title,product_images(url))),shipments(carrier,tracking_number,estimated_delivery_text,label_photo_url,package_photo_url,delivery_notes),order_cancellations(status,reason,direct_refund_reference,direct_refund_sent_at,direct_refund_confirmed_at,refund_amount),disputes(id,status,reason,dispute_resolution_proposals(id,resolution_type,amount,notes,status,proposed_by,progress_status,return_shipping_payer,replacement_requires_return,fulfilled_by,refund_reference,return_tracking,replacement_tracking)),store_reviews(rating,comment,reviewer_id),buyer_reviews(rating,comment,reviewer_id)`;
+export function first<T>(value: T | T[] | null | undefined): T | undefined {
+  return Array.isArray(value) ? value[0] : value || undefined;
+}

@@ -1,0 +1,75 @@
+import { getSupabase } from "./supabase";
+export type MediaKind =
+  "identity" | "products" | "profiles" | "proofs" | "claims" | "chat";
+export type UploadedImage = { path: string; url: string };
+async function authHeaders() {
+  const { data } = await getSupabase()!.auth.getSession();
+  if (!data.session) throw new Error("Inicia sesión para subir archivos.");
+  return { Authorization: `Bearer ${data.session.access_token}` };
+}
+export async function uploadImage(
+  file: File,
+  kind: MediaKind,
+  resourceId?: string,
+): Promise<UploadedImage> {
+  if (!file.size || file.size > 20 * 1024 * 1024)
+    throw new Error("La imagen debe pesar menos de 20 MB.");
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
+    throw new Error("Selecciona una imagen JPG, PNG o WebP.");
+  const sizes = {
+    identity: 1920,
+    products: 1600,
+    profiles: 640,
+    proofs: 1920,
+    claims: 1920,
+    chat: 1280,
+  };
+  const bitmap = await createImageBitmap(file);
+  const ratio = Math.min(
+    1,
+    sizes[kind] / Math.max(bitmap.width, bitmap.height),
+  );
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
+  canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    bitmap.close();
+    throw new Error("No se pudo preparar la imagen.");
+  }
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const image = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(
+      (blob) =>
+        blob
+          ? resolve(blob)
+          : reject(new Error("No se pudo preparar la imagen.")),
+      "image/jpeg",
+      kind === "chat" ? 0.76 : 0.84,
+    ),
+  );
+  const headers: Record<string, string> = {
+    ...(await authHeaders()),
+    "Content-Type": "image/jpeg",
+  };
+  if (resourceId) headers["X-Resource-Id"] = resourceId;
+  const response = await fetch(`/api/media/${kind}`, {
+    method: "POST",
+    headers,
+    body: image,
+  });
+  const data = await response.json();
+  if (!response.ok || !data.path || !data.url)
+    throw new Error(data.error || "No se pudo subir la imagen.");
+  return data;
+}
+export async function deleteImage(image: UploadedImage, kind: MediaKind) {
+  const response = await fetch(
+    `/api/media/${kind}?path=${encodeURIComponent(image.path)}`,
+    { method: "DELETE", headers: await authHeaders() },
+  );
+  if (!response.ok) throw new Error("No se pudo quitar el archivo.");
+}

@@ -1,0 +1,89 @@
+export type Store = {
+  id: string;
+  name: string;
+  city: string;
+  description: string;
+  verified: boolean;
+  rating: number;
+  reviews: number;
+  logo?: string;
+  banner?: string;
+  currency: string;
+  ownerId?: string;
+};
+export type Variant = {
+  id: string;
+  name: string;
+  price: number;
+  stock: number;
+  colors: string[];
+  image?: string;
+  description?: string;
+};
+export type Product = {
+  id: string;
+  title: string;
+  description: string;
+  price: number;
+  category: string;
+  condition: string;
+  stock: number;
+  visible?: boolean;
+  moderation?: string;
+  unique?: boolean;
+  images: string[];
+  colors: string[];
+  variants: Variant[];
+  shipping: boolean;
+  shippingCost: number;
+  store: Store;
+};
+export type Catalog = {
+  products: Product[];
+  mode: "live";
+  stores?: Store[];
+  total?: number;
+  error?: string;
+};
+export type CartItem = {
+  key: string;
+  product: Product;
+  variant?: Variant;
+  color?: string;
+  quantity: number;
+  unavailable?: boolean;
+};
+export const categories = [
+  "Todos",
+  "Tecnología",
+  "Celulares",
+  "Laptops y PC",
+  "Moda y Calzado",
+  "Hogar y Muebles",
+  "Vehículos",
+  "Artesanía y Hecho en Bolivia",
+];
+export function categoryLabel(category: string) {
+  return category === "Artesanía y Hecho en Bolivia"
+    ? "Artesanía y diseño local"
+    : category;
+}
+export const cities = [
+  "Todas las ciudades",
+  "La Paz / El Alto",
+  "Santa Cruz",
+  "Cochabamba",
+  "Tarija",
+  "Oruro",
+  "Sucre",
+  "Potosí",
+  "Beni",
+  "Pando",
+];
+export function money(amount: number, currency = "BOB") {
+  return new Intl.NumberFormat("es-BO", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 2,
+  }).format(amount);
+}

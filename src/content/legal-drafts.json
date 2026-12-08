@@ -1,0 +1,190 @@
+{
+  "delete-account": {
+    "title": "Eliminar cuenta y datos de Vendame",
+    "intro": [
+      "Vendame es un servicio de Mavescor LLC, una LLC constituida en Nuevo México, Estados Unidos, desarrollado por Xelodi. Puedes solicitar la eliminación de tu cuenta y datos asociados sin reinstalar la aplicación."
+    ],
+    "sections": [
+      {
+        "title": "Desde la aplicación",
+        "paragraphs": [
+          "Abre Perfil → Eliminar cuenta. Revisa la información, elige el motivo o “Prefiero no responder”, confirma tu decisión y pulsa Solicitar eliminación. Si no hay asuntos pendientes, el procesamiento se inicia automáticamente. Guarda la referencia que aparecerá cuando la solicitud quede registrada. La pantalla confirma la eliminación únicamente cuando termina."
+        ]
+      },
+      {
+        "title": "Desde la web, sin instalar la aplicación",
+        "paragraphs": [
+          "Escribe a contact@vendame.app con el asunto “Eliminar mi cuenta de Vendame”, preferentemente desde el correo de tu cuenta. Indica que solicitas eliminar la cuenta y sus datos asociados. El equipo verificará que eres su titular y te informará del proceso. Nunca te pediremos tu contraseña ni un código de acceso para atender esta solicitud."
+        ]
+      },
+      {
+        "title": "Datos afectados",
+        "paragraphs": [
+          "La solicitud abarca la cuenta de acceso, datos personales del perfil y tienda, documentos de identidad CI/NIT, publicaciones, imágenes de perfil y productos, favoritos, carrito y dispositivos de notificaciones. El historial de movimientos se conserva con el nombre “Usuario Desconocido” y un identificador interno para mantener las operaciones de ambas partes, sin acceso a la cuenta eliminada.",
+          "Los documentos de identidad y los medios públicos se borran durante el proceso. Los archivos de chats y comprobantes se programan para borrado siete días después de que la cuenta quede eliminada. Los contenidos de esas conversaciones también se depuran. Guarda antes lo que necesites; Vendame no puede borrar copias descargadas en dispositivos ajenos. No se promete borrado inmediato de respaldos."
+        ]
+      },
+      {
+        "title": "Comprobación de pendientes",
+        "paragraphs": [
+          "Antes de ejecutar la eliminación se revisan pedidos, solicitudes de compra, reclamos, devoluciones, saldos y denuncias pendientes de la cuenta, tanto si compras como si vendes. Puedes registrar la solicitud aunque existan pendientes. Puedes volver a comprobarlos o pulsar “Solicitar revisión manual” si consideras que se detectó un falso positivo. El equipo revisará los registros; la revisión no salta controles de pedidos o devoluciones ni justifica conservar todos tus datos indefinidamente."
+        ]
+      },
+      {
+        "title": "Estado de la solicitud",
+        "paragraphs": [
+          "Recibir una referencia confirma que la solicitud quedó registrada. La cuenta no está eliminada hasta que termine el proceso y se te comunique el resultado. La eliminación no cancela compras, entregas ni reembolsos pendientes. Puedes consultar el estado escribiendo a contact@vendame.app."
+        ]
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Política de privacidad de Vendame",
+    "intro": [],
+    "sections": [
+      {
+        "title": "Responsable y contacto",
+        "paragraphs": [
+          "Mavescor LLC, una LLC constituida en Nuevo México, Estados Unidos, es responsable de Vendame. Xelodi desarrolla la aplicación. Para consultas sobre privacidad, acceso, corrección o eliminación, escribe a contact@vendame.app. Este correo cuenta con un responsable de atención."
+        ]
+      },
+      {
+        "title": "Alcance",
+        "paragraphs": [
+          "Vendame conecta compradores y vendedores de productos físicos en Bolivia. Puedes explorar el catálogo sin crear una cuenta. Esta política cubre la aplicación y sus servicios de autenticación, almacenamiento, mensajería y notificaciones."
+        ]
+      },
+      {
+        "title": "Datos y finalidades",
+        "paragraphs": [
+          "Al crear una cuenta tratamos nombre, correo, teléfono y ciudad para identificarte, autenticarte y permitir la coordinación de compras. La contraseña se gestiona mediante el servicio de autenticación; no debes enviarla por chat o soporte.",
+          "Para vendedores tratamos datos del negocio, identidad, CI o NIT y documentos aportados para verificar su identidad. El perfil comercial y la ubicación que el vendedor publique son visibles en el catálogo; los documentos de identidad no están destinados a publicarse.",
+          "Tratamos productos, imágenes, favoritos, carrito, mensajes, pedidos, direcciones y ubicaciones proporcionadas, datos de entrega, comprobantes y reclamos para prestar el servicio, coordinar operaciones y prevenir abusos. Los destinatarios de mensajes y los participantes de una operación pueden consultar la información necesaria para esa interacción.",
+          "Si habilitas notificaciones, tratamos identificadores del dispositivo y preferencias para enviar avisos. La publicidad por notificación requiere una preferencia separada. Puedes administrar permisos desde el sistema y las preferencias disponibles en la aplicación."
+        ]
+      },
+      {
+        "title": "Proveedores y destinatarios",
+        "paragraphs": [
+          "Usamos Supabase para autenticación y datos, Cloudflare para archivos e infraestructura y, cuando está habilitado, Firebase Cloud Messaging para notificaciones. Estos servicios pueden procesar datos fuera de Bolivia. Los mapas pueden solicitar teselas a OpenStreetMap y la tipografía puede descargarse desde Google Fonts; esas conexiones transmiten información técnica, como la dirección IP y los recursos solicitados. Los enlaces externos se abren bajo las políticas del sitio de destino.",
+          "Vendame no utiliza publicidad basada en seguimiento entre aplicaciones ni vende tus datos."
+        ]
+      },
+      {
+        "title": "Conservación y eliminación",
+        "paragraphs": [
+          "Conservamos los datos necesarios para mantener tu cuenta y prestar las funciones que solicitas. Puedes iniciar la eliminación desde Perfil → Eliminar cuenta, o seguir las instrucciones de la página de eliminación sin instalar la aplicación. Registrar una solicitud no significa que la eliminación ya terminó.",
+          "Antes de ejecutar la eliminación se comprueban pedidos, solicitudes de compra, reclamos, devoluciones y denuncias pendientes, tanto de compradores como de vendedores. Puedes registrar la solicitud aunque existan asuntos pendientes; el equipo debe informarte sobre ellos y su tratamiento. La eliminación no cancela obligaciones pendientes.",
+          "Al completarse la eliminación se retira el acceso, se borran los documentos de identidad CI/NIT y se eliminan los datos personales del perfil y de la tienda. Las publicaciones se retiran y se borran sus imágenes y las de perfil. Los movimientos y registros comerciales necesarios para mantener el historial de las operaciones de ambas partes se conservan con el nombre “Usuario Desconocido”. Esto constituye seudonimización del historial: se conserva un identificador interno de participante, no una cuenta utilizable.",
+          "Los mensajes aportados por la cuenta eliminada se sustituyen por un aviso de eliminación. Los archivos y contenidos asociados a sus conversaciones y comprobantes se programan para borrado siete días después de completarse la eliminación, incluidos archivos compartidos en esas conversaciones u operaciones. Conserva antes los documentos que necesites. Los procesos de limpieza se reintentan ante fallos; no se anuncia su finalización mientras queden archivos pendientes. Las copias descargadas por otros participantes no pueden retirarse de sus dispositivos.",
+          "La conservación del historial comercial debe limitarse a lo necesario y a las obligaciones aplicables. La política de rotación de respaldos debe validarse con los proveedores; no se promete borrado instantáneo de copias de seguridad.",
+          "Puedes elegir un motivo de eliminación, incluida la opción de no responder. El motivo se usa para conocer causas de baja y no impide solicitarla. Si la comprobación detecta asuntos pendientes que consideras incorrectos, puedes solicitar una revisión manual; esa revisión no elimina por sí sola pedidos o devoluciones existentes."
+        ]
+      },
+      {
+        "title": "Permisos y opciones",
+        "paragraphs": [
+          "La selección de imágenes se usa para publicar productos y aportar archivos. El acceso a cámara o fotos depende de las funciones elegidas y de los permisos del sistema. La ubicación comercial se proporciona al seleccionar el punto del mapa; no se solicita seguimiento continuo de tu ubicación.",
+          "Puedes consultar el catálogo sin registrarte y comunicarte con contact@vendame.app para ejercer tus opciones sobre tus datos."
+        ]
+      }
+    ]
+  },
+  "support": {
+    "title": "Ayuda y contacto de Vendame",
+    "intro": [
+      "Incluye una descripción del problema y, si corresponde, la referencia del pedido o reporte. No envíes contraseñas, códigos de verificación ni claves bancarias."
+    ],
+    "sections": [
+      {
+        "title": "Vendame es un servicio de Mavescor LLC, una LLC constituida en Nuevo México, Estados Unidos, desarrollado por Xelodi.",
+        "paragraphs": [
+          "Escríbenos a contact@vendame.app para soporte, privacidad o problemas con tu cuenta."
+        ]
+      },
+      {
+        "title": "Para una publicación o tienda, usa Reportar un problema en la aplicación.",
+        "paragraphs": [
+          "Para mensajes o un usuario, usa el menú de seguridad del chat. Puedes reportar o bloquear desde allí.",
+          "Para consultar la eliminación de tu cuenta, indica la referencia de la solicitud que aparece en Perfil → Eliminar cuenta."
+        ]
+      },
+      {
+        "title": "Plazos y alcance de la revisión",
+        "paragraphs": [
+          "Los reportes generales se revisan en hasta 72 horas y las denuncias por posibles estafas en hasta 72 horas hábiles. La revisión no garantiza medidas ni reembolsos. Los reclamos de pedidos deben coordinarse entre comprador y vendedor mediante el chat; las posibles estafas pueden denunciarse para revisión del equipo."
+        ]
+      },
+      {
+        "title": "Canales de soporte",
+        "paragraphs": [
+          "Las tiendas Pro disponen de soporte prioritario. El resto puede registrar solicitudes para atención del equipo. Las denuncias de seguridad y abuso se registran y revisan independientemente del plan."
+        ]
+      },
+      {
+        "title": "Revisión de eliminación",
+        "paragraphs": [
+          "Si se detectó un pendiente que consideras incorrecto, utiliza “Solicitar revisión manual” en la pantalla de eliminación. El equipo de moderación revisará el caso. La revisión no cancela pedidos ni devoluciones y no sustituye la coordinación entre las partes."
+        ]
+      }
+    ]
+  },
+  "terms": {
+    "title": "Términos de uso de Vendame",
+    "intro": [],
+    "sections": [
+      {
+        "title": "Servicio y contacto",
+        "paragraphs": [
+          "Vendame es un marketplace de Mavescor LLC, una LLC constituida en Nuevo México, Estados Unidos, desarrollado por Xelodi, para la publicación y coordinación de compras de productos físicos en Bolivia. Contacto: contact@vendame.app."
+        ]
+      },
+      {
+        "title": "Cuentas y publicaciones",
+        "paragraphs": [
+          "Debes proporcionar información veraz, proteger tus credenciales y publicar solo contenido y productos que tengas derecho a ofrecer. El vendedor es responsable de la exactitud del precio, inventario, descripción, identidad comercial, datos de cobro y condiciones de entrega. El comprador debe revisar lo acordado antes de confirmar una operación."
+        ]
+      },
+      {
+        "title": "Verificación de documentos",
+        "paragraphs": [
+          "La revisión de documentos de vendedor se atiende en un plazo de hasta 72 horas hábiles. Ese plazo corresponde a la verificación documental; no es un plazo de eliminación de cuenta."
+        ]
+      },
+      {
+        "title": "Contenido y productos prohibidos",
+        "paragraphs": [
+          "No se permite contenido ilegal, sexual explícito, de explotación o abuso infantil, amenazas, acoso, odio, suplantación, fraude, spam ni violaciones de propiedad intelectual. No se permiten productos ilícitos, robados, falsificados o cuya comercialización infrinja la normativa aplicable. No uses mensajes o publicaciones para solicitar contraseñas o realizar estafas. Estas reglas se aplican a publicaciones, perfiles, imágenes y conversaciones."
+        ]
+      },
+      {
+        "title": "Pagos y entregas",
+        "paragraphs": [
+          "Los pagos directos de productos físicos se coordinan entre comprador y vendedor. Vendame no procesa ni custodia esos pagos. Comprueba la identidad del destinatario y conserva los comprobantes. Los participantes deben acordar precio, entrega, cancelación y devolución. La aplicación permite registrar y gestionar pedidos y reclamos; reportar un problema no equivale a recibir un reembolso."
+        ]
+      },
+      {
+        "title": "Seguridad y moderación",
+        "paragraphs": [
+          "Puedes reportar publicaciones y tiendas desde sus pantallas y reportar usuarios o mensajes desde el menú del chat. Puedes bloquear o desbloquear desde la tienda o el chat. El bloqueo impide mensajes entre ambos y oculta sus productos en el catálogo de tu cuenta; los pedidos y reclamos siguen disponibles desde Compras o Ventas.",
+          "Los productos nuevos y los cambios de contenido, imágenes o variantes requieren revisión antes de mostrarse en el catálogo. El vendedor puede consultar el estado de su publicación en su tienda. La revisión no garantiza la calidad ni la autenticidad del producto y no reemplaza las obligaciones del vendedor.",
+          "Mavescor LLC cuenta con un equipo de moderación que revisa denuncias y reportes. Los reportes generales se revisan en hasta 72 horas y las denuncias por posibles estafas en hasta 72 horas hábiles. La revisión no garantiza que se adopten medidas ni que se apruebe una devolución. Los problemas de pedidos deben coordinarse entre comprador y vendedor mediante el chat; las posibles estafas pueden denunciarse para revisión. Para alertas de seguridad o contenido ilícito, contacta a contact@vendame.app. Las decisiones deben respetar la normativa aplicable y los derechos de los usuarios.",
+          "Las tiendas Pro disponen de soporte prioritario; el resto puede registrar solicitudes de soporte. Las denuncias de seguridad y abuso se registran y revisan independientemente del plan. La prioridad de soporte no permite omitir controles de seguridad ni garantiza un resultado favorable."
+        ]
+      },
+      {
+        "title": "Privacidad y finalización de cuenta",
+        "paragraphs": [
+          "La política de privacidad describe los datos que se utilizan para prestar el servicio. Puedes solicitar la eliminación desde tu perfil o por el canal web indicado. Se comprueban los asuntos pendientes y el proceso se inicia automáticamente cuando la cuenta está habilitada para eliminarse. Si consideras que se detectó un pendiente incorrecto, puedes solicitar una revisión manual. Eliminar una cuenta no extingue obligaciones válidas derivadas de operaciones anteriores.",
+          "El historial de movimientos se conserva con el nombre “Usuario Desconocido”, sin conservar el acceso a la cuenta ni sus documentos de identidad. Los archivos vinculados a chats y comprobantes se programan para borrado siete días después de completarse la eliminación. Guarda antes los comprobantes que necesites; las copias que otras personas hayan descargado quedan fuera del control de Vendame."
+        ]
+      },
+      {
+        "title": "Alcance de esta versión",
+        "paragraphs": [
+          "Esta versión no vende productos digitales ni ofrece un servicio propio de transporte. La incorporación de otros países, servicios o funciones comerciales requerirá actualizar la información y las condiciones correspondientes. Estos términos no limitan los derechos irrenunciables del consumidor."
+        ]
+      }
+    ]
+  }
+}
