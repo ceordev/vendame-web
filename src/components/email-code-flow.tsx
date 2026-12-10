@@ -1,7 +1,8 @@
 "use client";
+import { AuthStory } from "./auth-story";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { KeyRound, MailCheck, Eye, EyeOff, CheckCircle } from "lucide-react";
+import { MailCheck, Eye, EyeOff, CheckCircle } from "lucide-react";
 import {
   EmailCodeFlow,
   friendlyError,
@@ -122,18 +123,7 @@ export function EmailVerification({
   return (
     <div className="container">
       <section className="auth-layout">
-        <div className="auth-story">
-          <KeyRound size={38} />
-          <h2>
-            Tu cuenta,
-            <br />
-            siempre contigo.
-          </h2>
-          <p>
-            Verifica tu correo para continuar. Nunca compartas el código con
-            otras personas.
-          </p>
-        </div>
+        <AuthStory recovery />
         <div className="auth-form">
           <div className="auth-step-icon">
             {step === "done" ? <CheckCircle /> : <MailCheck />}

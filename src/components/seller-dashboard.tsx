@@ -124,7 +124,7 @@ export function SellerDashboard() {
       {!ready || loading ? (
         <p className="loading">Cargando tu tienda…</p>
       ) : !user ? (
-        <div className="empty-state">
+        <div className="empty-state" data-empty-kind="catalog">
           <Store size={42} />
           <h1>Tu negocio también tiene un lugar aquí</h1>
           <p>
@@ -136,7 +136,7 @@ export function SellerDashboard() {
           </Link>
         </div>
       ) : error ? (
-        <div className="empty-state">
+        <div className="empty-state" data-empty-kind="catalog">
           <p role="alert">{error}</p>
           <button className="button outlined" onClick={() => void load()}>
             Reintentar
@@ -267,7 +267,7 @@ export function SellerDashboard() {
                 </p>
               )}
               {!products.length ? (
-                <div className="empty-state">
+                <div className="empty-state" data-empty-kind="catalog">
                   <Package size={40} />
                   <h2>Empieza con tu primer producto</h2>
                   <p>

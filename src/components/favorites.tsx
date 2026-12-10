@@ -80,7 +80,7 @@ export function Favorites({ products }: { products: Product[] }) {
           ))}
         </div>
       ) : (
-        <div className="empty-state">
+        <div className="empty-state" data-empty-kind="favorites">
           <Heart size={40} />
           <h3>Aquí empiezan tus próximos hallazgos</h3>
           <p>

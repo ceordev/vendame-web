@@ -344,7 +344,7 @@ export function Messages() {
       {!ready || (loading && user && !threads.length) ? (
         <p className="loading">Cargando conversaciones…</p>
       ) : !user ? (
-        <div className="empty-state">
+        <div className="empty-state" data-empty-kind="messages">
           <MessageCircle size={42} />
           <h3>Tus conversaciones empiezan aquí</h3>
           <p>Ingresa para continuar los chats de tu cuenta de Vendame.</p>
@@ -353,7 +353,7 @@ export function Messages() {
           </Link>
         </div>
       ) : error ? (
-        <div className="empty-state">
+        <div className="empty-state" data-empty-kind="messages">
           <p role="alert">{error}</p>
           <button
             className="button outlined"
@@ -363,7 +363,7 @@ export function Messages() {
           </button>
         </div>
       ) : !threads.length ? (
-        <div className="empty-state">
+        <div className="empty-state" data-empty-kind="messages">
           <MessageCircle size={40} />
           <h3>Todavía no tienes conversaciones</h3>
           <p>Abre una publicación y elige “Pregúntale al vendedor”.</p>

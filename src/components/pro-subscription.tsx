@@ -45,7 +45,7 @@ export function ProSubscription(){
     return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',check);};
   },[waiting,payment?.id,call]);
   return <div className="container page-shell"><div className="page-heading"><span className="eyebrow muted">VÉNDAME PRO</span><h1>Más espacio para crecer</h1><p>Tu misma tienda, con herramientas profesionales.</p></div>
-    {!ready||loading?<p role="status">Cargando Pro…</p>:!user?<section className="empty-state"><h2>Ingresa para contratar tu plan</h2><Link className="button primary" href="/cuenta?next=/pro">Ingresar</Link></section>:<>
+    {!ready||loading?<p role="status">Cargando Pro…</p>:!user?<section className="empty-state" data-empty-kind="generic"><h2>Ingresa para contratar tu plan</h2><Link className="button primary" href="/cuenta?next=/pro">Ingresar</Link></section>:<>
       {error&&<div className="form-status form-error" role="alert">{error}<button className="text-link" disabled={busy} onClick={()=>void load()}>Volver a cargar</button></div>}
       {offer?.plan?<section className="content-card form-stack" style={{maxWidth:720,margin:'0 auto'}}><h2>{offer.plan.name}</h2><p style={{fontSize:32,fontWeight:700}}>{money(offer.plan.price)} <small>/ mes</small></p>
         {!waiting&&payment?.status!=='paid'&&payment?.status!=='review'&&<><ul><li>Hasta {offer.plan.product_limit} productos activos</li><li>Logo, banner, colores e identidad comercial</li><li>Ubicaciones y puntos de recojo</li><li>Analítica de ventas y productos</li><li>Herramientas profesionales y soporte prioritario</li></ul>

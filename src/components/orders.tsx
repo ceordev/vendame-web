@@ -78,7 +78,7 @@ export function Orders({ seller = false }: { seller?: boolean }) {
       {!ready || (loading && !orders.length) ? (
         <p className="loading">Cargando pedidos…</p>
       ) : !user ? (
-        <div className="empty-state">
+        <div className="empty-state" data-empty-kind="orders">
           <ShoppingBag size={42} />
           <h3>
             {seller
@@ -94,14 +94,14 @@ export function Orders({ seller = false }: { seller?: boolean }) {
           </Link>
         </div>
       ) : error ? (
-        <div className="empty-state">
+        <div className="empty-state" data-empty-kind="orders">
           <p role="alert">{error}</p>
           <button className="button outlined" onClick={() => void load()}>
             Reintentar
           </button>
         </div>
       ) : !orders.length ? (
-        <div className="empty-state">
+        <div className="empty-state" data-empty-kind="orders">
           <ShoppingBag size={42} />
           <h3>
             {seller

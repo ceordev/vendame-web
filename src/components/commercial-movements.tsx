@@ -89,14 +89,14 @@ export function CommercialMovements() {
       {!ready || (loading && !summary) ? (
         <p className="loading">Cargando movimientos…</p>
       ) : !user ? (
-        <div className="empty-state">
+        <div className="empty-state" data-empty-kind="generic">
           <h2>Ingresa para consultar tus movimientos</h2>
           <Link href="/cuenta?next=/movimientos" className="button primary">
             Ingresar
           </Link>
         </div>
       ) : error ? (
-        <div className="empty-state">
+        <div className="empty-state" data-empty-kind="generic">
           <p role="alert">{error}</p>
           <button className="button outlined" onClick={() => void load()}>
             Reintentar
@@ -119,7 +119,7 @@ export function CommercialMovements() {
               ))}
             </div>
             {!summary.movements.length ? (
-              <div className="empty-state">
+              <div className="empty-state" data-empty-kind="generic">
                 <h2>Aún no hay movimientos</h2>
                 <p>Cuando registres ventas, aparecerán aquí.</p>
               </div>

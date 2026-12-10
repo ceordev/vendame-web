@@ -1,8 +1,9 @@
 "use client";
+import { AuthStory } from "./auth-story";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Sparkles } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { useShop } from "./providers";
 import { getSupabase } from "@/lib/supabase";
 import { cities } from "@/lib/types";
@@ -15,6 +16,7 @@ export function Account() {
   const params = useSearchParams();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [busy, setBusy] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState("");
   const [unconfirmed, setUnconfirmed] = useState(false);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -104,18 +106,7 @@ export function Account() {
   return (
     <div className="container">
       <div className="auth-layout">
-        <div className="auth-story">
-          <Sparkles size={37} />
-          <h2>
-            Cosas que te gustan.
-            <br />
-            Personas que conectan.
-          </h2>
-          <p>
-            Explora, guarda tus favoritos y conversa con las tiendas. Usa tu
-            misma cuenta en la web y las apps.
-          </p>
-        </div>
+        <AuthStory />
         <div className="auth-form">
           <h1>
             {mode === "register"
@@ -178,9 +169,10 @@ export function Account() {
             </label>
             <label>
               Contraseña
+              <div className="password-field">
               <input
                 name="password"
-                type="password"
+                type={passwordVisible ? "text" : "password"}
                 autoComplete={
                   mode === "register" ? "new-password" : "current-password"
                 }
@@ -188,6 +180,12 @@ export function Account() {
                 required
                 disabled={busy}
               />
+                <button type="button" disabled={busy}
+                  aria-label={passwordVisible ? "Ocultar contraseña" : "Mostrar contraseña"}
+                  onClick={() => setPasswordVisible(!passwordVisible)}>
+                  {passwordVisible ? <EyeOff size={19} /> : <Eye size={19} />}
+                </button>
+              </div>
             </label>
             {mode === "register" && (
               <>

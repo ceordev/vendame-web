@@ -29,6 +29,20 @@ export function Header() {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [menu, setMenu] = useState(false);
+  const accountFlow = (!user && pathname.startsWith("/cuenta")) ||
+    pathname.startsWith("/cuenta/recuperar") || pathname.startsWith("/cuenta/verificar");
+  if (accountFlow) return <>
+    <a className="skip-link" href="#contenido">Saltar al contenido</a>
+    <header className="header auth-header"><div className="container auth-header-inner">
+      <Link href="/" aria-label="Vendame, inicio"><Brand /></Link>
+      <nav aria-label="Navegación de acceso">
+        <Link href="/explorar">Explorar</Link>
+        <Link href="/como-funciona">Cómo funciona</Link>
+        <Link href="/" className="text-link">Volver al inicio</Link>
+      </nav>
+    </div></header>
+  </>;
+
   return (
     <>
       <a className="skip-link" href="#contenido">
@@ -158,6 +172,16 @@ export function Header() {
   );
 }
 export function Footer() {
+  const pathname = usePathname();
+  const { user } = useShop();
+  const accountFlow = (!user && pathname.startsWith("/cuenta")) ||
+    pathname.startsWith("/cuenta/recuperar") || pathname.startsWith("/cuenta/verificar");
+  if (accountFlow) return <footer className="container auth-footer" aria-label="Ayuda y documentos de tu cuenta">
+    <Link href="/legal/privacidad">Privacidad</Link>
+    <Link href="/legal/terminos">Términos</Link>
+    <Link href="/ayuda">Ayuda</Link>
+  </footer>;
+
   return (
     <>
       <section

@@ -433,7 +433,7 @@ function CatalogView({
             </div>
           )}
           {live.error && !products.length ? (
-            <div className="empty-state">
+            <div className="empty-state" data-empty-kind="catalog">
               <h3>No pudimos cargar las publicaciones</h3>
               <p>Vuelve a intentarlo para consultar el catálogo.</p>
             </div>
@@ -448,7 +448,7 @@ function CatalogView({
               ))}
             </div>
           ) : (
-            <div className="empty-state">
+            <div className="empty-state" data-empty-kind="catalog">
               <Search size={38} />
               <h3>
                 {!query &&

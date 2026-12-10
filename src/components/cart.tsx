@@ -99,7 +99,7 @@ export function Cart() {
       {!ready || !cartReady ? (
         <p className="loading">Cargando carrito…</p>
       ) : !cart.length ? (
-        <div className="empty-state">
+        <div className="empty-state" data-empty-kind="orders">
           <ShoppingBag size={42} />
           <h3>Tu carrito está esperando algo especial</h3>
           <p>
