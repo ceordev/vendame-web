@@ -352,18 +352,21 @@ function CatalogView({
             <div className="catalog-tabs">
               <button
                 onClick={reset}
+                aria-pressed={condition === "Todos"}
                 className={condition === "Todos" ? "active" : ""}
               >
                 Para descubrir
               </button>
               <button
                 onClick={() => setCondition("Nuevo")}
+                aria-pressed={condition === "Nuevo"}
                 className={condition === "Nuevo" ? "active" : ""}
               >
                 Nuevos
               </button>
               <button
                 onClick={() => setCondition("Como nuevo")}
+                aria-pressed={condition === "Como nuevo"}
                 className={condition === "Como nuevo" ? "active" : ""}
               >
                 Como nuevos

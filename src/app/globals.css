@@ -3879,3 +3879,11 @@ select {
 .page-shell > .empty-state{flex:1;align-self:stretch}
 .empty-state::before{flex-shrink:0}
 input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--primary)}
+
+/* Catalog filters follow the store selection style. */
+.catalog-toolbar{height:auto;min-height:56px;gap:12px;flex-wrap:wrap;padding-bottom:12px}
+.catalog-tabs{height:auto;gap:8px;flex-wrap:wrap}
+.catalog-tabs button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:10px 14px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);font-size:14px;font-weight:500;white-space:nowrap}
+.catalog-tabs .active{background:var(--lavender);color:var(--primary-dark);border-color:transparent}
+.catalog-tabs .active::before{content:"";width:12px;height:7px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg) translateY(-2px);flex-shrink:0}
+.filter-panel select,.filter-panel input,.sort-label select{border:1px solid var(--border);border-radius:8px;background:#fff;min-height:44px}

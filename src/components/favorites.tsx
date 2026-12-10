@@ -88,7 +88,7 @@ export function Favorites({ products }: { products: Product[] }) {
             volver cuando quieras.
           </p>
           <Link href="/explorar" className="button primary">
-            Descubrir productos
+            Explorar productos
           </Link>
         </div>
       )}
