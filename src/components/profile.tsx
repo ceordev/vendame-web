@@ -164,6 +164,7 @@ export function Profile() {
             <ShoppingBag />
             Mis compras
           </Link>
+          <Link href="/pro"><Store />Contratar Véndame Pro</Link>
           <Link href="/mi-tienda">
             <Store />
             Mi tienda y productos
