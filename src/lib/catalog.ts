@@ -1,4 +1,5 @@
 import { createServerSupabaseClient } from "./supabase-server";
+import { SupabaseConfigurationError } from "./env";
 import { unstable_cache } from "next/cache";
 import type { Catalog, Product, Store } from "./types";
 import {
@@ -100,13 +101,31 @@ export async function queryCatalog(
       total: count || 0,
       mode: "live",
     };
-  } catch {
+  } catch (error) {
+    const errorCode =
+      error instanceof SupabaseConfigurationError
+        ? error.code
+        : "CATALOG_QUERY_FAILED";
+    // Log categories only: never provider messages, keys, tokens, URLs or user filters.
+    const upstreamCode =
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      typeof error.code === "string" &&
+      /^(PGRST\d{3}|[A-Z0-9]{5})$/.test(error.code)
+        ? error.code
+        : undefined;
+    console.error("catalog_request_failed", {
+      code: errorCode,
+      ...(upstreamCode ? { upstreamCode } : {}),
+    });
     return {
       products: [],
       total: 0,
       mode: "live",
       error:
         "No se pudo cargar el catálogo. Comprueba tu conexión y vuelve a intentarlo.",
+      errorCode,
     };
   }
 }

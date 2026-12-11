@@ -1,8 +1,19 @@
 export type PublicSupabaseConfig = { url: string; key: string };
 
+export class SupabaseConfigurationError extends Error {
+  constructor(
+    readonly code: "CONFIGURATION_MISSING" | "CONFIGURATION_INVALID",
+    message: string,
+  ) {
+    super(message);
+    this.name = "SupabaseConfigurationError";
+  }
+}
+
 function validatePublicKey(key: string) {
   if (key.startsWith("sb_secret_")) {
-    throw new Error(
+    throw new SupabaseConfigurationError(
+      "CONFIGURATION_INVALID",
       "Supabase requiere una clave pública en NEXT_PUBLIC_SUPABASE_ANON_KEY.",
     );
   }
@@ -17,7 +28,10 @@ function validatePublicKey(key: string) {
       atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, "=")),
     );
   } catch {
-    throw new Error("La clave pública de Supabase no tiene un formato válido.");
+    throw new SupabaseConfigurationError(
+      "CONFIGURATION_INVALID",
+      "La clave pública de Supabase no tiene un formato válido.",
+    );
   }
 
   if (
@@ -26,7 +40,8 @@ function validatePublicKey(key: string) {
     !("role" in claims) ||
     claims.role !== "anon"
   ) {
-    throw new Error(
+    throw new SupabaseConfigurationError(
+      "CONFIGURATION_INVALID",
       "No se permite una credencial privilegiada o de usuario como clave pública de Supabase.",
     );
   }
@@ -42,7 +57,10 @@ export function getPublicSupabaseConfig(): PublicSupabaseConfig | null {
   try {
     endpoint = new URL(url);
   } catch {
-    throw new Error("La URL de Supabase no tiene un formato válido.");
+    throw new SupabaseConfigurationError(
+      "CONFIGURATION_INVALID",
+      "La URL de Supabase no tiene un formato válido.",
+    );
   }
   if (
     !["https:", "http:"].includes(endpoint.protocol) ||
@@ -51,7 +69,8 @@ export function getPublicSupabaseConfig(): PublicSupabaseConfig | null {
     endpoint.search ||
     endpoint.hash
   ) {
-    throw new Error(
+    throw new SupabaseConfigurationError(
+      "CONFIGURATION_INVALID",
       "La URL de Supabase debe ser HTTP(S) y no contener credenciales ni parámetros.",
     );
   }

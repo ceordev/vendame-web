@@ -4,7 +4,8 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const token = getBearerToken(request);
   const offset = Number(params.get("offset") || 0);
-  const max = params.has("max") ? Number(params.get("max")) : undefined;
+  const rawMax = params.get("max")?.trim();
+  const max = rawMax ? Number(rawMax) : undefined;
   if (
     !Number.isSafeInteger(offset) ||
     offset < 0 ||

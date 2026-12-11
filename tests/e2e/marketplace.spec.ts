@@ -43,6 +43,25 @@ test("empty live catalog contains no sample products and old sample URLs are una
   ).toBeVisible();
   expect(errors).toEqual([]);
 });
+test("catalog accepts an empty price filter and keeps numeric validation", async ({
+  request,
+}) => {
+  await request.post(`${backend}/__control`, { data: { withProducts: true } });
+  for (const query of ["max=", "max=%20%20"]) {
+    const response = await request.get(`/api/catalog?${query}`);
+    expect(response.status()).toBe(200);
+    expect((await response.json()).products).toHaveLength(2);
+  }
+  const freeOnly = await request.get("/api/catalog?max=0");
+  expect(freeOnly.status()).toBe(200);
+  expect((await freeOnly.json()).products).toHaveLength(0);
+  const capped = await request.get("/api/catalog?max=150");
+  expect((await capped.json()).products).toHaveLength(1);
+  for (const query of ["max=invalid", "max=-1", "offset=NaN", "offset=-1"]) {
+    expect((await request.get(`/api/catalog?${query}`)).status()).toBe(400);
+  }
+});
+
 test("catalog uses backend filters and guest favorites and cart survive navigation", async ({
   page,
   request,

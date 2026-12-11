@@ -44,3 +44,6 @@ Thumbs.db
 .ssh/
 .codex/
 .agents/
+
+# Public template is intentional; the broader .env.* rule above must not hide it.
+!.env.example

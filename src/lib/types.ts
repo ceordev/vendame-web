@@ -44,6 +44,8 @@ export type Catalog = {
   stores?: Store[];
   total?: number;
   error?: string;
+  errorCode?:
+    "CONFIGURATION_MISSING" | "CONFIGURATION_INVALID" | "CATALOG_QUERY_FAILED";
 };
 export type CartItem = {
   key: string;

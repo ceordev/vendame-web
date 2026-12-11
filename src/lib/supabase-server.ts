@@ -1,10 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
-import { getPublicSupabaseConfig } from "./env";
+import { getPublicSupabaseConfig, SupabaseConfigurationError } from "./env";
 
 export function createServerSupabaseClient(token?: string) {
   const config = getPublicSupabaseConfig();
   if (!config)
-    throw new Error("El servicio no está disponible en este momento.");
+    throw new SupabaseConfigurationError(
+      "CONFIGURATION_MISSING",
+      "El servicio no está disponible en este momento.",
+    );
 
   return createClient(config.url, config.key, {
     auth: {
