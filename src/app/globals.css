@@ -4,6 +4,11 @@
 @import "@fontsource/outfit/latin-700.css";
 @import "@fontsource/outfit/latin-800.css";
 
+#contenido {
+  display: flow-root;
+  min-height: calc(100svh - 8rem);
+}
+
 .field-error {
   color: #b42318;
   font-size: 0.875rem;

@@ -329,6 +329,41 @@ test("buyer accepts the current purchase conditions and can send chat messages",
     state.request.terms_version,
   );
 });
+test("chat renders a singleton custom offer alongside the singleton purchase request", async ({
+  page,
+  request,
+}) => {
+  await request.patch(`${backend}/__control`, {
+    data: {
+      customOffer: {
+        id: "aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
+        currency_code: "BOB",
+        product_id: product,
+        quantity: 1,
+        unit_price: 100,
+        shipping_amount: 5,
+        total_amount: 105,
+        note: "Oferta con relacion uno a uno",
+        status: "pending",
+        expires_at: new Date(Date.now() + 86400000).toISOString(),
+        products: { title: "Producto de oferta" },
+      },
+    },
+  });
+  await login(page);
+  await page.goto("/mensajes");
+  await expect(page.locator(".purchase-card")).toHaveCount(2);
+  await expect(
+    page.getByRole("heading", { name: "Producto de oferta" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Oferta con relacion uno a uno", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Algo no se pudo cargar", { exact: true }),
+  ).toHaveCount(0);
+});
+
 test("seller payment confirmation creates the order only after explicit confirmation", async ({
   page,
   request,

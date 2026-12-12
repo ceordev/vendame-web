@@ -140,7 +140,7 @@ export function EmailVerification({
   return (
     <div className="container">
       <section className="auth-layout">
-        <AuthStory recovery />
+        <AuthStory recovery={purpose === "recovery"} />
         <div className="auth-form">
           <div className="auth-step-icon">
             {step === "done" ? <CheckCircle /> : <MailCheck />}

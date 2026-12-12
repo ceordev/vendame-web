@@ -174,8 +174,8 @@ function message() {
     sender_id: ids.seller,
     content: "Estas son las condiciones del acuerdo.",
     created_at: "2026-12-08T12:10:00Z",
-    direct_purchase_requests: [state.request],
-    custom_offers: [],
+    direct_purchase_requests: state.request,
+    custom_offers: state.customOffer || null,
   };
 }
 function orderEvent(type, data = {}, content = "Actualización registrada") {

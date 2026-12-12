@@ -444,8 +444,8 @@ export function SellerDashboard({
                       <h2>Empieza con tu primer producto</h2>
                       <p>
                         Añade fotografías, precio, variantes e inventario. Los
-                        productos pasan por revisión antes de aparecer en el
-                        catálogo.
+                        productos activos se publican automáticamente cuando tu
+                        tienda está habilitada.
                       </p>
                     </div>
                   ) : (

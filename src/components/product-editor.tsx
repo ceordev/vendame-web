@@ -123,7 +123,7 @@ export function ProductEditor({
       });
       if (error) throw error;
       notice(
-        "Producto guardado. Los cambios de contenido se revisan antes de mostrarse en el catálogo.",
+        "Producto guardado. Puedes consultar su estado en tu catálogo.",
       );
       onSaved();
     } catch (e) {
@@ -289,7 +289,7 @@ export function ProductEditor({
               name="visible"
               defaultChecked={product?.visible ?? true}
             />
-            Solicitar publicación en el catálogo
+            Publicar en el catálogo
           </label>
           <h3>Variantes</h3>
           <p className="field-hint">

@@ -79,3 +79,6 @@ export const orderDetailSelect = `id,buyer_id,store_id,status,currency,total_amo
 export function first<T>(value: T | T[] | null | undefined): T | undefined {
   return Array.isArray(value) ? value[0] : value || undefined;
 }
+export function relationRows<T>(value: T | T[] | null | undefined): T[] {
+  return value == null ? [] : Array.isArray(value) ? value : [value];
+}

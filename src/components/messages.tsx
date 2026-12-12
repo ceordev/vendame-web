@@ -5,7 +5,7 @@ import { useSearchParams, usePathname } from "next/navigation";
 import Link from "next/link";
 import { MessageCircle, Send, Store, Paperclip } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
-import { first } from "@/lib/orders";
+import { first, relationRows } from "@/lib/orders";
 import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
 import { useShop } from "./providers";
 import { ActionForm } from "./action-form";
@@ -43,8 +43,8 @@ type Message = {
     price: number;
     stores: { currency_code: string };
   };
-  direct_purchase_requests: PurchaseRequest[];
-  custom_offers: CustomOffer[];
+  direct_purchase_requests: PurchaseRequest | PurchaseRequest[] | null;
+  custom_offers: CustomOffer | CustomOffer[] | null;
 };
 const messageSelect = `id,sender_id,content,created_at,image_url,message_type,event_type,event_data,system_order_id,products!chat_messages_referenced_product_id_fkey(id,title,price,stores(currency_code)),direct_purchase_requests(id,currency_code,product_id,quantity,unit_price,shipping_amount,subtotal,total_amount,terms_version,buyer_accepted_version,status,order_id,delivery_method,local_delivery_mode,delivery_notes,products(title),direct_purchase_request_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal)),custom_offers(id,currency_code,product_id,quantity,unit_price,shipping_amount,total_amount,note,status,expires_at,accepted_order_id,products(title))`;
 export function Messages() {
@@ -528,15 +528,17 @@ export function Messages() {
                         {first(message.products)?.title}
                       </Link>
                     )}
-                    {message.direct_purchase_requests?.map((request) => (
-                      <PurchaseCard
-                        key={request.id}
-                        request={request}
-                        seller={seller}
-                        onUpdated={updated}
-                      />
-                    ))}
-                    {message.custom_offers?.map((offer) => (
+                    {relationRows(message.direct_purchase_requests).map(
+                      (request) => (
+                        <PurchaseCard
+                          key={request.id}
+                          request={request}
+                          seller={seller}
+                          onUpdated={updated}
+                        />
+                      ),
+                    )}
+                    {relationRows(message.custom_offers).map((offer) => (
                       <OfferCard
                         key={offer.id}
                         offer={offer}

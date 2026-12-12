@@ -104,7 +104,7 @@ export function HomeCarousel() {
           <div className="phone-mockup">
             <div className="phone-camera" />
             <img
-              src="/previews/app-home.png"
+              src="/previews/app-home.webp"
               alt="Pantalla real del inicio de la app Vendame, con búsqueda y categorías"
               width={780}
               height={1688}
