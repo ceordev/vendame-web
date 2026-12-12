@@ -1,4 +1,9 @@
-import { test, expect, type Page } from "@playwright/test";
+import {
+  loginOrderUser as login,
+  openOrderAction,
+  chooseOption,
+} from "./order-helpers";
+import { test, expect } from "@playwright/test";
 const backend = "http://127.0.0.1:3200",
   order = "77777777-7777-4777-8777-777777777777";
 const codes = {
@@ -18,19 +23,6 @@ const codes = {
     "other",
   ],
 };
-async function login(page: Page) {
-  await page.goto("/cuenta");
-  await page
-    .getByLabel("Correo electrónico", { exact: true })
-    .fill("persona@example.test");
-  await page.getByLabel("Contraseña", { exact: true }).fill("Password123");
-  await page
-    .getByRole("button", { name: "Ingresar a Vendame", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Hola, Persona" }),
-  ).toBeVisible();
-}
 const route = (role: string) =>
   `${role === "buyer" ? "/compras" : "/mi-tienda/ventas"}/${order}`;
 const dispute = () => ({
@@ -50,32 +42,31 @@ for (const role of ["buyer", "seller"] as const) {
     for (const [index, code] of codes[role].entries()) {
       await request.post(backend + "/__control", { data: { role } });
       await page.goto(route(role));
-      const details = page.locator("details").filter({
-        has: page.locator("summary", { hasText: "Abrir un reclamo" }),
-      });
-      await details.locator("summary").click();
-      const select = details.getByRole("combobox", {
+      const details = await openOrderAction(page, "Abrir un reclamo");
+      const select = details.getByRole("group", {
         name: "Motivo del reclamo",
         exact: true,
       });
-      await expect(select.locator("option")).toHaveCount(codes[role].length);
+      await expect(select.locator("input[type=radio]")).toHaveCount(
+        codes[role].length,
+      );
       expect(
         await select
-          .locator("option")
+          .locator("input[type=radio]")
           .evaluateAll((options) =>
-            options.map((option) => (option as HTMLOptionElement).value),
+            options.map((option) => (option as HTMLInputElement).value),
           ),
       ).toEqual(codes[role]);
-      await select.selectOption(code);
-      const label = await select.locator("option:checked").textContent();
+      await chooseOption(details, "reasonCode", code);
+      const label = await select
+        .locator("input:checked")
+        .evaluate((input) => input.closest("label")!.textContent!.trim());
       await details
         .getByLabel("Detalles del problema")
         .fill("Descripción del caso para seguimiento");
       const selected = index % 2 === 0;
       if (selected) {
-        await details
-          .getByLabel("Alcance del reclamo")
-          .selectOption("selected_items");
+        await chooseOption(details, "scope", "selected_items");
         await details
           .getByRole("button", { name: "Abrir un reclamo", exact: true })
           .click();
@@ -139,17 +130,18 @@ for (const role of ["buyer", "seller"] as const) {
         data: { role, disputes: [dispute()] },
       });
       await page.goto(route(role));
-      await page.getByLabel("Tipo de solución").selectOption(type);
-      const form = page.locator("details").filter({
-        has: page.locator("summary", { hasText: "Proponer una solución" }),
-      });
-      await form.locator("summary").click();
+      await chooseOption(page, "resolution-type", type);
+      const form = await openOrderAction(page, "Proponer una solución");
       if (type === "replacement") {
         const checkbox = form.getByLabel(
           "El reemplazo requiere devolver el producto original",
         );
         await checkbox.check();
-        await expect(form.locator("[name=payer]")).toBeVisible();
+        await expect(
+          form.getByRole("group", {
+            name: "Quién cubre el envío de devolución",
+          }),
+        ).toBeVisible();
         await expect(checkbox).toBeChecked();
         await checkbox.uncheck();
         await expect(form.locator("[name=payer]")).toHaveCount(0);
@@ -158,12 +150,12 @@ for (const role of ["buyer", "seller"] as const) {
       await expect(form.locator("[name=amount]")).toHaveCount(
         type === "partial_refund" ? 1 : 0,
       );
-      await expect(form.locator("[name=payer]")).toHaveCount(
-        needsReturn ? 1 : 0,
-      );
+      await expect(
+        form.getByRole("group", { name: "Quién cubre el envío de devolución" }),
+      ).toHaveCount(needsReturn ? 1 : 0);
       if (type === "partial_refund")
         await form.locator("[name=amount]").fill("50");
-      if (needsReturn) await form.locator("[name=payer]").selectOption("buyer");
+      if (needsReturn) await chooseOption(form, "payer", "buyer");
       await form
         .locator("[name=notes]")
         .fill("Condiciones acordadas para resolver este reclamo");
@@ -174,7 +166,7 @@ for (const role of ["buyer", "seller"] as const) {
         page.getByText("Esperando la respuesta de la otra parte."),
       ).toBeVisible();
       await expect(
-        page.locator("summary").filter({ hasText: "Aceptar propuesta" }),
+        page.getByRole("button", { name: "Aceptar propuesta", exact: true }),
       ).toHaveCount(0);
       const state = await (await request.get(backend + "/__control")).json();
       const call = state.calls.find((c: { path: string }) =>
@@ -227,12 +219,7 @@ test("replacement stock failure keeps the action open and requires a physical-st
   });
   await login(page);
   await page.goto(route("seller"));
-  const form = page.locator("details").filter({
-    has: page.locator("summary", {
-      hasText: "Registrar envío del reemplazo",
-    }),
-  });
-  await form.locator("summary").click();
+  const form = await openOrderAction(page, "Registrar envío del reemplazo");
   await form.locator("[name=reference]").fill("GUIA-REP");
   await form.locator("[name=details]").fill("Entrega por transporte mañana");
   await form.locator("input[required][type=checkbox]").check();

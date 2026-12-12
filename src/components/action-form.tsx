@@ -1,5 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { ArrowRight } from "lucide-react";
+import { Dialog } from "./dialog";
+import { ChoiceGroup } from "./choice-group";
 export type ActionField = {
   name: string;
   label: string;
@@ -13,6 +16,16 @@ export type ActionField = {
   multiple?: boolean;
   options?: [string, string][];
   onChange?: (value: string) => void;
+  help?: string;
+};
+type ActionFormProps = {
+  title: string;
+  description?: string;
+  fields?: ActionField[];
+  confirmation?: string;
+  onSubmit: (form: FormData) => Promise<void>;
+  disabled?: boolean;
+  presentation?: "disclosure" | "dialog";
 };
 export function ActionForm({
   title,
@@ -21,24 +34,29 @@ export function ActionForm({
   confirmation,
   onSubmit,
   disabled = false,
-}: {
-  title: string;
-  description?: string;
-  fields?: ActionField[];
-  confirmation?: string;
-  onSubmit: (form: FormData) => Promise<void>;
-  disabled?: boolean;
-}) {
+  presentation = "disclosure",
+}: ActionFormProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [open, setOpen] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const fieldId = useId();
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const form = new FormData(event.currentTarget);
+    const element = event.currentTarget;
+    const form = new FormData(element);
     setBusy(true);
     setError("");
     try {
       await onSubmit(form);
+      element
+        .querySelectorAll<HTMLInputElement>('input[type="file"]')
+        .forEach((input) => {
+          input.value = "";
+        });
+      setConfirmed(false);
+      setOpen(false);
     } catch (e) {
       setError(
         e instanceof Error
@@ -49,13 +67,24 @@ export function ActionForm({
       setBusy(false);
     }
   }
-  return (
-    <details className="workflow-action">
-      <summary>{title}</summary>
-      {description && <p>{description}</p>}
-      <form className="form-stack" onSubmit={submit}>
-        <fieldset disabled={disabled || busy}>
-          {fields.map((field) => (
+  const form = (
+    <form className="form-stack" onSubmit={submit} aria-busy={busy}>
+      <fieldset disabled={disabled || busy}>
+        {fields.map((field, index) =>
+          presentation === "dialog" && field.type === "select" ? (
+            <ChoiceGroup
+              key={field.name}
+              name={field.name}
+              label={field.label}
+              options={field.options || []}
+              value={field.onChange ? String(field.value ?? "") : undefined}
+              defaultValue={
+                field.value === undefined ? undefined : String(field.value)
+              }
+              required={field.required}
+              onChange={field.onChange}
+            />
+          ) : (
             <label
               key={`${field.name}-${field.type === "checkbox" ? field.value || "" : ""}`}
               className={field.type === "checkbox" ? "check-label" : undefined}
@@ -63,6 +92,10 @@ export function ActionForm({
               {field.type !== "checkbox" && field.label}
               {field.type === "textarea" ? (
                 <textarea
+                  aria-label={field.label}
+                  aria-describedby={
+                    field.help ? `${fieldId}-${index}` : undefined
+                  }
                   name={field.name}
                   rows={3}
                   minLength={
@@ -74,6 +107,7 @@ export function ActionForm({
                 />
               ) : field.type === "select" ? (
                 <select
+                  aria-label={field.label}
                   name={field.name}
                   required={field.required}
                   defaultValue={field.value}
@@ -91,6 +125,12 @@ export function ActionForm({
                 </select>
               ) : (
                 <input
+                  aria-label={field.label}
+                  aria-describedby={
+                    field.help || field.type === "file"
+                      ? `${fieldId}-${index}`
+                      : undefined
+                  }
                   name={field.name}
                   type={field.type || "text"}
                   defaultValue={field.type === "file" ? undefined : field.value}
@@ -121,24 +161,93 @@ export function ActionForm({
                 />
               )}{" "}
               {field.type === "checkbox" && field.label}
+              {(field.help || field.type === "file") && (
+                <small className="field-help" id={`${fieldId}-${index}`}>
+                  {[
+                    field.help,
+                    field.type === "file"
+                      ? "JPG, PNG o WebP · Hasta 20 MB por imagen."
+                      : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                </small>
+              )}
             </label>
-          ))}
-          {confirmation && (
-            <label className="check-label">
-              <input type="checkbox" required />
-              {confirmation}
-            </label>
+          ),
+        )}
+        {confirmation && (
+          <label className="check-label">
+            <input
+              type="checkbox"
+              required
+              checked={presentation === "dialog" ? confirmed : undefined}
+              onChange={(event) => setConfirmed(event.target.checked)}
+            />
+            {confirmation}
+          </label>
+        )}
+        <div className="workflow-form-footer">
+          {presentation === "dialog" && (
+            <button
+              type="button"
+              className="button outlined"
+              disabled={busy}
+              onClick={() => setOpen(false)}
+            >
+              Volver
+            </button>
           )}
           <button className="button primary" disabled={busy || disabled}>
             {busy ? "Guardando…" : title}
           </button>
-        </fieldset>
-        {error && (
-          <p role="alert" className="form-status form-error">
-            {error}
-          </p>
-        )}
-      </form>
+        </div>
+      </fieldset>
+      {error && (
+        <p role="alert" className="form-status form-error">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+  if (presentation === "dialog")
+    return (
+      <div className="workflow-action workflow-launch">
+        <button
+          type="button"
+          className="workflow-trigger"
+          aria-haspopup="dialog"
+          disabled={disabled}
+          onClick={() => {
+            setConfirmed(false);
+            setError("");
+            setOpen(true);
+          }}
+        >
+          <span>{title}</span>
+          <ArrowRight size={20} aria-hidden="true" />
+        </button>
+        {description && <p>{description}</p>}
+        <Dialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title={title}
+          busy={busy}
+        >
+          {description && <p className="workflow-description">{description}</p>}
+          {form}
+        </Dialog>
+      </div>
+    );
+  return (
+    <details className="workflow-action">
+      <summary>{title}</summary>
+      {description && <p>{description}</p>}
+      {form}
     </details>
   );
+}
+
+export function OrderAction(props: Omit<ActionFormProps, "presentation">) {
+  return <ActionForm {...props} presentation="dialog" />;
 }

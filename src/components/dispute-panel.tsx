@@ -10,7 +10,8 @@ import {
 import { money } from "@/lib/types";
 import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
 import { useShop } from "./providers";
-import { ActionForm, type ActionField } from "./action-form";
+import { OrderAction, type ActionField } from "./action-form";
+import { ChoiceGroup } from "./choice-group";
 import { ProtectedImage } from "./protected-image";
 import { resolutionLabels, progressLabels } from "@/lib/order-events";
 import { formatDisputeReason } from "@/lib/disputes";
@@ -307,7 +308,7 @@ export function DisputePanel({
             </p>
           )}
           {action && (
-            <ActionForm
+            <OrderAction
               title={actionLabel}
               fields={fields}
               confirmation="Confirmo que esta acción ya se realizó y que revisé las condiciones del acuerdo."
@@ -380,7 +381,7 @@ export function DisputePanel({
           )}
           {pending.proposed_by !== user?.id ? (
             <>
-              <ActionForm
+              <OrderAction
                 title="Aceptar propuesta"
                 confirmation="Leí y acepto las condiciones de esta solución."
                 onSubmit={async () =>
@@ -390,7 +391,7 @@ export function DisputePanel({
                   })
                 }
               />
-              <ActionForm
+              <OrderAction
                 title="Rechazar propuesta"
                 onSubmit={async () =>
                   rpc("respond_dispute_resolution", {
@@ -409,23 +410,17 @@ export function DisputePanel({
           {["full_refund_no_return", "return_full_refund"].includes(type) && (
             <p>Reembolso total: {money(order.total_amount, order.currency)}</p>
           )}
-          <label className="form-stack">
-            Tipo de solución
-            <select
-              value={type}
-              onChange={(e) => {
-                setType(e.target.value);
-                setRequiresReturn(false);
-              }}
-            >
-              {Object.entries(resolutionLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <ActionForm
+          <ChoiceGroup
+            name="resolution-type"
+            label="Tipo de solución"
+            options={Object.entries(resolutionLabels)}
+            value={type}
+            onChange={(value) => {
+              setType(value);
+              setRequiresReturn(false);
+            }}
+          />
+          <OrderAction
             key={type}
             title="Proponer una solución"
             fields={[
@@ -492,7 +487,7 @@ export function DisputePanel({
           />
         </>
       )}
-      <ActionForm
+      <OrderAction
         title="Añadir evidencia al reclamo"
         fields={[
           {

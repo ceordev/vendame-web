@@ -1,4 +1,9 @@
 import {
+  loginOrderUser as login,
+  openOrderAction,
+  chooseOption,
+} from "./order-helpers";
+import {
   test,
   expect,
   type Page,
@@ -8,19 +13,6 @@ import {
 const backend = "http://127.0.0.1:3200";
 const order = "77777777-7777-4777-8777-777777777777";
 const seller = "22222222-2222-4222-8222-222222222222";
-async function login(page: Page) {
-  await page.goto("/cuenta");
-  await page
-    .getByLabel("Correo electrónico", { exact: true })
-    .fill("persona@example.test");
-  await page.getByLabel("Contraseña", { exact: true }).fill("Password123");
-  await page
-    .getByRole("button", { name: "Ingresar a Vendame", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Hola, Persona" }),
-  ).toBeVisible();
-}
 async function actor(
   browser: Browser,
   request: APIRequestContext,
@@ -43,10 +35,17 @@ async function action(
   name: string,
   values: Record<string, string> = {},
 ) {
-  const details = page
-    .locator("details")
-    .filter({ has: page.locator("summary", { hasText: name }) });
-  await details.locator("summary").click();
+  if (name === "Calificar a la tienda") {
+    await page.getByRole("radio", { name: "5 estrellas", exact: true }).check();
+    await page
+      .getByLabel("Tu experiencia", { exact: true })
+      .fill(values.comment);
+    await page
+      .getByRole("button", { name: "Publicar calificación", exact: true })
+      .click();
+    return;
+  }
+  const details = await openOrderAction(page, name);
   for (const [field, value] of Object.entries(values))
     await details.locator(`[name="${field}"]`).fill(value);
   const checkboxes = details.locator("input[type=checkbox][required]");
@@ -78,10 +77,13 @@ for (const [method, local, label] of [
     });
     await login(page);
     await page.goto(`/mi-tienda/ventas/${order}`);
-    const details = page
-      .locator("details")
-      .filter({ hasText: "Registrar despacho o entrega" });
-    await details.locator("summary").click();
+    const dispatchTitle =
+      method === "carrier"
+        ? "Registrar envío"
+        : method === "local_delivery" && local === "home_delivery"
+          ? "Registrar entrega a domicilio"
+          : "Marcar pedido listo";
+    const details = await openOrderAction(page, dispatchTitle);
     if (
       method === "carrier" ||
       (method === "local_delivery" && local === "home_delivery")
@@ -100,9 +102,12 @@ for (const [method, local, label] of [
     }
     await details
       .getByRole("button", {
-        name: "Registrar despacho o entrega",
+        name: dispatchTitle,
         exact: true,
       })
+      .click();
+    await page
+      .getByRole("button", { name: "Ver todos los movimientos", exact: true })
       .click();
     await expect(
       page
@@ -110,8 +115,11 @@ for (const [method, local, label] of [
         .getByRole("heading", { name: label, exact: true }),
     ).toBeVisible();
     await expect(
-      page.locator("summary").filter({ hasText: "Solicitar cancelación" }),
+      page.getByRole("button", { name: "Solicitar cancelación", exact: true }),
     ).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "Cerrar ventana", exact: true })
+      .click();
     await page
       .getByRole("button", { name: "Abrir conversación del pedido" })
       .click();
@@ -147,7 +155,10 @@ test("cancellation keeps the order visible until the seller refunds and the buye
     session.page.getByText("La cancelación está registrada.", { exact: false }),
   ).toBeVisible();
   await expect(
-    session.page.locator("summary").filter({ hasText: "Ocultar de mi lista" }),
+    session.page.getByRole("button", {
+      name: "Ocultar de mi lista",
+      exact: true,
+    }),
   ).toHaveCount(0);
   await session.context.close();
   session = await actor(browser, request, "seller");
@@ -159,7 +170,10 @@ test("cancellation keeps the order visible until the seller refunds and the buye
   session = await actor(browser, request, "buyer");
   await action(session.page, "Confirmar reembolso recibido");
   await expect(
-    session.page.locator("summary").filter({ hasText: "Ocultar de mi lista" }),
+    session.page.getByRole("button", {
+      name: "Ocultar de mi lista",
+      exact: true,
+    }),
   ).toBeVisible();
   await session.page
     .getByRole("button", { name: "Abrir conversación del pedido" })
@@ -263,21 +277,19 @@ for (const flow of flows)
     });
     let session = await actor(browser, request, "buyer");
     await expect(
-      session.page
-        .locator("summary")
-        .filter({ hasText: "Confirmar recepción del pedido" }),
+      session.page.getByRole("button", {
+        name: "Confirmar recepción del pedido",
+        exact: true,
+      }),
     ).toHaveCount(0);
     await action(session.page, "Aceptar propuesta");
     await expect(
-      session.page.getByText("Acuerdo aceptado", { exact: true }),
+      session.page.getByText("Acuerdo aceptado", { exact: true }).first(),
     ).toBeVisible();
     await session.context.close();
     for (const [role, label, next] of flow.steps) {
       session = await actor(browser, request, role);
-      const details = session.page
-        .locator("details")
-        .filter({ has: session.page.locator("summary", { hasText: label }) });
-      await details.locator("summary").click();
+      const details = await openOrderAction(session.page, label);
       if (await details.locator("[name=reference]").count())
         await details.locator("[name=reference]").fill("REFERENCIA-2026");
       if (await details.locator("[name=details]").count())
@@ -285,7 +297,7 @@ for (const flow of flows)
           .locator("[name=details]")
           .fill("Entrega coordinada para mañana a las 10");
       if (await details.locator("[name=restore]").count())
-        await details.locator("[name=restore]").selectOption("no");
+        await chooseOption(details, "restore", "no");
       await details.locator("input[type=checkbox][required]").check();
       await details.getByRole("button", { name: label, exact: true }).click();
       await expect
@@ -301,11 +313,7 @@ for (const flow of flows)
         await expect(
           session.page.getByRole("heading", { name: "Reclamo cerrado" }),
         ).toBeVisible();
-        await expect(
-          session.page
-            .locator("summary")
-            .filter({ hasText: "Calificar a la tienda" }),
-        ).toBeVisible();
+        await expect(session.page.locator(".order-review")).toBeVisible();
         await session.page
           .getByRole("button", { name: "Abrir conversación del pedido" })
           .click();
@@ -361,15 +369,13 @@ test("a completed refund agreement allows reviews, while a refunded cancellation
     comment: "La tienda resolvió el reclamo y recibí el dinero.",
   });
   await expect(
-    page.getByRole("heading", { name: "Tu calificación: 5 de 5" }),
+    page.getByRole("heading", { name: "Tu calificación" }),
   ).toBeVisible();
   await request.patch(backend + "/__control", {
     data: { disputes: [], reviews: [] },
   });
   await page.reload();
-  await expect(
-    page.locator("summary").filter({ hasText: "Calificar a la tienda" }),
-  ).toHaveCount(0);
+  await expect(page.locator(".order-review")).toHaveCount(0);
 });
 
 test("opening, proposing and rejecting a claim keeps each card in the chat", async ({
@@ -386,9 +392,7 @@ test("opening, proposing and rejecting a claim keeps each card in the chat", asy
   ).toBeVisible();
   await session.context.close();
   session = await actor(browser, request, "seller");
-  await session.page
-    .getByLabel("Tipo de solución")
-    .selectOption("partial_refund");
+  await chooseOption(session.page, "resolution-type", "partial_refund");
   await action(session.page, "Proponer una solución", {
     notes: "Propongo devolver una parte del precio",
     amount: "50",
@@ -397,12 +401,17 @@ test("opening, proposing and rejecting a claim keeps each card in the chat", asy
     session.page.getByText("Esperando la respuesta de la otra parte."),
   ).toBeVisible();
   await expect(
-    session.page.locator("summary").filter({ hasText: "Aceptar propuesta" }),
+    session.page.getByRole("button", {
+      name: "Aceptar propuesta",
+      exact: true,
+    }),
   ).toHaveCount(0);
   await session.context.close();
   session = await actor(browser, request, "buyer");
   await action(session.page, "Rechazar propuesta");
-  await expect(session.page.getByLabel("Tipo de solución")).toBeVisible();
+  await expect(
+    session.page.getByRole("group", { name: "Tipo de solución", exact: true }),
+  ).toBeVisible();
   await session.page
     .getByRole("button", { name: "Abrir conversación del pedido" })
     .click();
@@ -446,12 +455,20 @@ test("a tracking correction keeps its earlier dispatch card and updates the orde
   });
   await login(page);
   await page.goto(`/mi-tienda/ventas/${order}`);
-  await action(page, "Actualizar seguimiento", { estimate: "Mañana a las 11" });
+  await action(page, "Actualizar lugar y horario", {
+    estimate: "Mañana a las 11",
+  });
+  await page
+    .getByRole("button", { name: "Ver todos los movimientos", exact: true })
+    .click();
   await expect(
     page
       .locator(".order-timeline")
       .getByRole("heading", { name: "Seguimiento actualizado" }),
   ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Cerrar ventana", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Abrir conversación del pedido" })
     .click();

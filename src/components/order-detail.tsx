@@ -14,10 +14,11 @@ import {
 import { money } from "@/lib/types";
 import { uploadImage, type UploadedImage, deleteImage } from "@/lib/media";
 import { useShop } from "./providers";
-import { ActionForm } from "./action-form";
+import { OrderAction } from "./action-form";
 import { DisputePanel } from "./dispute-panel";
-import { ProtectedImage } from "./protected-image";
-import { OrderEventCard } from "./order-event-card";
+import { OrderDelivery } from "./order-delivery";
+import { OrderHistory } from "./order-history";
+import { OrderReview } from "./order-review";
 import { orderEventSelect, type OrderEvent } from "@/lib/order-events";
 import { buildDisputeReason, disputeReasonOptions } from "@/lib/disputes";
 export function OrderDetail({ id }: { id: string }) {
@@ -82,6 +83,7 @@ export function OrderDetail({ id }: { id: string }) {
   useEffect(() => {
     setHistoryLimit(60);
     setEvents([]);
+    setClaimScope("whole_order");
   }, [id]);
   useEffect(() => {
     if (!user) return;
@@ -212,7 +214,7 @@ export function OrderDetail({ id }: { id: string }) {
     order.delivery_method === "local_delivery" &&
     order.local_delivery_mode !== "store_pickup";
   return (
-    <div className="container page-shell">
+    <div key={order.id} className="container page-shell">
       <div className="page-heading">
         <Link
           href={
@@ -230,8 +232,17 @@ export function OrderDetail({ id }: { id: string }) {
         </p>
       </div>
       <div className="cart-layout">
-        <div>
-          <section className="content-card">
+        <div className="order-main">
+          <OrderHistory
+            key={order.id}
+            order={order}
+            events={events}
+            error={historyError}
+            more={moreHistory}
+            onRetry={() => void loadHistory()}
+            onMore={() => setHistoryLimit((value) => value + 60)}
+          />
+          <section className="content-card order-section">
             <h2>Productos acordados</h2>
             {order.order_items?.map((item) => (
               <div className="order-line" key={item.id}>
@@ -249,72 +260,55 @@ export function OrderDetail({ id }: { id: string }) {
               </div>
             ))}
           </section>
-          <section className="content-card order-section">
-            <h2>Entrega y seguimiento</h2>
-            <p>
-              {order.delivery_method === "carrier"
-                ? "Envío nacional"
-                : order.delivery_method === "pickup"
-                  ? "Encuentro en persona"
-                  : order.local_delivery_mode === "store_pickup"
-                    ? "Recojo en tienda"
-                    : "Entrega local"}
-            </p>
-            <p>{order.delivery_notes}</p>
-            {shipment && (
-              <>
-                <p>
-                  {shipment.carrier}
-                  {shipment.tracking_number
-                    ? ` · Seguimiento: ${shipment.tracking_number}`
-                    : ""}
-                </p>
-                <p>{shipment.estimated_delivery_text}</p>
-                <p>{shipment.delivery_notes}</p>
-                <div className="proof-gallery">
-                  {shipment.package_photo_url && (
-                    <ProtectedImage
-                      url={shipment.package_photo_url}
-                      alt="Foto del paquete"
-                    />
-                  )}
-                  {shipment.label_photo_url && (
-                    <ProtectedImage
-                      url={shipment.label_photo_url}
-                      alt="Guía de envío"
-                    />
-                  )}
-                </div>
-              </>
-            )}
-          </section>
+          <OrderDelivery order={order} />
           {seller &&
             ["payment_received", "processing", "shipped"].includes(
               order.status,
             ) &&
             !dispute && (
-              <ActionForm
+              <OrderAction
                 title={
                   order.status === "shipped"
-                    ? "Actualizar seguimiento"
-                    : "Registrar despacho o entrega"
+                    ? carrierDelivery || localHome
+                      ? "Actualizar seguimiento"
+                      : "Actualizar lugar y horario"
+                    : carrierDelivery
+                      ? "Registrar envío"
+                      : localHome
+                        ? "Registrar entrega a domicilio"
+                        : "Marcar pedido listo"
                 }
-                description="Completa la modalidad acordada y aporta las pruebas del envío."
+                description={
+                  carrierDelivery
+                    ? "Añade los datos del transportista, una foto del paquete y el recibo de envío para que el comprador pueda seguir su pedido."
+                    : localHome
+                      ? "Indica quién realiza la entrega y el horario estimado para recibir el pedido."
+                      : "Comparte el lugar y el horario para recoger los productos."
+                }
                 fields={[
-                  {
-                    name: "carrier",
-                    label: localHome
-                      ? "Repartidor o servicio de entrega"
-                      : "Empresa de envío (si corresponde)",
-                    required: carrierDelivery || localHome,
-                    value: shipment?.carrier,
-                  },
-                  {
-                    name: "tracking",
-                    label: "Número de seguimiento (si corresponde)",
-                    required: order.delivery_method === "carrier",
-                    value: shipment?.tracking_number,
-                  },
+                  ...(carrierDelivery || localHome
+                    ? [
+                        {
+                          name: "carrier",
+                          label: localHome
+                            ? "Repartidor o servicio de entrega"
+                            : "Empresa de transporte",
+                          required: carrierDelivery || localHome,
+                          value: shipment?.carrier,
+                        },
+                      ]
+                    : []),
+                  ...(carrierDelivery
+                    ? [
+                        {
+                          name: "tracking",
+                          label: "Número de seguimiento",
+                          help: "Copia el código que aparece en el recibo del transportista para consultar el estado del envío.",
+                          required: order.delivery_method === "carrier",
+                          value: shipment?.tracking_number,
+                        },
+                      ]
+                    : []),
                   {
                     name: "estimate",
                     label:
@@ -335,18 +329,30 @@ export function OrderDetail({ id }: { id: string }) {
                     maxLength: 160,
                     value: shipment?.delivery_notes,
                   },
-                  {
-                    name: "package",
-                    label: "Foto del paquete",
-                    type: "file",
-                    required: carrierDelivery && !shipment?.package_photo_url,
-                  },
-                  {
-                    name: "label",
-                    label: "Foto de la guía de envío",
-                    type: "file",
-                    required: carrierDelivery && !shipment?.label_photo_url,
-                  },
+                  ...(carrierDelivery || localHome
+                    ? [
+                        {
+                          name: "package",
+                          label: "Foto del paquete preparado",
+                          help: "Muestra los productos embalados y listos para entregar al transportista o repartidor.",
+                          type: "file" as const,
+                          required:
+                            carrierDelivery && !shipment?.package_photo_url,
+                        },
+                      ]
+                    : []),
+                  ...(carrierDelivery
+                    ? [
+                        {
+                          name: "label",
+                          label: "Comprobante del transportista",
+                          help: "Fotografía la guía o el recibo que te entregó la empresa de transporte. Debe poder leerse el número de seguimiento.",
+                          type: "file" as const,
+                          required:
+                            carrierDelivery && !shipment?.label_photo_url,
+                        },
+                      ]
+                    : []),
                 ]}
                 onSubmit={async (form) => {
                   const files: UploadedImage[] = [];
@@ -391,7 +397,7 @@ export function OrderDetail({ id }: { id: string }) {
           {buyer &&
             ["shipped", "delivered"].includes(order.status) &&
             !dispute && (
-              <ActionForm
+              <OrderAction
                 title="Confirmar recepción del pedido"
                 description="Confirma solamente después de recibir e inspeccionar los productos."
                 confirmation="Recibí el pedido y confirmo que puedo finalizar esta compra."
@@ -405,7 +411,7 @@ export function OrderDetail({ id }: { id: string }) {
             ["payment_received", "processing", "shipped", "delivered"].includes(
               order.status,
             ) && (
-              <ActionForm
+              <OrderAction
                 title="Abrir un reclamo"
                 description="Describe el problema y selecciona los productos afectados. El acuerdo se gestiona directamente con la otra parte."
                 fields={[
@@ -547,84 +553,6 @@ export function OrderDetail({ id }: { id: string }) {
                 onUpdated={refreshOrder}
               />
             ))}
-          {canReview && !review && (
-            <ActionForm
-              title={buyer ? "Calificar a la tienda" : "Calificar al comprador"}
-              fields={[
-                {
-                  name: "rating",
-                  label: "Puntuación",
-                  type: "select",
-                  options: [
-                    ["5", "5 · Excelente"],
-                    ["4", "4 · Muy buena"],
-                    ["3", "3 · Buena"],
-                    ["2", "2 · Regular"],
-                    ["1", "1 · Mala"],
-                  ],
-                },
-                {
-                  name: "comment",
-                  label: "Tu experiencia",
-                  type: "textarea",
-                  required: true,
-                },
-              ]}
-              onSubmit={async (form) => {
-                await rpc("submit_order_review", {
-                  p_order_id: id,
-                  p_rating: Number(form.get("rating")),
-                  p_comment: String(form.get("comment")),
-                });
-              }}
-            />
-          )}
-          {review && (
-            <section className="content-card order-section">
-              <h2>Tu calificación: {review.rating} de 5</h2>
-              <p>{review.comment}</p>
-            </section>
-          )}
-          <section className="content-card order-section">
-            <h2>Historial del pedido</h2>
-            <p className="field-hint">
-              Los cambios y acuerdos quedan guardados también en la
-              conversación.
-            </p>
-            {historyError ? (
-              <p role="alert">
-                No se pudo cargar el historial.{" "}
-                <button
-                  className="text-link"
-                  onClick={() => void loadHistory()}
-                >
-                  Reintentar
-                </button>
-              </p>
-            ) : (
-              <>
-                {moreHistory && (
-                  <button
-                    className="text-link"
-                    onClick={() => setHistoryLimit((value) => value + 60)}
-                  >
-                    Ver eventos anteriores
-                  </button>
-                )}
-                <div className="order-timeline">
-                  {events.map((event) => (
-                    <OrderEventCard key={event.id} event={event} link={false} />
-                  ))}
-                </div>
-                {!events.length && (
-                  <p>
-                    Aún no hay eventos de seguimiento registrados para este
-                    pedido.
-                  </p>
-                )}
-              </>
-            )}
-          </section>
         </div>
         <aside className="cart-summary">
           <h2>Resumen del pedido</h2>
@@ -651,7 +579,7 @@ export function OrderDetail({ id }: { id: string }) {
             ["pending_payment", "payment_received", "processing"].includes(
               order.status,
             ) && (
-              <ActionForm
+              <OrderAction
                 title="Solicitar cancelación"
                 fields={[
                   {
@@ -691,7 +619,7 @@ export function OrderDetail({ id }: { id: string }) {
                 cancellation.status === "pending_direct_refund" &&
                 !cancellation.direct_refund_sent_at &&
                 cancellation.refund_amount > 0 && (
-                  <ActionForm
+                  <OrderAction
                     title="Registrar reembolso de cancelación"
                     fields={[
                       {
@@ -713,7 +641,7 @@ export function OrderDetail({ id }: { id: string }) {
                 cancellation.status === "pending_direct_refund" &&
                 cancellation.direct_refund_sent_at &&
                 !cancellation.direct_refund_confirmed_at && (
-                  <ActionForm
+                  <OrderAction
                     title="Confirmar reembolso recibido"
                     confirmation="Comprobé que recibí el dinero acordado."
                     onSubmit={async () => {
@@ -726,7 +654,7 @@ export function OrderDetail({ id }: { id: string }) {
             </section>
           )}
           {terminal && !pendingRefund && !dispute && (
-            <ActionForm
+            <OrderAction
               title="Ocultar de mi lista"
               description="El pedido se oculta únicamente en tu lista; no elimina el historial de la otra parte."
               onSubmit={async () => {
@@ -743,6 +671,20 @@ export function OrderDetail({ id }: { id: string }) {
           )}
         </aside>
       </div>
+      {(canReview || review) && (
+        <OrderReview
+          key={order.id}
+          buyer={buyer}
+          review={review}
+          onSubmit={async (rating, comment) => {
+            await rpc("submit_order_review", {
+              p_order_id: id,
+              p_rating: rating,
+              p_comment: comment,
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

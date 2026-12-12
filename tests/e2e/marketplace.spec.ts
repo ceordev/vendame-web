@@ -1,3 +1,4 @@
+import { loginOrderUser as login, openOrderAction } from "./order-helpers";
 import { expect, test, type Page } from "@playwright/test";
 const backend = "http://127.0.0.1:3200";
 const product = "44444444-4444-4444-8444-444444444444";
@@ -5,19 +6,6 @@ const order = "77777777-7777-4777-8777-777777777777";
 test.beforeEach(async ({ request }) => {
   await request.post(`${backend}/__control`, { data: {} });
 });
-async function login(page: Page) {
-  await page.goto("/cuenta");
-  await page
-    .getByLabel("Correo electrónico", { exact: true })
-    .fill("persona@example.test");
-  await page.getByLabel("Contraseña", { exact: true }).fill("Password123");
-  await page
-    .getByRole("button", { name: "Ingresar a Vendame", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Hola, Persona" }),
-  ).toBeVisible();
-}
 test("empty live catalog contains no sample products and old sample URLs are unavailable", async ({
   page,
 }) => {
@@ -408,32 +396,26 @@ test("order receipt and review follow the confirmed order state", async ({
 }) => {
   await login(page);
   await page.goto(`/compras/${order}`);
-  await page
-    .locator("summary")
-    .filter({ hasText: "Confirmar recepción del pedido" })
-    .click();
-  await page
+  const receipt = await openOrderAction(page, "Confirmar recepción del pedido");
+  await receipt
     .getByLabel("Recibí el pedido y confirmo que puedo finalizar esta compra.")
     .check();
-  await page
+  await receipt
     .getByRole("button", {
       name: "Confirmar recepción del pedido",
       exact: true,
     })
     .click();
   await expect(page.getByText("Completado ·", { exact: false })).toBeVisible();
-  await page
-    .locator("summary")
-    .filter({ hasText: "Calificar a la tienda" })
-    .click();
+  await page.getByRole("radio", { name: "5 estrellas", exact: true }).check();
   await page
     .getByLabel("Tu experiencia", { exact: true })
     .fill("La entrega fue puntual y todo llegó como acordamos.");
   await page
-    .getByRole("button", { name: "Calificar a la tienda", exact: true })
+    .getByRole("button", { name: "Publicar calificación", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Tu calificación: 5 de 5", exact: true }),
+    page.getByRole("heading", { name: "Tu calificación", exact: true }),
   ).toBeVisible();
   const state = await (await request.get(`${backend}/__control`)).json();
   expect(state.orderStatus).toBe("completed");
