@@ -7,6 +7,8 @@ import {
   orderDetailSelect,
   orderLabels,
   first,
+  normalizeOrderRelations,
+  type OrderResponse,
   type OrderData,
 } from "@/lib/orders";
 import { money } from "@/lib/types";
@@ -47,9 +49,7 @@ export function OrderDetail({ id }: { id: string }) {
           setOrder(null);
           return;
         }
-        const row = data as unknown as OrderData;
-        row.stores = first(row.stores)!;
-        setOrder(row);
+        setOrder(normalizeOrderRelations(data as unknown as OrderResponse));
       } catch {
         setError("No se pudo cargar el pedido. Intenta nuevamente.");
       } finally {

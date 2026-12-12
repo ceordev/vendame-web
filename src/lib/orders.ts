@@ -82,3 +82,32 @@ export function first<T>(value: T | T[] | null | undefined): T | undefined {
 export function relationRows<T>(value: T | T[] | null | undefined): T[] {
   return value == null ? [] : Array.isArray(value) ? value : [value];
 }
+type OrderRelation =
+  | "shipments"
+  | "order_cancellations"
+  | "disputes"
+  | "store_reviews"
+  | "buyer_reviews";
+export type OrderResponse = Omit<OrderData, OrderRelation | "stores"> & {
+  stores: OrderData["stores"] | OrderData["stores"][] | null;
+} & { [K in OrderRelation]: OrderData[K] | OrderData[K][number] | null };
+
+export function normalizeOrderRelations(row: OrderResponse): OrderData {
+  const store = first(row.stores);
+  if (!store) throw new Error("Order store unavailable");
+  return {
+    ...row,
+    stores: store,
+    shipments: relationRows(row.shipments),
+    order_cancellations: relationRows(row.order_cancellations),
+    store_reviews: relationRows(row.store_reviews),
+    buyer_reviews: relationRows(row.buyer_reviews),
+    disputes: relationRows(row.disputes).map((dispute) => ({
+      ...dispute,
+      dispute_items: relationRows(dispute.dispute_items),
+      dispute_resolution_proposals: relationRows(
+        dispute.dispute_resolution_proposals,
+      ),
+    })),
+  };
+}

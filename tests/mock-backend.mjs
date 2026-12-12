@@ -161,11 +161,11 @@ function order() {
         products: { title: "Artículo del catálogo", product_images: [] },
       },
     ],
-    shipments: state.shipments || [],
-    order_cancellations: state.cancellations || [],
-    disputes: state.disputes || [],
-    store_reviews: state.reviews,
-    buyer_reviews: [],
+    shipments: state.shipments?.[0] || null,
+    order_cancellations: state.cancellations?.[0] || null,
+    disputes: state.disputes?.[0] || null,
+    store_reviews: state.reviews[0] || null,
+    buyer_reviews: null,
   };
 }
 function message() {
