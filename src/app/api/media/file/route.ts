@@ -1,5 +1,5 @@
 import { getMediaApiUrl } from "@/lib/server-env";
-import { getBearerToken } from "@/lib/http-server";
+import { getBearerToken, fetchWithoutRedirects } from "@/lib/http-server";
 
 export async function GET(request: Request) {
   const token = getBearerToken(request);
@@ -22,10 +22,9 @@ export async function GET(request: Request) {
       )
     )
       return new Response(null, { status: 400 });
-    const response = await fetch(url, {
+    const response = await fetchWithoutRedirects(url, {
       headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(15000),
-      redirect: "error",
       cache: "no-store",
     });
     if (!response.ok) return new Response(null, { status: response.status });

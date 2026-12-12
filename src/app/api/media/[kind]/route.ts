@@ -4,6 +4,7 @@ import {
   getBearerToken,
   readLimitedBody,
   RequestError,
+  fetchWithoutRedirects,
 } from "@/lib/http-server";
 const kinds = new Set([
   "identity",
@@ -63,12 +64,11 @@ async function forward(
       const resource = request.headers.get("x-resource-id");
       if (resource) headers["X-Resource-Id"] = resource;
     }
-    const result = await fetch(endpoint, {
+    const result = await fetchWithoutRedirects(endpoint, {
       method: remove ? "DELETE" : "POST",
       headers,
       body,
       signal: AbortSignal.timeout(45000),
-      redirect: "error",
       cache: "no-store",
     });
     const responseHeaders = { "Cache-Control": "private, no-store" };

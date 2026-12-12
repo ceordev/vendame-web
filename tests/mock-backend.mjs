@@ -298,6 +298,17 @@ const server = createServer(async (req, res) => {
       : "completed";
     return send(state.deletion);
   }
+  if (
+    state.mediaRedirect &&
+    (url.pathname.startsWith("/v1/images/") ||
+      url.pathname.startsWith("/v1/private/"))
+  ) {
+    res.writeHead(state.mediaRedirect, {
+      ...cors,
+      Location: `${origin}/redirect-destination`,
+    });
+    return res.end();
+  }
   if (url.pathname.startsWith("/v1/images/")) {
     state.mediaUploadCount = (state.mediaUploadCount || 0) + 1;
     return send(

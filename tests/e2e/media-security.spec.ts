@@ -88,3 +88,35 @@ test("authorized private files are never cached and expose only the requested re
     }),
   ]);
 });
+
+for (const status of [302, 307]) {
+  test(`media proxies reject ${status} redirects without forwarding credentials or files`, async ({
+    request,
+  }) => {
+    await request.patch(`${backend}/__control`, {
+      data: { mediaRedirect: status },
+    });
+    const response = await request.get("/api/media/file", {
+      headers: { Authorization: authorization },
+      params: { url: `${backend}/v1/private/proofs/example.jpg` },
+    });
+    expect(response.status()).toBe(502);
+    expect(response.headers().location).toBeUndefined();
+    const upload = await request.post("/api/media/proofs", {
+      headers: {
+        Authorization: authorization,
+        "Content-Type": "image/jpeg",
+        "X-Resource-Id": "77777777-7777-4777-8777-777777777777",
+      },
+      data: Buffer.from([255, 216, 255, 217]),
+    });
+    expect(upload.status()).toBe(502);
+    expect(upload.headers().location).toBeUndefined();
+    const state = await (await request.get(`${backend}/__control`)).json();
+    expect(
+      state.calls.some(
+        (call: { path: string }) => call.path === "/redirect-destination",
+      ),
+    ).toBe(false);
+  });
+}

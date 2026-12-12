@@ -12,6 +12,21 @@ export function getBearerToken(request: Request): string | undefined {
   return request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
 }
 
+export async function fetchWithoutRedirects(
+  url: URL,
+  init: RequestInit,
+): Promise<Response> {
+  const response = await fetch(url, { ...init, redirect: "manual" });
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new RequestError(
+      "No se pudo completar la operación con el archivo.",
+      502,
+    );
+  }
+  return response;
+}
+
 export async function readLimitedBody(
   request: Request,
   maximumBytes: number,

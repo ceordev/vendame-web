@@ -28,7 +28,8 @@ export function ProductDetail({
   product: Product;
   related: Product[];
 }) {
-  const { addCart, favorites, toggleFavorite, user, notice } = useShop();
+  const { addCart, favorites, toggleFavorite, user, notice, ready, cartReady } =
+    useShop();
   const router = useRouter();
   const [image, setImage] = useState(0);
   const [variantId, setVariantId] = useState("");
@@ -189,7 +190,13 @@ export function ProductDetail({
           <div className="detail-actions">
             <button
               className="button primary"
-              disabled={busy || stock <= 0 || p.store.ownerId === user?.id}
+              disabled={
+                !ready ||
+                !cartReady ||
+                busy ||
+                stock <= 0 ||
+                p.store.ownerId === user?.id
+              }
               onClick={() => void add()}
             >
               <ShoppingBag size={18} />
