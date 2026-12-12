@@ -1,5 +1,5 @@
 import { first, type OrderData } from "@/lib/orders";
-import { ProtectedImage } from "./protected-image";
+import { ShippingDocuments } from "./shipping-documents";
 
 export function OrderDelivery({ order }: { order: OrderData }) {
   const shipment = first(order.shipments);
@@ -77,43 +77,7 @@ export function OrderDelivery({ order }: { order: OrderData }) {
               : "La tienda todavía no registró los detalles de esta entrega."}
         </p>
       )}
-      {(shipment?.package_photo_url || shipment?.label_photo_url) && (
-        <>
-          <div className="delivery-documents">
-            {shipment.package_photo_url && (
-              <figure>
-                <ProtectedImage
-                  url={shipment.package_photo_url}
-                  alt="Foto del paquete preparado"
-                />
-                <figcaption>
-                  <strong>Paquete preparado</strong>
-                  <span>Foto de los productos embalados antes del envío.</span>
-                </figcaption>
-              </figure>
-            )}
-            {shipment.label_photo_url && (
-              <figure>
-                <ProtectedImage
-                  url={shipment.label_photo_url}
-                  alt="Comprobante del transportista"
-                />
-                <figcaption>
-                  <strong>Comprobante del transportista</strong>
-                  <span>
-                    Foto de la guía o recibo de envío, donde figura el número de
-                    seguimiento.
-                  </span>
-                </figcaption>
-              </figure>
-            )}
-          </div>
-          <p className="field-hint">
-            Estas fotos documentan el despacho. La recepción de los productos la
-            confirma el comprador.
-          </p>
-        </>
-      )}
+      {shipment && <ShippingDocuments shipment={shipment} />}
     </section>
   );
 }

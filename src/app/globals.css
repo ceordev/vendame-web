@@ -454,6 +454,70 @@ textarea:focus {
   position: relative;
   display: flex;
 }
+.message-indicator {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  min-height: 32px;
+  flex-shrink: 0;
+}
+.message-unread-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #c83e59;
+  color: white;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.message-indicator .message-unread-badge {
+  position: absolute;
+  right: -7px;
+  top: -5px;
+  border: 2px solid white;
+}
+.seller-sidebar .message-unread-badge {
+  margin-left: auto;
+}
+.order-documents-button {
+  margin-top: 16px;
+}
+.order-no-documents {
+  margin-top: 16px;
+}
+.shipping-documents {
+  margin-top: 24px;
+}
+.shipping-documents > h3 {
+  font-size: 17px;
+}
+.shipping-documents .field-hint {
+  margin-top: 16px;
+  line-height: 1.7;
+}
+.shipping-documents .proof-open {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--primary);
+}
+@media (max-width: 600px) {
+  .header .header-actions {
+    gap: 12px;
+  }
+}
+@media (max-width: 360px) {
+  .header-main .brand-wordmark {
+    display: none;
+  }
+}
 .icon-link b {
   position: absolute;
   top: -8px;

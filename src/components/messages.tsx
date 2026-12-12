@@ -32,6 +32,7 @@ type Message = {
   sender_id: string;
   content: string;
   created_at: string;
+  is_read?: boolean;
   image_url?: string;
   message_type?: string;
   event_type?: string;
@@ -46,10 +47,10 @@ type Message = {
   direct_purchase_requests: PurchaseRequest | PurchaseRequest[] | null;
   custom_offers: CustomOffer | CustomOffer[] | null;
 };
-const messageSelect = `id,sender_id,content,created_at,image_url,message_type,event_type,event_data,system_order_id,products!chat_messages_referenced_product_id_fkey(id,title,price,stores(currency_code)),direct_purchase_requests(id,currency_code,product_id,quantity,unit_price,shipping_amount,subtotal,total_amount,terms_version,buyer_accepted_version,status,order_id,delivery_method,local_delivery_mode,delivery_notes,products(title),direct_purchase_request_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal)),custom_offers(id,currency_code,product_id,quantity,unit_price,shipping_amount,total_amount,note,status,expires_at,accepted_order_id,products(title))`;
+const messageSelect = `id,sender_id,content,created_at,is_read,image_url,message_type,event_type,event_data,system_order_id,products!chat_messages_referenced_product_id_fkey(id,title,price,stores(currency_code)),direct_purchase_requests(id,currency_code,product_id,quantity,unit_price,shipping_amount,subtotal,total_amount,terms_version,buyer_accepted_version,status,order_id,delivery_method,local_delivery_mode,delivery_notes,products(title),direct_purchase_request_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal)),custom_offers(id,currency_code,product_id,quantity,unit_price,shipping_amount,total_amount,note,status,expires_at,accepted_order_id,products(title))`;
 export function Messages() {
   const workspace = usePathname().startsWith("/mi-tienda");
-  const { user, ready, notice } = useShop();
+  const { user, ready, notice, messageNotifications } = useShop();
   const params = useSearchParams();
   const requestedConversation = params.get("conversacion") || "";
   const [threads, setThreads] = useState<Thread[]>([]);
@@ -72,41 +73,64 @@ export function Messages() {
   const threadCursor = useRef<{
     id: string;
     created_at?: string;
+    updated_at?: string;
   } | null>(null);
+  const activeRef = useRef(active);
+  const hasThreads = useRef(false);
+  const loadGeneration = useRef(0);
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
+  useEffect(() => {
+    hasThreads.current = threads.length > 0;
+  }, [threads.length]);
   const bottom = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const thread = threads.find((t) => t.id === active);
   const seller = thread?.owner_id === user?.id;
   const loadThreads = useCallback(
-    async (append = false) => {
+    async (append = false, background = false) => {
       if (!user) return;
-      setLoading(true);
+      const generation = ++loadGeneration.current;
+      if (!background) setLoading(true);
       setError("");
       try {
         const db = getSupabase()!;
         const { data: page, error } = await db.rpc("get_chat_inbox_page", {
-          p_limit: 40,
-          p_before: append ? threadCursor.current?.created_at || null : null,
+          p_limit: background ? 100 : 40,
+          p_before: append
+            ? threadCursor.current?.updated_at ||
+              threadCursor.current?.created_at ||
+              null
+            : null,
           p_before_id: append ? threadCursor.current?.id || null : null,
         });
         if (error) throw error;
         const summaries = (page?.rows || []) as {
           id: string;
           created_at?: string;
+          updated_at?: string;
           unread_count?: number;
         }[];
         const ids = summaries.map((r) => r.id);
-        const requested = requestedConversation;
-        if (
-          !append &&
-          requested &&
-          !ids.includes(requested) &&
-          /^[\da-f-]{36}$/i.test(requested)
-        )
-          ids.push(requested);
-        setMoreThreads(page?.has_more === true);
-        threadCursor.current = summaries.at(-1) || null;
+        for (const requested of [
+          requestedConversation,
+          background ? activeRef.current : "",
+        ]) {
+          if (
+            !append &&
+            requested &&
+            !ids.includes(requested) &&
+            /^[\da-f-]{36}$/i.test(requested)
+          )
+            ids.push(requested);
+        }
+        if (generation !== loadGeneration.current) return;
+        if (!background || !threadCursor.current) {
+          setMoreThreads(page?.has_more === true);
+          threadCursor.current = summaries.at(-1) || null;
+        }
         if (!ids.length) {
           setThreads([]);
           return;
@@ -153,39 +177,65 @@ export function Messages() {
             verified: store?.payment_recipient_verified === true,
           };
         });
+        if (generation !== loadGeneration.current) return;
         const visible = workspace
           ? rows.filter((row) => row.owner_id === user.id)
           : rows;
         visible.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
         setThreads((current) =>
-          append
+          background
             ? [
-                ...current,
-                ...visible.filter(
-                  (row) => !current.some((t) => t.id === row.id),
+                ...visible,
+                ...current.filter(
+                  (row) => !visible.some((next) => next.id === row.id),
                 ),
               ]
-            : visible,
+            : append
+              ? [
+                  ...current,
+                  ...visible.filter(
+                    (row) => !current.some((t) => t.id === row.id),
+                  ),
+                ]
+              : visible,
         );
         setActive((current) =>
-          current && visible.some((t) => t.id === current)
+          background && current
             ? current
-            : append
+            : current && visible.some((t) => t.id === current)
               ? current
-              : visible[0]?.id || "",
+              : append
+                ? current
+                : visible[0]?.id || "",
         );
       } catch {
-        setError("No se pudieron cargar tus conversaciones.");
+        if (
+          generation === loadGeneration.current &&
+          (!background || !hasThreads.current)
+        )
+          setError("No se pudieron cargar tus conversaciones.");
       } finally {
-        setLoading(false);
+        if (generation === loadGeneration.current) setLoading(false);
       }
     },
     [user, requestedConversation, workspace],
   );
   useEffect(() => {
     if (user) void loadThreads();
-    else if (ready) setLoading(false);
+    else if (ready) {
+      setThreads([]);
+      setActive("");
+      threadCursor.current = null;
+      setLoading(false);
+    }
+    return () => {
+      loadGeneration.current++;
+    };
   }, [user, ready, loadThreads]);
+  useEffect(() => {
+    if (user && messageNotifications.revision > 0)
+      void loadThreads(false, true);
+  }, [user, messageNotifications.revision, loadThreads]);
   useEffect(() => {
     if (requestedConversation) setActive(requestedConversation);
   }, [requestedConversation]);
@@ -198,6 +248,7 @@ export function Messages() {
     setMessageError("");
     atBottom.current = true;
     async function load() {
+      if (cancelled || document.visibilityState !== "visible") return;
       try {
         const { data, error } = await db
           .from("chat_messages")
@@ -223,10 +274,19 @@ export function Messages() {
           ),
         );
         setMessageError("");
-        await db.rpc("mark_conversation_read", { p_conversation_id: active });
-        setThreads((current) =>
-          current.map((t) => (t.id === active ? { ...t, unread: 0 } : t)),
+        if (cancelled || document.visibilityState !== "visible") return;
+        const incomingUnread = rows.some(
+          (row) => row.sender_id !== user!.id && row.is_read === false,
         );
+        const { error: readError } = await db.rpc("mark_conversation_read", {
+          p_conversation_id: active,
+        });
+        if (cancelled) return;
+        if (!readError)
+          setThreads((current) =>
+            current.map((t) => (t.id === active ? { ...t, unread: 0 } : t)),
+          );
+        if (!readError && incomingUnread) void messageNotifications.refresh();
       } catch {
         if (!cancelled)
           setMessageError(
@@ -254,12 +314,19 @@ export function Messages() {
       )
       .subscribe();
     const timer = setInterval(() => void load(), 15000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
       void db.removeChannel(channel);
     };
-  }, [active, user, refresh]);
+  }, [active, user, refresh, messageNotifications.refresh]);
   useEffect(() => {
     if (atBottom.current)
       bottom.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
@@ -451,7 +518,7 @@ export function Messages() {
                 />
               </div>
             </header>
-            {thread?.recipient && (
+            {!seller && thread?.buyer_id === user.id && thread.recipient && (
               <div className="payment-identity">
                 <strong>
                   {thread.verified

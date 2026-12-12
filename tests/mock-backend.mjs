@@ -174,6 +174,7 @@ function message() {
     sender_id: ids.seller,
     content: "Estas son las condiciones del acuerdo.",
     created_at: "2026-12-08T12:10:00Z",
+    is_read: state.messageRead || false,
     direct_purchase_requests: state.request,
     custom_offers: state.customOffer || null,
   };
@@ -613,15 +614,33 @@ const server = createServer(async (req, res) => {
           rows: [
             {
               id: ids.conversation,
-              created_at: "2026-12-08T12:00:00Z",
-              unread_count: 1,
+              updated_at: "2026-12-08T12:00:00Z",
+              unread_count: state.inboxUnread ?? (state.messageRead ? 0 : 1),
             },
           ],
           has_more: false,
           total_unread: 1,
         });
       case "mark_conversation_read":
+        if (state.markReadFails) return send({ message: "Read failed" }, 500);
+        state.messageRead = true;
+        state.unreadTotal = 0;
+        state.unreadBuyer = 0;
+        state.unreadSeller = 0;
+        state.inboxUnread = 0;
+        for (const message of state.messages)
+          if (message.sender_id !== user().id) message.is_read = true;
         return send(1);
+      case "get_my_chat_unread_counts":
+        return send({
+          total: state.unreadTotal || 0,
+          buyer:
+            state.unreadBuyer ??
+            (state.role === "buyer" ? state.unreadTotal || 0 : 0),
+          seller:
+            state.unreadSeller ??
+            (state.role === "seller" ? state.unreadTotal || 0 : 0),
+        });
       case "get_chat_user_block":
       case "get_store_user_block":
         return send(state.blocked);

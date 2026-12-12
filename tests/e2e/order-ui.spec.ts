@@ -116,6 +116,29 @@ test("dispatch explains the two documents and no longer presents a guide as deli
   await expect(
     dialog.getByText("JPG, PNG o WebP", { exact: false }),
   ).toHaveCount(2);
+  await dialog
+    .getByLabel("Empresa de transporte", { exact: true })
+    .fill("Transporte QA");
+  await dialog
+    .getByLabel("Número de seguimiento", { exact: true })
+    .fill("QA-SIN-ARCHIVOS");
+  await dialog
+    .getByLabel("Fecha o plazo estimado de entrega", { exact: true })
+    .fill("Mañana por la tarde");
+  await dialog
+    .getByRole("button", { name: "Registrar envío", exact: true })
+    .click();
+  expect(
+    await dialog
+      .getByLabel("Comprobante del transportista", { exact: true })
+      .evaluate((input) => (input as HTMLInputElement).validity.valueMissing),
+  ).toBe(true);
+  expect(
+    (await (await request.get(backend + "/__control")).json()).calls.some(
+      (call: { path: string }) =>
+        call.path.endsWith("/mark_order_dispatched_v2"),
+    ),
+  ).toBe(false);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -125,6 +148,55 @@ test("dispatch explains the two documents and no longer presents a guide as deli
     path: ".preview/order-dispatch-" + test.info().project.name + ".png",
     fullPage: false,
   });
+});
+
+test("shipping receipts have a direct entry from the history and private image previews", async ({
+  page,
+  request,
+}) => {
+  await request.patch(backend + "/__control", {
+    data: {
+      shipments: [
+        {
+          carrier: "Transporte QA",
+          tracking_number: "QA123",
+          package_photo_url: backend + "/v1/private/proofs/package.jpg",
+          label_photo_url: backend + "/v1/private/proofs/receipt.jpg",
+        },
+      ],
+    },
+  });
+  await loginOrderUser(page);
+  await page.goto("/compras/" + order);
+  await page
+    .getByRole("button", { name: "Ver comprobantes de envío (2)", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Comprobantes de envío",
+    exact: true,
+  });
+  await expect(
+    dialog.getByRole("img", {
+      name: "Comprobante del transportista",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("img", {
+      name: "Foto del paquete preparado",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(dialog.getByRole("link")).toHaveCount(2);
+  await page
+    .getByRole("button", { name: "Cerrar ventana", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", {
+      name: "Ver comprobantes de envío (2)",
+      exact: true,
+    }),
+  ).toBeFocused();
 });
 
 test("closing and reopening an agreement preserves consistent return choices and the draft", async ({

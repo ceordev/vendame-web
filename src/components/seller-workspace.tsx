@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useShop } from "./providers";
 import { Tooltip } from "./tooltip";
+import { UnreadBadge } from "./message-indicator";
 import { getSupabase } from "@/lib/supabase";
 import { mapProduct, productSelect, storeSelect } from "@/lib/product-mapper";
 import type { Product } from "@/lib/types";
@@ -80,7 +81,7 @@ const navigation = [
   ["/mi-tienda/suscripcion", "Mi suscripción", Crown],
 ] as const;
 export function SellerWorkspace({ children }: { children: React.ReactNode }) {
-  const { user, ready } = useShop();
+  const { user, ready, messageNotifications } = useShop();
   const pathname = usePathname();
   const [store, setStore] = useState<OwnStore | null>(null),
     [products, setProducts] = useState<Product[]>([]),
@@ -218,6 +219,9 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
                 >
                   <Icon size={18} />
                   {label}
+                  {href === "/mi-tienda/mensajes" && (
+                    <UnreadBadge count={messageNotifications.counts.seller} />
+                  )}
                 </Link>
               ))}
             </nav>

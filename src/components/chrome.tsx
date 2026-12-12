@@ -16,6 +16,7 @@ import {
 import { useShop } from "./providers";
 import { AppDownload } from "./app-download";
 import { Tooltip } from "./tooltip";
+import { MessageIndicator } from "./message-indicator";
 export function Brand({ onDark = false }: { onDark?: boolean }) {
   return (
     <span
@@ -48,6 +49,7 @@ export function Header() {
             <span className="seller-header-label">Mi tienda</span>
             <nav aria-label="Cuenta y cambio de vista">
               <Link href="/explorar">Ir a comprar</Link>
+              <MessageIndicator seller />
               <Tooltip label="Mi cuenta personal">
                 <Link href="/cuenta" aria-label="Mi cuenta personal">
                   <UserRound size={20} />
@@ -116,6 +118,7 @@ export function Header() {
             </Tooltip>
           </form>
           <div className="header-actions">
+            <MessageIndicator />
             {user && (
               <Tooltip label="Mis favoritos">
                 <Link

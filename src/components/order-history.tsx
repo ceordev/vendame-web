@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
-import { Check, History } from "lucide-react";
+import { Check, History, Paperclip } from "lucide-react";
 import { getOrderSteps } from "@/lib/order-progress";
-import { orderLabels, type OrderData } from "@/lib/orders";
+import { first, orderLabels, type OrderData } from "@/lib/orders";
+import { ShippingDocuments } from "./shipping-documents";
 import type { OrderEvent } from "@/lib/order-events";
 import { OrderEventCard } from "./order-event-card";
 import { Dialog } from "./dialog";
@@ -23,6 +24,12 @@ export function OrderHistory({
   onMore: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [documentsOpen, setDocumentsOpen] = useState(false);
+  const shipment = first(order.shipments);
+  const documentCount = [
+    shipment?.package_photo_url,
+    shipment?.label_photo_url,
+  ].filter(Boolean).length;
   const steps = getOrderSteps(order, events);
   const current = steps.findIndex((step) => !step.done);
   return (
@@ -81,6 +88,27 @@ export function OrderHistory({
       <p className="field-hint">
         Cada cambio también queda registrado en el chat.
       </p>
+      {documentCount > 0 ? (
+        <button
+          className="button outlined order-documents-button"
+          aria-haspopup="dialog"
+          onClick={() => setDocumentsOpen(true)}
+        >
+          <Paperclip size={18} aria-hidden="true" />
+          Ver comprobantes de envío ({documentCount})
+        </button>
+      ) : (
+        <p className="field-hint order-no-documents">
+          Este pedido no tiene comprobantes de envío adjuntos.
+        </p>
+      )}
+      <Dialog
+        open={documentsOpen}
+        onClose={() => setDocumentsOpen(false)}
+        title="Comprobantes de envío"
+      >
+        {documentsOpen && shipment && <ShippingDocuments shipment={shipment} />}
+      </Dialog>
       <Dialog
         open={open}
         onClose={() => setOpen(false)}

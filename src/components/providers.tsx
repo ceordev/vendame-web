@@ -12,6 +12,7 @@ import { getSupabase } from "@/lib/supabase";
 import { mapProduct, productSelect } from "@/lib/product-mapper";
 import type { CartItem, Product, Variant } from "@/lib/types";
 import { Check, X } from "lucide-react";
+import { useMessageNotifications } from "@/lib/use-message-notifications";
 const guestKey = "vendame-guest-cart";
 const uuid = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 function readGuest(): CartItem[] {
@@ -57,6 +58,7 @@ type State = {
   clearCart: () => Promise<void>;
   restoreGuestCart: () => Promise<void>;
   refreshCart: () => Promise<void>;
+  messageNotifications: ReturnType<typeof useMessageNotifications>;
 };
 const Context = createContext<State | null>(null);
 export function useShop() {
@@ -66,6 +68,7 @@ export function useShop() {
 }
 export function Providers({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const messageNotifications = useMessageNotifications(user?.id);
   const [ready, setReady] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartReady, setCartReady] = useState(false);
@@ -445,6 +448,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         clearCart,
         restoreGuestCart,
         refreshCart,
+        messageNotifications,
       }}
     >
       {children}
