@@ -492,6 +492,18 @@ const server = createServer(async (req, res) => {
   if (table.startsWith("rpc/")) {
     const name = table.slice(4);
     switch (name) {
+      case "update_custom_offer_status":
+        if (!["declined", "cancelled"].includes(body.p_status))
+          return send({ message: "Invalid offer status" }, 400);
+        if (!state.customOffer || state.customOffer.status !== "pending")
+          return send(false);
+        if (
+          (body.p_status === "declined" && state.role !== "buyer") ||
+          (body.p_status === "cancelled" && state.role !== "seller")
+        )
+          return send({ message: "Offer access denied" }, 403);
+        state.customOffer.status = body.p_status;
+        return send(true);
       case "get_storefront_availability":
         return send(
           state.hasStore && ["pending", "active"].includes(store().status)

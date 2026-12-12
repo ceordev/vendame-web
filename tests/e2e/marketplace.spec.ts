@@ -362,6 +362,15 @@ test("chat renders a singleton custom offer alongside the singleton purchase req
   await expect(
     page.getByText("Algo no se pudo cargar", { exact: true }),
   ).toHaveCount(0);
+  await page.locator("summary").filter({ hasText: "Rechazar oferta" }).click();
+  await page
+    .getByRole("button", { name: "Rechazar oferta", exact: true })
+    .click();
+  await expect(
+    page.getByText("Oferta rechazada", { exact: false }),
+  ).toBeVisible();
+  const state = await (await request.get(`${backend}/__control`)).json();
+  expect(state.customOffer.status).toBe("declined");
 });
 
 test("seller payment confirmation creates the order only after explicit confirmation", async ({

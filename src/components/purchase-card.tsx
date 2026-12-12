@@ -306,6 +306,7 @@ export function OfferCard({
               {
                 pending: "Pendiente de respuesta",
                 accepted: "Oferta aceptada",
+                declined: "Oferta rechazada",
                 rejected: "Oferta rechazada",
                 cancelled: "Oferta cancelada",
               } as Record<string, string>
@@ -326,7 +327,7 @@ export function OfferCard({
             onSubmit={async () =>
               rpc("update_custom_offer_status", {
                 p_offer_id: offer.id,
-                p_status: "rejected",
+                p_status: "declined",
               })
             }
           />
