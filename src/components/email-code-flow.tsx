@@ -2,13 +2,15 @@
 import { AuthStory } from "./auth-story";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { MailCheck, Eye, EyeOff, CheckCircle } from "lucide-react";
+import { MailCheck, CheckCircle } from "lucide-react";
 import {
   EmailCodeFlow,
   friendlyError,
   validatePassword,
 } from "@/lib/auth-flow";
 import { getSupabase } from "@/lib/supabase";
+import { validEmail } from "@/lib/registration";
+import { PasswordInput } from "./password-input";
 
 export function EmailVerification({
   purpose,
@@ -27,6 +29,7 @@ export function EmailVerification({
   const [now, setNow] = useState(0);
   const [cooldownEmail, setCooldownEmail] = useState("");
   const [visible, setVisible] = useState(false);
+  const [deliveryPending, setDeliveryPending] = useState(false);
   const remaining = Math.max(0, Math.ceil((resendAt - now) / 1000));
   useEffect(() => {
     if (purpose === "signup") {
@@ -34,12 +37,21 @@ export function EmailVerification({
         const pending = JSON.parse(
           sessionStorage.getItem("vendame-pending-email") || "null",
         );
-        if (pending?.email && Date.now() - pending.sentAt < 3600000) {
+        if (
+          pending?.email &&
+          (pending.needsSend || Date.now() - pending.sentAt < 3600000)
+        ) {
           setEmail(pending.email);
           setStep("code");
           setCooldownEmail(pending.email.trim().toLowerCase());
           setNow(Date.now());
           setResendAt(pending.sentAt + 60000);
+          if (pending.needsSend) {
+            setDeliveryPending(true);
+            setError(
+              "Tu correo necesita confirmación. No se pudo reenviar el código automáticamente. Puedes usar uno vigente o solicitar otro código.",
+            );
+          }
         }
       } catch {
         /* An incomplete draft must not prevent verification. */
@@ -55,11 +67,16 @@ export function EmailVerification({
     return (flow.current ??= new EmailCodeFlow(purpose));
   }
   async function send() {
+    if (!validEmail(email)) {
+      setError("Introduce un correo válido, por ejemplo nombre@dominio.com.");
+      return;
+    }
     if (remaining && cooldownEmail === email.trim().toLowerCase()) {
       setError(`Espera ${remaining}s antes de solicitar otro código.`);
       return;
     }
     await getFlow().send(email);
+    setDeliveryPending(false);
     setCode("");
     setStep("code");
     setCooldownEmail(email.trim().toLowerCase());
@@ -142,7 +159,9 @@ export function EmailVerification({
             <p>
               {purpose === "recovery"
                 ? "Si existe una cuenta con este correo, recibirás"
-                : "Te enviamos"}{" "}
+                : deliveryPending
+                  ? "Puedes solicitar"
+                  : "Te enviamos"}{" "}
               un código en <strong>{email.trim()}</strong>. Escríbelo aquí para
               continuar.
             </p>
@@ -171,12 +190,24 @@ export function EmailVerification({
                   Correo electrónico
                   <input
                     type="email"
+                    aria-label="Correo electrónico"
+                    aria-invalid={!!email && !validEmail(email)}
+                    aria-describedby="email-feedback"
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
                     disabled={busy}
                   />
+                  {email && !validEmail(email) && (
+                    <span
+                      id="email-feedback"
+                      className="field-error"
+                      aria-live="polite"
+                    >
+                      Usa un correo como nombre@dominio.com.
+                    </span>
+                  )}
                 </label>
               )}
               {step === "code" && (
@@ -209,25 +240,15 @@ export function EmailVerification({
                 <>
                   <label>
                     Nueva contraseña
-                    <div className="password-field">
-                      <input
-                        name="password"
-                        type={visible ? "text" : "password"}
-                        autoComplete="new-password"
-                        minLength={8}
-                        required
-                        disabled={busy}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setVisible(!visible)}
-                        aria-label={
-                          visible ? "Ocultar contraseña" : "Mostrar contraseña"
-                        }
-                      >
-                        {visible ? <EyeOff size={19} /> : <Eye size={19} />}
-                      </button>
-                    </div>
+                    <PasswordInput
+                      visible={visible}
+                      onVisibilityChange={setVisible}
+                      name="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      disabled={busy}
+                    />
                   </label>
                   <label>
                     Confirmar contraseña

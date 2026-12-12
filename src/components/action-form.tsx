@@ -8,8 +8,11 @@ export type ActionField = {
   value?: string | number;
   min?: number;
   max?: number;
+  maxLength?: number;
+  minLength?: number;
   multiple?: boolean;
   options?: [string, string][];
+  onChange?: (value: string) => void;
 };
 export function ActionForm({
   title,
@@ -54,7 +57,7 @@ export function ActionForm({
         <fieldset disabled={disabled || busy}>
           {fields.map((field) => (
             <label
-              key={field.name}
+              key={`${field.name}-${field.type === "checkbox" ? field.value || "" : ""}`}
               className={field.type === "checkbox" ? "check-label" : undefined}
             >
               {field.type !== "checkbox" && field.label}
@@ -62,8 +65,10 @@ export function ActionForm({
                 <textarea
                   name={field.name}
                   rows={3}
-                  minLength={field.required ? 5 : undefined}
-                  maxLength={1000}
+                  minLength={
+                    field.minLength ?? (field.required ? 5 : undefined)
+                  }
+                  maxLength={field.maxLength ?? 1000}
                   required={field.required}
                   defaultValue={field.value}
                 />
@@ -72,6 +77,11 @@ export function ActionForm({
                   name={field.name}
                   required={field.required}
                   defaultValue={field.value}
+                  onChange={
+                    field.onChange
+                      ? (event) => field.onChange!(event.target.value)
+                      : undefined
+                  }
                 >
                   {field.options?.map(([value, label]) => (
                     <option key={value} value={value}>
@@ -86,12 +96,26 @@ export function ActionForm({
                   defaultValue={field.type === "file" ? undefined : field.value}
                   min={field.min}
                   max={field.max}
+                  minLength={field.minLength}
+                  maxLength={field.maxLength}
                   step={field.type === "number" ? "0.01" : undefined}
                   required={field.required}
                   multiple={field.multiple}
                   accept={
                     field.type === "file"
                       ? "image/jpeg,image/png,image/webp"
+                      : undefined
+                  }
+                  onChange={
+                    field.onChange
+                      ? (event) =>
+                          field.onChange!(
+                            field.type === "checkbox"
+                              ? event.target.checked
+                                ? "on"
+                                : ""
+                              : event.target.value,
+                          )
                       : undefined
                   }
                 />

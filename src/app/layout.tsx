@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Providers } from "@/components/providers";
 import { Header, Footer } from "@/components/chrome";
+import { PublicOfferProvider } from "@/components/public-offer-provider";
 import "./globals.css";
 export const viewport: Viewport = { themeColor: "#5E17EB" };
 export const metadata: Metadata = {
@@ -19,12 +20,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es">
+    <html lang="es" data-scroll-behavior="smooth">
       <body>
         <Providers>
-          <Header />
-          <main id="contenido">{children}</main>
-          <Footer />
+          <PublicOfferProvider>
+            <Header />
+            <main id="contenido">{children}</main>
+            <Footer />
+          </PublicOfferProvider>
         </Providers>
       </body>
     </html>

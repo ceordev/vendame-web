@@ -1,5 +1,6 @@
 import { queryStores } from "@/lib/catalog";
 import Link from "next/link";
+import { OwnStoreBadge } from "@/components/own-store-badge";
 import { Store, MapPin, ChevronRight, BadgeCheck } from "lucide-react";
 export const metadata = { title: "Descubre tiendas" };
 export default async function Page() {
@@ -48,6 +49,7 @@ export default async function Page() {
               <h3>
                 {s.name}
                 {s.verified && <BadgeCheck size={15} />}
+                <OwnStoreBadge ownerId={s.ownerId} />
               </h3>
               <p>
                 <MapPin size={13} />

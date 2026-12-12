@@ -182,3 +182,17 @@ export async function getStore(id: string): Promise<Store | null> {
   await enrichStores([data]);
   return mapStore(data);
 }
+export async function getStorefrontAvailability(
+  id: string,
+): Promise<{ status: "pending" | "active"; name: string } | null> {
+  if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) return null;
+  const { data, error } = await publicDatabase()
+    .rpc("get_storefront_availability", { p_store_id: id })
+    .abortSignal(AbortSignal.timeout(10000));
+  if (error) throw error;
+  return data &&
+    ["pending", "active"].includes(data.status) &&
+    typeof data.name === "string"
+    ? { status: data.status, name: data.name }
+    : null;
+}

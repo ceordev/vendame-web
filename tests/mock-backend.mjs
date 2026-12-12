@@ -41,8 +41,8 @@ function reset(options = {}) {
     buyer_accepted_version: 1,
     status: "pending_buyer",
     order_id: null,
-    delivery_method: "carrier",
-    local_delivery_mode: "home_delivery",
+    delivery_method: state.deliveryMethod || "carrier",
+    local_delivery_mode: state.localDeliveryMode || "home_delivery",
     delivery_notes: "La Paz, entrega acordada por chat",
     products: { title: "Artículo del catálogo" },
     direct_purchase_request_items: [],
@@ -64,8 +64,8 @@ function store() {
     name: "Tienda de contrato",
     description: "Descripción del negocio de prueba aislado",
     city: "La Paz / El Alto",
-    status: "active",
-    currency_code: "BOB",
+    status: state.storeStatus || "active",
+    currency_code: state.storeCurrency || "BOB",
     rating: 0,
     total_reviews: 0,
     payment_recipient_verified: true,
@@ -114,6 +114,7 @@ function user() {
       full_name: "Persona de contrato",
       city: "La Paz / El Alto",
       phone: "70000000",
+      country_code: state.countryCode || "BO",
     },
     identities: [],
     created_at: "2026-12-08T00:00:00Z",
@@ -146,8 +147,8 @@ function order() {
     subtotal: 150,
     shipping_amount: 20,
     total_amount: 170,
-    delivery_method: "carrier",
-    local_delivery_mode: "home_delivery",
+    delivery_method: state.deliveryMethod || "carrier",
+    local_delivery_mode: state.localDeliveryMode || "home_delivery",
     delivery_notes: "Entrega acordada",
     created_at: "2026-12-08T12:00:00Z",
     stores: store(),
@@ -160,8 +161,8 @@ function order() {
         products: { title: "Artículo del catálogo", product_images: [] },
       },
     ],
-    shipments: [],
-    order_cancellations: [],
+    shipments: state.shipments || [],
+    order_cancellations: state.cancellations || [],
     disputes: state.disputes || [],
     store_reviews: state.reviews,
     buyer_reviews: [],
@@ -176,6 +177,19 @@ function message() {
     direct_purchase_requests: [state.request],
     custom_offers: [],
   };
+}
+function orderEvent(type, data = {}, content = "Actualización registrada") {
+  state.messages.push({
+    id: `eeeeeeee-eeee-4eee-8eee-${String(state.messages.length).padStart(12, "0")}`,
+    sender_id: user().id,
+    content,
+    created_at: new Date(Date.now() + state.messages.length).toISOString(),
+    message_type: "system_event",
+    event_type: type,
+    event_data: { order_id: ids.order, currency: "BOB", ...data },
+    direct_purchase_requests: [],
+    custom_offers: [],
+  });
 }
 reset();
 const server = createServer(async (req, res) => {
@@ -215,6 +229,7 @@ const server = createServer(async (req, res) => {
   if (req.method === "OPTIONS") return send({}, 204);
   if (url.pathname === "/__control") {
     if (req.method === "POST") reset(body);
+    if (req.method === "PATCH") Object.assign(state, body);
     return send(state);
   }
   state.calls.push({
@@ -223,23 +238,52 @@ const server = createServer(async (req, res) => {
     body,
     authorization: req.headers.authorization || "",
   });
-  if (url.pathname === "/auth/v1/recover" || url.pathname === "/auth/v1/resend")
+  if (
+    url.pathname === "/auth/v1/recover" ||
+    url.pathname === "/auth/v1/resend"
+  ) {
+    if (url.pathname.endsWith("/resend") && state.resendFails)
+      return send(
+        { error_code: "over_email_send_rate_limit", msg: "Too many requests" },
+        429,
+      );
     return send({});
+  }
   if (url.pathname === "/auth/v1/verify") {
     if (body.token !== "12345678" && body.token !== "123456")
       return send(
         { error_code: "otp_expired", msg: "Invalid or expired code" },
         403,
       );
+    state.unconfirmed = false;
     return send(session(body.type === "recovery" ? "recovery" : "signup"));
   }
-  if (url.pathname === "/auth/v1/token") return send(session());
-  if (url.pathname === "/auth/v1/signup") return send(user());
+  if (url.pathname === "/auth/v1/token")
+    return state.unconfirmed
+      ? send(
+          { error_code: "email_not_confirmed", msg: "Email not confirmed" },
+          400,
+        )
+      : send(session());
+  if (url.pathname === "/auth/v1/signup")
+    return state.signupError
+      ? send(
+          {
+            code: "unexpected_failure",
+            error_code: "unexpected_failure",
+            msg: "Database error saving new user",
+            message: "Database error saving new user",
+          },
+          500,
+        )
+      : send(user());
   if (url.pathname === "/auth/v1/logout") return send({}, 204);
   if (url.pathname === "/auth/v1/user") {
     if (req.method === "PUT") state.password = body.password || "";
     return send(user());
   }
+  if (url.pathname === "/functions/v1/welcome-email")
+    return send({ status: "sent" });
   if (url.pathname === "/functions/v1/account-deletion") {
     if (!state.deletion || state.deletionProcessFails)
       return send({ error: "DELETION_RETRY_PENDING" }, 503);
@@ -254,16 +298,18 @@ const server = createServer(async (req, res) => {
       : "completed";
     return send(state.deletion);
   }
-  if (url.pathname.startsWith("/v1/images/"))
+  if (url.pathname.startsWith("/v1/images/")) {
+    state.mediaUploadCount = (state.mediaUploadCount || 0) + 1;
     return send(
       req.method === "DELETE"
         ? {}
         : {
-            path: `${user().id}/contract-image.jpg`,
-            url: `${origin}/v1/private/${url.pathname.split("/").at(-1)}/${user().id}/contract-image.jpg`,
+            path: `${user().id}/contract-image-${state.mediaUploadCount}.jpg`,
+            url: `${origin}/v1/private/${url.pathname.split("/").at(-1)}/${user().id}/contract-image-${state.mediaUploadCount}.jpg`,
           },
       req.method === "DELETE" ? 204 : 201,
     );
+  }
   if (url.pathname.startsWith("/v1/private/")) {
     res.writeHead(200, { ...cors, "Content-Type": "image/png" });
     return res.end(
@@ -274,6 +320,41 @@ const server = createServer(async (req, res) => {
     );
   }
   const table = url.pathname.replace("/rest/v1/", "");
+  if (table === "store_pickup_points") {
+    if (req.method === "GET")
+      return list(
+        (state.pickupPoints || []).filter(
+          (point) =>
+            url.searchParams.get("is_active") !== "eq.true" || point.is_active,
+        ),
+      );
+    if (!state.proActive || state.proExpired)
+      return send({ code: "42501", message: "Pro required" }, 403);
+    if (req.method === "DELETE")
+      state.pickupPoints = (state.pickupPoints || []).filter(
+        (p) => !url.searchParams.get("id")?.includes(p.id),
+      );
+    else
+      state.pickupPoints = [
+        ...(state.pickupPoints || []).filter((p) => p.id !== body.id),
+        body,
+      ];
+    return send(null, 204);
+  }
+  if (table === "support_messages") {
+    if (!state.proActive || state.proExpired)
+      return send({ code: "42501", message: "Pro required" }, 403);
+    if (req.method === "POST") {
+      state.supportMessages ||= [];
+      state.supportMessages.push({
+        ...body,
+        id: crypto.randomUUID(),
+        created_at: new Date().toISOString(),
+      });
+      return send(null, 201);
+    }
+    return list([...(state.supportMessages || [])].reverse());
+  }
   if (table === "products") {
     if (req.method === "POST") {
       const row = { ...product(), ...body, id: ids.product };
@@ -320,6 +401,11 @@ const server = createServer(async (req, res) => {
   if (table === "stores") {
     const owner = url.searchParams.get("owner_id");
     if (owner && (owner.replace("eq.", "") !== ids.seller || !state.hasStore))
+      return list([]);
+    if (
+      url.searchParams.get("status") === "eq.active" &&
+      store().status !== "active"
+    )
       return list([]);
     return list([store()]);
   }
@@ -380,12 +466,71 @@ const server = createServer(async (req, res) => {
       });
       return send({}, 201);
     }
-    return list([...state.messages, message()].reverse());
+    const rows = url.searchParams.has("message_type")
+      ? state.messages.filter((row) => row.message_type === "system_event")
+      : [...state.messages, message()];
+    return list(
+      [...rows].sort(
+        (a, b) =>
+          b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id),
+      ),
+    );
   }
-  if (table === "dispute_evidence") return send({}, 201);
+  if (table === "dispute_evidence")
+    return req.method === "GET" ? list([]) : send({}, 201);
   if (table.startsWith("rpc/")) {
     const name = table.slice(4);
     switch (name) {
+      case "get_storefront_availability":
+        return send(
+          state.hasStore && ["pending", "active"].includes(store().status)
+            ? { status: store().status, name: store().name }
+            : null,
+        );
+      case "request_pro_sales_contact":
+        if (state.salesFails) return send({ message: "Unavailable" }, 503);
+        state.salesRequests ??= [];
+        if (!state.salesRequests.length)
+          state.salesRequests.push({
+            ...body,
+            id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          });
+        return send(state.salesRequests[0].id);
+      case "get_my_pro_offer":
+        return send({
+          can_subscribe: state.hasStore,
+          plan: {
+            id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            name: "Véndame Pro",
+            price: 79,
+            product_limit: 125,
+          },
+          subscription: null,
+        });
+      case "get_my_subscription_payment":
+        return send(null);
+      case "get_public_storefront_offer":
+        return send({
+          plans: state.plans ?? [
+            {
+              id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              name: "Véndame Pro",
+              price: 79,
+              international_price: 7.99,
+              base_price: null,
+              discount_type: "none",
+              discount_value: 0,
+              interval_months: 1,
+              product_limit: 125,
+              currency: "BOB",
+              can_checkout: true,
+            },
+          ],
+          downloads: {
+            main: { url: state.mainDownloadUrl ?? null },
+            pro: { url: state.proDownloadUrl ?? null },
+          },
+        });
       case "get_public_store_identities":
         return send([
           { store_id: ids.store, public_display_name: "Tienda de contrato" },
@@ -403,6 +548,41 @@ const server = createServer(async (req, res) => {
           remaining: 10 - state.products.length,
           source: "free",
         });
+      case "get_my_seller_pro_access":
+        return send({
+          has_active_subscription: state.proActive === true,
+          plan_name: "Vendame Pro",
+          starts_at: new Date(Date.now() - 86400000).toISOString(),
+          ends_at: new Date(
+            Date.now() + (state.proExpired ? -1000 : 86400000),
+          ).toISOString(),
+        });
+      case "get_seller_pro_analytics":
+        if (!state.proActive || state.proExpired)
+          return send({ code: "42501", message: "Pro required" }, 403);
+        return send({
+          sales_count: 3,
+          net_product_sales: 450,
+          shipping_collected: 30,
+          average_order_value: 150,
+          unique_customers: 2,
+          claim_count: 0,
+          series: [{ label: "Hoy", amount: 450, count: 3 }],
+          top_products: [],
+          delivery_methods: [],
+          shipping_cities: [],
+        });
+      case "update_my_store_pro_profile":
+        if (!state.proActive || state.proExpired)
+          return send({ code: "42501", message: "Pro required" }, 403);
+        state.branding = body;
+        return send(null);
+      case "get_or_create_priority_support":
+        if (!state.proActive || state.proExpired)
+          return send({ code: "42501", message: "Pro required" }, 403);
+        return send(ids.conversation);
+      case "mark_priority_support_read":
+        return send(0);
       case "get_or_create_conversation":
         return send(ids.conversation);
       case "get_chat_inbox_page":
@@ -451,9 +631,18 @@ const server = createServer(async (req, res) => {
         state.request.status = "approved";
         state.request.order_id = ids.order;
         state.orderStatus = "payment_received";
+        orderEvent("order_payment_received");
         return send(ids.order);
       case "complete_delivered_order":
+        if (
+          state.role !== "buyer" ||
+          !["shipped", "delivered"].includes(state.orderStatus) ||
+          state.disputes?.some((d) => d.status === "chat_resolution")
+        )
+          return send({ message: "Invalid state" }, 400);
         state.orderStatus = "completed";
+        orderEvent("order_received");
+        orderEvent("order_completed");
         return send(null);
       case "submit_order_review":
         state.reviews = [
@@ -517,7 +706,80 @@ const server = createServer(async (req, res) => {
           movements: [],
         });
       case "mark_order_dispatched_v2":
+        if (
+          state.role !== "seller" ||
+          !["payment_received", "processing", "shipped"].includes(
+            state.orderStatus,
+          )
+        )
+          return send({ message: "Invalid state" }, 400);
+        const dispatchEvent =
+          state.orderStatus === "shipped"
+            ? "shipment_updated"
+            : "order_shipped";
+        state.shipments = [
+          {
+            carrier: body.p_carrier,
+            tracking_number: body.p_tracking_number,
+            estimated_delivery_text: body.p_estimated_delivery_text,
+            delivery_notes: body.p_delivery_notes,
+            package_photo_url: body.p_package_photo_url,
+            label_photo_url: body.p_label_photo_url,
+          },
+        ];
         state.orderStatus = "shipped";
+        orderEvent(dispatchEvent, {
+          delivery_method: body.p_delivery_method,
+          local_delivery_mode: body.p_local_delivery_mode,
+          carrier: body.p_carrier,
+          tracking_number: body.p_tracking_number,
+          estimated_delivery: body.p_estimated_delivery_text,
+        });
+        return send(null);
+      case "request_order_cancellation":
+        if (!["payment_received", "processing"].includes(state.orderStatus))
+          return send({ message: "Invalid state" }, 400);
+        state.orderStatus = "cancelled";
+        state.cancellations = [
+          {
+            status: "pending_direct_refund",
+            reason: body.p_reason,
+            dispute_items: (body.p_order_item_ids || []).map(
+              (order_item_id) => ({ order_item_id }),
+            ),
+            refund_amount: 170,
+          },
+        ];
+        orderEvent("order_cancelled", { reason: body.p_reason, amount: 170 });
+        return send({ result: "pending_direct_refund" });
+      case "register_direct_cancellation_refund":
+        if (
+          state.role !== "seller" ||
+          state.cancellations?.[0]?.status !== "pending_direct_refund"
+        )
+          return send({ message: "Invalid state" }, 400);
+        Object.assign(state.cancellations[0], {
+          direct_refund_reference: body.p_reference,
+          direct_refund_sent_at: new Date().toISOString(),
+        });
+        orderEvent("cancellation_refund_sent", {
+          reference: body.p_reference,
+          amount: 170,
+        });
+        return send(null);
+      case "confirm_direct_cancellation_refund":
+        if (
+          state.role !== "buyer" ||
+          !state.cancellations?.[0]?.direct_refund_sent_at
+        )
+          return send({ message: "Invalid state" }, 400);
+        Object.assign(state.cancellations[0], {
+          status: "completed",
+          direct_refund_confirmed_at: new Date().toISOString(),
+        });
+        state.orderStatus = "refunded";
+        orderEvent("order_refunded");
+        orderEvent("cancellation_refund_received", { amount: 170 });
         return send(null);
       case "open_order_dispute":
         state.disputes = [
@@ -528,7 +790,168 @@ const server = createServer(async (req, res) => {
             dispute_resolution_proposals: [],
           },
         ];
+        orderEvent("dispute_opened", {
+          reason: body.p_reason,
+          scope: body.p_order_item_ids?.length
+            ? "selected_items"
+            : "whole_order",
+          items: body.p_order_item_ids?.length
+            ? [{ title: "Artículo del catálogo", quantity: 1 }]
+            : [],
+        });
         return send(state.disputes[0].id);
+      case "propose_dispute_resolution_v2": {
+        const dispute = state.disputes[0];
+        if (
+          dispute.dispute_resolution_proposals.some(
+            (p) => p.status === "accepted",
+          )
+        )
+          return send({ message: "Accepted agreement already exists" }, 400);
+        for (const p of dispute.dispute_resolution_proposals)
+          if (p.status === "pending") {
+            p.status = "withdrawn";
+            orderEvent("dispute_resolution_withdrawn", {
+              proposal_id: p.id,
+              resolution_type: p.resolution_type,
+              notes: p.notes,
+              status: "withdrawn",
+            });
+          }
+        const proposal = {
+          id: `cccccccc-cccc-4ccc-8ccc-${String(dispute.dispute_resolution_proposals.length).padStart(12, "0")}`,
+          proposed_by: user().id,
+          resolution_type: body.p_resolution_type,
+          amount: ["full_refund_no_return", "return_full_refund"].includes(
+            body.p_resolution_type,
+          )
+            ? 170
+            : body.p_amount,
+          notes: body.p_notes,
+          status: "pending",
+          return_shipping_payer: body.p_return_shipping_payer,
+          replacement_requires_return: body.p_replacement_requires_return,
+        };
+        dispute.dispute_resolution_proposals.push(proposal);
+        orderEvent("dispute_resolution_proposed", {
+          ...proposal,
+          proposal_id: proposal.id,
+        });
+        return send(proposal.id);
+      }
+      case "respond_dispute_resolution": {
+        const proposal = state.disputes[0].dispute_resolution_proposals.find(
+          (p) => p.id === body.p_proposal_id,
+        );
+        if (
+          !proposal ||
+          proposal.proposed_by === user().id ||
+          proposal.status !== "pending"
+        )
+          return send({ message: "Invalid state" }, 400);
+        proposal.status = body.p_accept ? "accepted" : "rejected";
+        if (body.p_accept) proposal.progress_status = "agreement_accepted";
+        orderEvent("dispute_resolution_responded", {
+          proposal_id: proposal.id,
+          status: proposal.status,
+        });
+        return send(true);
+      }
+      case "register_dispute_return":
+      case "confirm_dispute_return_received_v2":
+      case "register_dispute_refund":
+      case "register_dispute_replacement_v2":
+      case "advance_dispute_resolution":
+      case "advance_non_refund_dispute_resolution": {
+        if (
+          name === "register_dispute_replacement_v2" &&
+          state.replacementStockMissing &&
+          !body.p_allow_unregistered_stock
+        )
+          return send({ message: "Insufficient stock" }, 400);
+        const proposal = state.disputes[0].dispute_resolution_proposals.find(
+          (p) => p.id === body.p_proposal_id,
+        );
+        const transitions = {
+          register_dispute_return: [
+            "agreement_accepted",
+            "buyer",
+            "return_shipped",
+          ],
+          confirm_dispute_return_received_v2: [
+            "return_shipped",
+            "seller",
+            "return_received",
+          ],
+          register_dispute_refund: [
+            proposal.resolution_type === "return_full_refund"
+              ? "return_received"
+              : "agreement_accepted",
+            "seller",
+            "refund_sent",
+          ],
+          register_dispute_replacement_v2: [
+            proposal.replacement_requires_return
+              ? "return_received"
+              : "agreement_accepted",
+            "seller",
+            "replacement_shipped",
+          ],
+          confirm_refund_received: ["refund_sent", "buyer", "completed"],
+          confirm_replacement_received: [
+            "replacement_shipped",
+            "buyer",
+            "completed",
+          ],
+          report_other_fulfilled: [
+            "agreement_accepted",
+            state.role,
+            "fulfillment_reported",
+          ],
+          confirm_other_completed: [
+            "fulfillment_reported",
+            proposal.fulfilled_by === ids.buyer ? "seller" : "buyer",
+            "completed",
+          ],
+        };
+        const transition = transitions[body.p_action || name];
+        if (
+          !transition ||
+          proposal.status !== "accepted" ||
+          proposal.progress_status !== transition[0] ||
+          state.role !== transition[1]
+        )
+          return send({ message: "Invalid state" }, 400);
+        proposal.progress_status = transition[2];
+        if (body.p_action === "report_other_fulfilled")
+          proposal.fulfilled_by = user().id;
+        if (name === "register_dispute_refund")
+          proposal.refund_reference = body.p_reference;
+        if (name === "register_dispute_return")
+          proposal.return_tracking = body.p_reference;
+        if (name === "register_dispute_replacement_v2")
+          proposal.replacement_tracking = body.p_reference;
+        if (transition[2] === "completed") {
+          state.disputes[0].status = "closed";
+          state.orderStatus = [
+            "return_full_refund",
+            "full_refund_no_return",
+          ].includes(proposal.resolution_type)
+            ? "refunded"
+            : "completed";
+          orderEvent(
+            state.orderStatus === "refunded"
+              ? "order_refunded"
+              : "order_completed",
+          );
+        }
+        orderEvent("dispute_resolution_progress", {
+          progress_status: transition[2],
+          reference: body.p_reference,
+          details: body.p_details,
+        });
+        return send(transition[2]);
+      }
       default:
         return send({ message: `Mock contract not implemented: ${name}` }, 404);
     }

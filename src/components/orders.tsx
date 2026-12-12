@@ -13,7 +13,13 @@ type Order = {
   created_at: string;
   currency: string;
 };
-export function Orders({ seller = false }: { seller?: boolean }) {
+export function Orders({
+  seller = false,
+  workspace = false,
+}: {
+  seller?: boolean;
+  workspace?: boolean;
+}) {
   const { user, ready } = useShop();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -113,7 +119,10 @@ export function Orders({ seller = false }: { seller?: boolean }) {
             recibió el pago directo. Las solicitudes pendientes siguen en el
             chat.
           </p>
-          <Link href="/mensajes" className="button outlined">
+          <Link
+            href={workspace ? "/mi-tienda/mensajes" : "/mensajes"}
+            className="button outlined"
+          >
             Ir a mis mensajes
           </Link>
         </div>
@@ -129,7 +138,14 @@ export function Orders({ seller = false }: { seller?: boolean }) {
                 </p>
               </div>
               <strong>{money(order.total_amount, order.currency)}</strong>
-              <Link href={`/compras/${order.id}`} className="button outlined">
+              <Link
+                href={
+                  workspace
+                    ? `/mi-tienda/ventas/${order.id}`
+                    : `/compras/${order.id}`
+                }
+                className="button outlined"
+              >
                 Ver pedido
               </Link>
             </article>

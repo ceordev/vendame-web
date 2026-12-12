@@ -1,27 +1,45 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
-import { type Dispute, type OrderData } from "@/lib/orders";
+import {
+  first,
+  type Dispute,
+  type OrderData,
+  type Resolution,
+} from "@/lib/orders";
 import { money } from "@/lib/types";
 import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
 import { useShop } from "./providers";
 import { ActionForm, type ActionField } from "./action-form";
-const resolutionLabels: Record<string, string> = {
-  full_refund_no_return: "Reembolso total sin devolución",
-  partial_refund: "Reembolso parcial",
-  return_full_refund: "Devolución y reembolso total",
-  replacement: "Reemplazo",
-  other: "Otro acuerdo",
-};
-const progressLabels: Record<string, string> = {
-  agreement_accepted: "Acuerdo aceptado",
-  return_shipped: "Devolución en camino",
-  return_received: "Devolución recibida",
-  refund_sent: "Reembolso registrado",
-  replacement_shipped: "Reemplazo en camino",
-  fulfillment_reported: "Cumplimiento informado",
-  completed: "Acuerdo completado",
-};
+import { ProtectedImage } from "./protected-image";
+import { resolutionLabels, progressLabels } from "@/lib/order-events";
+import { formatDisputeReason } from "@/lib/disputes";
+function ReturnTerms({ proposal }: { proposal: Resolution }) {
+  const returnRequired =
+    proposal.resolution_type === "return_full_refund" ||
+    (proposal.resolution_type === "replacement" &&
+      proposal.replacement_requires_return);
+  const payer =
+    (
+      {
+        buyer: "Comprador",
+        seller: "Vendedor",
+        shared: "Compartido",
+        to_agree: "Por acordar",
+      } as Record<string, string>
+    )[proposal.return_shipping_payer || ""] || "Por acordar";
+  return (
+    <>
+      {proposal.resolution_type === "replacement" && (
+        <p>
+          Devolución del producto original:{" "}
+          {returnRequired ? "Requerida" : "No requerida"}.
+        </p>
+      )}
+      {returnRequired && <p>Envío de devolución a cargo de: {payer}.</p>}
+    </>
+  );
+}
 export function DisputePanel({
   dispute,
   order,
@@ -34,10 +52,73 @@ export function DisputePanel({
   onUpdated: () => Promise<void>;
 }) {
   const { user, notice } = useShop();
-  const [type, setType] = useState("return_full_refund");
+  const [type, setType] = useState("full_refund_no_return");
+  const [requiresReturn, setRequiresReturn] = useState(false);
   const proposals = dispute.dispute_resolution_proposals || [];
   const accepted = proposals.find((p) => p.status === "accepted");
   const pending = proposals.find((p) => p.status === "pending");
+  const closed = !["chat_resolution", "escalated"].includes(dispute.status);
+  const affected =
+    dispute.dispute_items?.map((item) => item.order_item_id) || [];
+  const scopeSummary = affected.length ? (
+    <div>
+      <h3>Productos del reclamo</h3>
+      <ul>
+        {order.order_items
+          .filter((item) => affected.includes(item.id))
+          .map((item) => (
+            <li key={item.id}>
+              {first(item.products)?.title || "Producto del pedido"}
+              {item.variant_name_snapshot
+                ? ` · ${item.variant_name_snapshot}`
+                : ""}{" "}
+              · Cantidad: {item.quantity}
+            </li>
+          ))}
+      </ul>
+    </div>
+  ) : (
+    <p>Alcance del reclamo: todo el pedido.</p>
+  );
+  const [evidence, setEvidence] = useState<{ id: string; image_url: string }[]>(
+    [],
+  );
+  const [evidenceError, setEvidenceError] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    getSupabase()!
+      .from("dispute_evidence")
+      .select("id,image_url")
+      .eq("dispute_id", dispute.id)
+      .order("created_at")
+      .then(({ data, error }) => {
+        if (!cancelled) {
+          setEvidenceError(!!error);
+          setEvidence(data || []);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dispute]);
+  const gallery = (
+    <>
+      {evidenceError && (
+        <p role="alert">No se pudieron cargar las evidencias.</p>
+      )}
+      {!!evidence.length && (
+        <div className="proof-gallery" aria-label="Evidencias del reclamo">
+          {evidence.map((image) => (
+            <ProtectedImage
+              key={image.id}
+              url={image.image_url}
+              alt="Evidencia del reclamo"
+            />
+          ))}
+        </div>
+      )}
+    </>
+  );
   async function rpc(name: string, params: Record<string, unknown>) {
     const { error } = await getSupabase()!.rpc(name, params);
     if (error)
@@ -128,6 +209,7 @@ export function DisputePanel({
         ? "Referencia o número de seguimiento"
         : "Referencia del pago o comprobante",
       required: true,
+      minLength: 3,
     });
   if (details)
     fields.push({
@@ -136,11 +218,22 @@ export function DisputePanel({
       type: "textarea",
       required: true,
     });
-  if (["confirm_return_received", "mark_refund_sent"].includes(action || ""))
+  if (
+    action === "confirm_return_received" ||
+    (action === "mark_refund_sent" &&
+      accepted?.resolution_type === "full_refund_no_return")
+  )
     fields.push({
       name: "restore",
-      label: "Reintegrar al stock el producto devuelto",
-      type: "checkbox",
+      label: "Reintegrar al inventario los productos afectados",
+      type: "select",
+      required: true,
+      value: "",
+      options: [
+        ["", "Selecciona una opción"],
+        ["yes", "Sí, recuperé las unidades y pueden volver a venderse"],
+        ["no", "No reintegrar las unidades al inventario"],
+      ],
     });
   if (action === "register_replacement")
     fields.push({
@@ -149,10 +242,32 @@ export function DisputePanel({
         "El reemplazo se entregará aunque no esté registrado como stock disponible",
       type: "checkbox",
     });
+  if (closed)
+    return (
+      <section className="content-card order-section">
+        <h2>Reclamo cerrado</h2>
+        <p>{formatDisputeReason(dispute.reason)}</p>
+        {scopeSummary}
+        {accepted && (
+          <>
+            <h3>{resolutionLabels[accepted.resolution_type]}</h3>
+            <p>{accepted.notes}</p>
+            <ReturnTerms proposal={accepted} />
+            <p>
+              {progressLabels[accepted.progress_status] ||
+                accepted.progress_status}
+            </p>
+          </>
+        )}
+        {gallery}
+      </section>
+    );
   return (
     <section className="content-card order-section">
       <h2>Reclamo y acuerdo directo</h2>
-      <p>{dispute.reason}</p>
+      <p>{formatDisputeReason(dispute.reason)}</p>
+      {scopeSummary}
+      {gallery}
       <p className="field-hint">
         Vendame registra los acuerdos. Las partes coordinan y comprueban
         devoluciones, reemplazos y pagos directamente.
@@ -164,6 +279,7 @@ export function DisputePanel({
               accepted.resolution_type}
           </h3>
           <p>{accepted.notes}</p>
+          <ReturnTerms proposal={accepted} />
           {accepted.amount !== null && (
             <p>Monto acordado: {money(accepted.amount, order.currency)}</p>
           )}
@@ -175,10 +291,20 @@ export function DisputePanel({
             <p>Referencia de reembolso: {accepted.refund_reference}</p>
           )}
           {accepted.return_tracking && (
-            <p>Seguimiento de devolución: {accepted.return_tracking}</p>
+            <p>
+              Seguimiento de devolución:{" "}
+              {[accepted.return_carrier, accepted.return_tracking]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
           )}
           {accepted.replacement_tracking && (
-            <p>Seguimiento de reemplazo: {accepted.replacement_tracking}</p>
+            <p>
+              Seguimiento de reemplazo:{" "}
+              {[accepted.replacement_carrier, accepted.replacement_tracking]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
           )}
           {action && (
             <ActionForm
@@ -189,6 +315,9 @@ export function DisputePanel({
                 const base = { p_proposal_id: accepted.id };
                 const ref = String(form.get("reference") || "").trim() || null;
                 const detail = String(form.get("details") || "").trim() || null;
+                const restore = form.has("restore")
+                  ? form.get("restore") === "yes"
+                  : null;
                 if (action === "register_return")
                   await rpc("register_dispute_return", {
                     ...base,
@@ -198,13 +327,13 @@ export function DisputePanel({
                 else if (action === "confirm_return_received")
                   await rpc("confirm_dispute_return_received_v2", {
                     ...base,
-                    p_restore_stock: form.has("restore"),
+                    p_restore_stock: restore,
                   });
                 else if (action === "mark_refund_sent")
                   await rpc("register_dispute_refund", {
                     ...base,
                     p_reference: ref,
-                    p_restore_stock: form.has("restore"),
+                    p_restore_stock: restore,
                   });
                 else if (action === "register_replacement")
                   await rpc("register_dispute_replacement_v2", {
@@ -245,6 +374,7 @@ export function DisputePanel({
               pending.resolution_type}
           </h3>
           <p>{pending.notes}</p>
+          <ReturnTerms proposal={pending} />
           {pending.amount !== null && (
             <p>{money(pending.amount, order.currency)}</p>
           )}
@@ -276,9 +406,18 @@ export function DisputePanel({
         </>
       ) : (
         <>
+          {["full_refund_no_return", "return_full_refund"].includes(type) && (
+            <p>Reembolso total: {money(order.total_amount, order.currency)}</p>
+          )}
           <label className="form-stack">
             Tipo de solución
-            <select value={type} onChange={(e) => setType(e.target.value)}>
+            <select
+              value={type}
+              onChange={(e) => {
+                setType(e.target.value);
+                setRequiresReturn(false);
+              }}
+            >
               {Object.entries(resolutionLabels).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
@@ -296,9 +435,8 @@ export function DisputePanel({
                 type: "textarea",
                 required: true,
               },
-              ...(["replacement", "other"].includes(type)
-                ? []
-                : [
+              ...(type === "partial_refund"
+                ? [
                     {
                       name: "amount",
                       label: "Monto del reembolso",
@@ -306,23 +444,25 @@ export function DisputePanel({
                       required: true,
                       min: 0.01,
                       max: order.total_amount,
-                      value:
-                        type === "partial_refund"
-                          ? undefined
-                          : order.total_amount,
                     },
-                  ]),
-              {
-                name: "payer",
-                label: "Quién cubre el envío de devolución",
-                type: "select",
-                options: [
-                  ["to_agree", "Por acordar"],
-                  ["buyer", "Comprador"],
-                  ["seller", "Vendedor"],
-                  ["shared", "Compartido"],
-                ],
-              },
+                  ]
+                : []),
+              ...(type === "return_full_refund" ||
+              (type === "replacement" && requiresReturn)
+                ? [
+                    {
+                      name: "payer",
+                      label: "Quién cubre el envío de devolución",
+                      type: "select" as const,
+                      options: [
+                        ["to_agree", "Por acordar"],
+                        ["buyer", "Comprador"],
+                        ["seller", "Vendedor"],
+                        ["shared", "Compartido"],
+                      ] as [string, string][],
+                    },
+                  ]
+                : []),
               ...(type === "replacement"
                 ? [
                     {
@@ -330,6 +470,7 @@ export function DisputePanel({
                       label:
                         "El reemplazo requiere devolver el producto original",
                       type: "checkbox" as const,
+                      onChange: (value: string) => setRequiresReturn(!!value),
                     },
                   ]
                 : []),
@@ -341,7 +482,9 @@ export function DisputePanel({
                 p_amount: form.has("amount")
                   ? Number(form.get("amount"))
                   : null,
-                p_return_shipping_payer: String(form.get("payer")),
+                p_return_shipping_payer: form.has("payer")
+                  ? String(form.get("payer"))
+                  : null,
                 p_replacement_requires_return: form.has("return"),
                 p_notes: String(form.get("notes")),
               })
@@ -362,8 +505,8 @@ export function DisputePanel({
         ]}
         onSubmit={async (form) => {
           const files = (form.getAll("images") as File[]).filter((f) => f.size);
-          if (files.length > 4)
-            throw new Error("Selecciona hasta 4 fotografías por envío.");
+          if (files.length > 5)
+            throw new Error("Selecciona hasta 5 fotografías por envío.");
           const images: UploadedImage[] = [];
           try {
             for (const file of files)

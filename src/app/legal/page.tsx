@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { FileText, ChevronRight } from "lucide-react";
-import { legalDocuments, legalNavigation, legalDraftNotice } from "@/lib/legal";
+import { legalDocuments, legalNavigation } from "@/lib/legal";
 export const metadata = {
   title: "Centro legal",
   description:
@@ -21,9 +21,6 @@ export default function LegalIndex() {
           datos.
         </p>
       </header>
-      <div className="legal-draft-note">
-        Documentos en borrador para revisión de Mavescor LLC. {legalDraftNotice}
-      </div>
       <div className="legal-document-grid">
         {legalNavigation.map(([slug, label]) => (
           <Link

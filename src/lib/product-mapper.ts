@@ -1,6 +1,6 @@
 ﻿import type { Product, Store } from "./types";
 export const storeSelect =
-  "id,owner_id,name,description,city,payment_recipient_verified,rating,total_reviews,currency_code,logo_url,banner_url";
+  "id,owner_id,name,description,city,payment_recipient_verified,rating,total_reviews,currency_code,logo_url,banner_url,brand_primary_color,brand_accent_color,banner_position_y,logo_position_x,logo_position_y";
 export const productSelect = `id,title,description,price,category,condition,stock,is_visible,moderation_status,is_unique_item,available_colors,shipping_cost,allows_national_shipping,stores!products_store_id_fkey(${storeSelect}),product_images(url,position,is_primary),product_variants(id,name,description,price,stock,available_colors,image_url,is_active,position)`;
 export function mapStore(s: Record<string, unknown>): Store {
   return {
@@ -15,6 +15,15 @@ export function mapStore(s: Record<string, unknown>): Store {
     currency: String(s.currency_code || "BOB"),
     logo: s.logo_url as string | undefined,
     banner: s.banner_url as string | undefined,
+    primaryColor: /^#[0-9a-f]{6}$/i.test(String(s.brand_primary_color))
+      ? String(s.brand_primary_color)
+      : undefined,
+    accentColor: /^#[0-9a-f]{6}$/i.test(String(s.brand_accent_color))
+      ? String(s.brand_accent_color)
+      : undefined,
+    bannerPosition: Number(s.banner_position_y || 0),
+    logoPositionX: Number(s.logo_position_x || 0),
+    logoPositionY: Number(s.logo_position_y || 0),
   };
 }
 // Select only public storefront fields; never expose identity documents or payment details.

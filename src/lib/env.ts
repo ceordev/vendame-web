@@ -1,3 +1,5 @@
+import { parseServiceUrl } from "./service-url";
+
 export type PublicSupabaseConfig = { url: string; key: string };
 
 export class SupabaseConfigurationError extends Error {
@@ -55,25 +57,13 @@ export function getPublicSupabaseConfig(): PublicSupabaseConfig | null {
 
   let endpoint: URL;
   try {
-    endpoint = new URL(url);
+    endpoint = parseServiceUrl(url);
   } catch {
     throw new SupabaseConfigurationError(
       "CONFIGURATION_INVALID",
-      "La URL de Supabase no tiene un formato válido.",
-    );
-  }
-  if (
-    !["https:", "http:"].includes(endpoint.protocol) ||
-    endpoint.username ||
-    endpoint.password ||
-    endpoint.search ||
-    endpoint.hash
-  ) {
-    throw new SupabaseConfigurationError(
-      "CONFIGURATION_INVALID",
-      "La URL de Supabase debe ser HTTP(S) y no contener credenciales ni parámetros.",
+      "Supabase requiere HTTPS, o HTTP en localhost, sin credenciales ni parámetros en la URL.",
     );
   }
   validatePublicKey(key);
-  return { url, key };
+  return { url: endpoint.href.replace(/\/$/, ""), key };
 }

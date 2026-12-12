@@ -4,6 +4,8 @@ import { Heart, MapPin, BadgeCheck, ImageOff } from "lucide-react";
 import type { Product } from "@/lib/types";
 import { money } from "@/lib/types";
 import { useShop } from "./providers";
+import { Tooltip } from "./tooltip";
+import { OwnStoreBadge } from "./own-store-badge";
 export function ProductImage({
   src,
   alt,
@@ -31,11 +33,14 @@ export function ProductImage({
   );
 }
 export function ProductCard({ product: p }: { product: Product }) {
-  const { favorites, toggleFavorite } = useShop();
+  const { favorites, toggleFavorite, user } = useShop();
   const saved = favorites.includes(p.id);
   return (
     <article className="product-card">
       <div className="product-photo">
+        {user && p.store.ownerId === user.id && (
+          <span className="own-product-badge">Tu producto</span>
+        )}
         <Link href={`/producto/${p.id}`} tabIndex={-1} aria-hidden="true">
           <ProductImage src={p.images[0]} alt={p.title} />
         </Link>
@@ -44,20 +49,29 @@ export function ProductCard({ product: p }: { product: Product }) {
         >
           {p.condition}
         </span>
-        <button
-          className={`favorite-button ${saved ? "saved" : ""}`}
-          aria-label={`${saved ? "Quitar de" : "Guardar en"} favoritos: ${p.title}`}
-          aria-pressed={saved}
-          onClick={() => void toggleFavorite(p)}
-        >
-          <Heart size={18} fill={saved ? "currentColor" : "none"} />
-        </button>
+        {user && (
+          <Tooltip
+            label={
+              saved ? "Quitar de mis favoritos" : "Guardar en mis favoritos"
+            }
+          >
+            <button
+              className={`favorite-button ${saved ? "saved" : ""}`}
+              aria-label={`${saved ? "Quitar de" : "Guardar en"} favoritos: ${p.title}`}
+              aria-pressed={saved}
+              onClick={() => void toggleFavorite(p)}
+            >
+              <Heart size={18} fill={saved ? "currentColor" : "none"} />
+            </button>
+          </Tooltip>
+        )}
         {p.stock === 0 && <span className="out-stock">Agotado</span>}
       </div>
       <div className="product-info">
         <Link className="product-store" href={`/tienda/${p.store.id}`}>
           {p.store.name}
           {p.store.verified && <BadgeCheck size={13} />}
+          <OwnStoreBadge ownerId={p.store.ownerId} />
         </Link>
         <Link className="product-title" href={`/producto/${p.id}`}>
           {p.title}

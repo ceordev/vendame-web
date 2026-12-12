@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { mapProduct, productSelect } from "@/lib/product-mapper";
 export function Favorites({ products }: { products: Product[] }) {
-  const { favorites, ready } = useShop();
+  const { favorites, ready, user } = useShop();
   const [saved, setSaved] = useState(
     products.filter((p) => favorites.includes(p.id)),
   );
@@ -19,7 +19,7 @@ export function Favorites({ products }: { products: Product[] }) {
     if (!ready) return;
     setError("");
     setLoading(true);
-    if (!favorites.length) {
+    if (!user || !favorites.length) {
       setSaved([]);
       setLoading(false);
       return;
@@ -58,7 +58,7 @@ export function Favorites({ products }: { products: Product[] }) {
     return () => {
       active = false;
     };
-  }, [favorites, ready]);
+  }, [favorites, ready, user]);
   return (
     <div className="container page-shell">
       <div className="page-heading">
@@ -73,6 +73,14 @@ export function Favorites({ products }: { products: Product[] }) {
       )}
       {!ready || loading ? (
         <p className="loading">Cargando favoritos…</p>
+      ) : !user ? (
+        <div className="empty-state" data-empty-kind="favorites">
+          <Heart size={40} />
+          <h2>Ingresa para guardar tus favoritos</h2>
+          <Link className="button primary" href="/cuenta?next=/favoritos">
+            Iniciar sesión
+          </Link>
+        </div>
       ) : saved.length ? (
         <div className="product-grid">
           {saved.map((p) => (

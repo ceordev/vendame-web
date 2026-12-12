@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import {
   orderDetailSelect,
@@ -15,37 +15,105 @@ import { useShop } from "./providers";
 import { ActionForm } from "./action-form";
 import { DisputePanel } from "./dispute-panel";
 import { ProtectedImage } from "./protected-image";
+import { OrderEventCard } from "./order-event-card";
+import { orderEventSelect, type OrderEvent } from "@/lib/order-events";
+import { buildDisputeReason, disputeReasonOptions } from "@/lib/disputes";
 export function OrderDetail({ id }: { id: string }) {
   const { user, ready, notice } = useShop();
   const router = useRouter();
+  const workspace = usePathname().startsWith("/mi-tienda");
   const [order, setOrder] = useState<OrderData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const load = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    setError("");
-    try {
-      const { data, error } = await getSupabase()!
-        .from("orders")
-        .select(orderDetailSelect)
-        .eq("id", id)
-        .maybeSingle();
-      if (error) throw error;
-      if (!data) {
-        setError("El pedido no existe o no tienes acceso.");
-        setOrder(null);
-        return;
+  const [events, setEvents] = useState<OrderEvent[]>([]);
+  const [historyError, setHistoryError] = useState(false);
+  const [historyLimit, setHistoryLimit] = useState(60);
+  const [moreHistory, setMoreHistory] = useState(false);
+  const [claimScope, setClaimScope] = useState("whole_order");
+  const load = useCallback(
+    async (background = false) => {
+      if (!user) return;
+      if (!background) setLoading(true);
+      setError("");
+      try {
+        const { data, error } = await getSupabase()!
+          .from("orders")
+          .select(orderDetailSelect)
+          .eq("id", id)
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) {
+          setError("El pedido no existe o no tienes acceso.");
+          setOrder(null);
+          return;
+        }
+        const row = data as unknown as OrderData;
+        row.stores = first(row.stores)!;
+        setOrder(row);
+      } catch {
+        setError("No se pudo cargar el pedido. Intenta nuevamente.");
+      } finally {
+        setLoading(false);
       }
-      const row = data as unknown as OrderData;
-      row.stores = first(row.stores)!;
-      setOrder(row);
-    } catch {
-      setError("No se pudo cargar el pedido. Intenta nuevamente.");
-    } finally {
-      setLoading(false);
+    },
+    [id, user],
+  );
+  const loadHistory = useCallback(async () => {
+    if (!user) return;
+    const { data, error } = await getSupabase()!
+      .from("chat_messages")
+      .select(orderEventSelect)
+      .eq("message_type", "system_event")
+      .or(`system_order_id.eq.${id},event_data->>order_id.eq.${id}`)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(historyLimit + 1);
+    setHistoryError(!!error);
+    if (!error) {
+      setMoreHistory((data?.length || 0) > historyLimit);
+      setEvents(
+        ((data || []).slice(0, historyLimit) as OrderEvent[]).reverse(),
+      );
     }
-  }, [id, user]);
+  }, [id, user, historyLimit]);
+  const refreshOrder = useCallback(async () => {
+    await Promise.all([load(), loadHistory()]);
+  }, [load, loadHistory]);
+  useEffect(() => {
+    setHistoryLimit(60);
+    setEvents([]);
+  }, [id]);
+  useEffect(() => {
+    if (!user) return;
+    void loadHistory();
+    const refresh = () => {
+      if (document.visibilityState === "visible") {
+        void load(true);
+        void loadHistory();
+      }
+    };
+    const db = getSupabase()!;
+    const channel = db
+      .channel(`order-tracking-${id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "orders",
+          filter: `id=eq.${id}`,
+        },
+        refresh,
+      )
+      .subscribe();
+    const timer = setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      void db.removeChannel(channel);
+    };
+  }, [user, id, load, loadHistory]);
   useEffect(() => {
     if (user) void load();
     else if (ready) setLoading(false);
@@ -58,6 +126,7 @@ export function OrderDetail({ id }: { id: string }) {
       );
     notice("Pedido actualizado");
     await load();
+    await loadHistory();
     return data;
   }
   async function chat() {
@@ -73,7 +142,9 @@ export function OrderDetail({ id }: { id: string }) {
         },
       );
       if (error) throw error;
-      router.push(`/mensajes?conversacion=${encodeURIComponent(data)}`);
+      router.push(
+        `${workspace ? "/mi-tienda/mensajes" : "/mensajes"}?conversacion=${encodeURIComponent(data)}`,
+      );
     } catch {
       notice("No se pudo abrir la conversación.");
     }
@@ -117,10 +188,38 @@ export function OrderDetail({ id }: { id: string }) {
   const terminal = ["completed", "cancelled", "refunded"].includes(
     order.status,
   );
+  const canReview =
+    order.status === "completed" ||
+    (order.status === "refunded" &&
+      order.disputes?.some((item) =>
+        item.dispute_resolution_proposals?.some(
+          (proposal) =>
+            proposal.status === "accepted" &&
+            proposal.progress_status === "completed",
+        ),
+      ));
+  const pendingRefund =
+    cancellation &&
+    [
+      "pending_direct_refund",
+      "pending_manual_refund",
+      "pending_provider_refund",
+      "partially_refunded",
+      "processing",
+    ].includes(cancellation.status);
+  const carrierDelivery = order.delivery_method === "carrier";
+  const localHome =
+    order.delivery_method === "local_delivery" &&
+    order.local_delivery_mode !== "store_pickup";
   return (
     <div className="container page-shell">
       <div className="page-heading">
-        <Link href={buyer ? "/compras" : "/ventas"} className="text-link">
+        <Link
+          href={
+            workspace ? "/mi-tienda/ventas" : buyer ? "/compras" : "/ventas"
+          }
+          className="text-link"
+        >
           {buyer ? "Mis compras" : "Mis ventas"}
         </Link>
         <h1>Pedido #{order.id.slice(0, 8)}</h1>
@@ -190,54 +289,73 @@ export function OrderDetail({ id }: { id: string }) {
             )}
           </section>
           {seller &&
-            ["payment_received", "processing"].includes(order.status) &&
+            ["payment_received", "processing", "shipped"].includes(
+              order.status,
+            ) &&
             !dispute && (
               <ActionForm
-                title="Registrar despacho o entrega"
+                title={
+                  order.status === "shipped"
+                    ? "Actualizar seguimiento"
+                    : "Registrar despacho o entrega"
+                }
                 description="Completa la modalidad acordada y aporta las pruebas del envío."
                 fields={[
                   {
                     name: "carrier",
-                    label: "Empresa de envío (si corresponde)",
-                    required: order.delivery_method === "carrier",
+                    label: localHome
+                      ? "Repartidor o servicio de entrega"
+                      : "Empresa de envío (si corresponde)",
+                    required: carrierDelivery || localHome,
+                    value: shipment?.carrier,
                   },
                   {
                     name: "tracking",
                     label: "Número de seguimiento (si corresponde)",
                     required: order.delivery_method === "carrier",
+                    value: shipment?.tracking_number,
                   },
                   {
                     name: "estimate",
-                    label: "Fecha o plazo estimado de entrega",
+                    label:
+                      order.delivery_method === "pickup"
+                        ? "Punto y horario del encuentro"
+                        : order.local_delivery_mode === "store_pickup"
+                          ? "Horario de recojo en tienda"
+                          : "Fecha o plazo estimado de entrega",
                     required: true,
+                    minLength: 2,
+                    maxLength: 120,
+                    value: shipment?.estimated_delivery_text,
                   },
                   {
                     name: "notes",
                     label: "Indicaciones de entrega",
                     type: "textarea",
+                    maxLength: 160,
+                    value: shipment?.delivery_notes,
                   },
                   {
                     name: "package",
                     label: "Foto del paquete",
                     type: "file",
-                    required: true,
+                    required: carrierDelivery && !shipment?.package_photo_url,
                   },
                   {
                     name: "label",
                     label: "Foto de la guía de envío",
                     type: "file",
-                    required: order.delivery_method === "carrier",
+                    required: carrierDelivery && !shipment?.label_photo_url,
                   },
                 ]}
                 onSubmit={async (form) => {
                   const files: UploadedImage[] = [];
                   try {
-                    const pack = await uploadImage(
-                      form.get("package") as File,
-                      "proofs",
-                      order.id,
-                    );
-                    files.push(pack);
+                    const packageFile = form.get("package") as File;
+                    const pack = packageFile?.size
+                      ? await uploadImage(packageFile, "proofs", order.id)
+                      : undefined;
+                    if (pack) files.push(pack);
                     const labelFile = form.get("label") as File;
                     const label = labelFile?.size
                       ? await uploadImage(labelFile, "proofs", order.id)
@@ -251,8 +369,10 @@ export function OrderDetail({ id }: { id: string }) {
                         String(form.get("carrier") || "").trim() || null,
                       p_tracking_number:
                         String(form.get("tracking") || "").trim() || null,
-                      p_label_photo_url: label?.url || null,
-                      p_package_photo_url: pack.url,
+                      p_label_photo_url:
+                        label?.url || shipment?.label_photo_url || null,
+                      p_package_photo_url:
+                        pack?.url || shipment?.package_photo_url || null,
                       p_estimated_delivery_text: String(
                         form.get("estimate"),
                       ).trim(),
@@ -290,17 +410,40 @@ export function OrderDetail({ id }: { id: string }) {
                 description="Describe el problema y selecciona los productos afectados. El acuerdo se gestiona directamente con la otra parte."
                 fields={[
                   {
-                    name: "reason",
+                    name: "reasonCode",
                     label: "Motivo del reclamo",
+                    type: "select",
+                    value: buyer
+                      ? "itemDamagedOrDefective"
+                      : "buyerUnresponsive",
+                    options: disputeReasonOptions(buyer),
+                    required: true,
+                  },
+                  {
+                    name: "reason",
+                    label: "Detalles del problema",
                     type: "textarea",
                     required: true,
                   },
-                  ...order.order_items.map((item) => ({
-                    name: "items",
-                    label: first(item.products)?.title || "Producto",
-                    type: "checkbox" as const,
-                    value: item.id,
-                  })),
+                  {
+                    name: "scope",
+                    label: "Alcance del reclamo",
+                    type: "select",
+                    value: claimScope,
+                    options: [
+                      ["whole_order", "Todo el pedido"],
+                      ["selected_items", "Productos concretos"],
+                    ],
+                    onChange: setClaimScope,
+                  },
+                  ...(claimScope === "selected_items"
+                    ? order.order_items.map((item) => ({
+                        name: "items",
+                        label: first(item.products)?.title || "Producto",
+                        type: "checkbox" as const,
+                        value: item.id,
+                      }))
+                    : []),
                   {
                     name: "evidence",
                     label: "Fotografías de evidencia (opcional)",
@@ -309,16 +452,55 @@ export function OrderDetail({ id }: { id: string }) {
                   },
                 ]}
                 onSubmit={async (form) => {
+                  const evidenceFiles = (
+                    form.getAll("evidence") as File[]
+                  ).filter((file) => file.size);
+                  if (evidenceFiles.length > 5)
+                    throw new Error(
+                      "Selecciona hasta 5 fotografías por envío.",
+                    );
+                  const reason = buildDisputeReason(
+                    String(form.get("reasonCode")),
+                    String(form.get("reason") || ""),
+                    buyer,
+                  );
+                  const selectedItems =
+                    form.get("scope") === "selected_items"
+                      ? form.getAll("items").map(String)
+                      : [];
+                  if (
+                    form.get("scope") === "selected_items" &&
+                    !selectedItems.length
+                  )
+                    throw new Error(
+                      "Selecciona al menos un producto o todo el pedido.",
+                    );
+                  if (
+                    selectedItems.some(
+                      (item) =>
+                        !order.order_items.some((row) => row.id === item),
+                    )
+                  )
+                    throw new Error("Selecciona productos de este pedido.");
+                  if (
+                    evidenceFiles.some(
+                      (file) =>
+                        !["image/jpeg", "image/png", "image/webp"].includes(
+                          file.type,
+                        ) || file.size > 20 * 1024 * 1024,
+                    )
+                  )
+                    throw new Error(
+                      "Las evidencias deben ser imágenes JPG, PNG o WebP de hasta 20 MB.",
+                    );
                   const disputeId = await rpc("open_order_dispute", {
                     p_order_id: id,
-                    p_reason: String(form.get("reason")),
-                    p_order_item_ids: form.getAll("items"),
+                    p_reason: reason,
+                    p_order_item_ids: selectedItems,
                   });
                   const images: UploadedImage[] = [];
                   try {
-                    for (const file of (
-                      form.getAll("evidence") as File[]
-                    ).filter((f) => f.size))
+                    for (const file of evidenceFiles)
                       images.push(await uploadImage(file, "claims", id));
                     if (images.length) {
                       const { error } = await getSupabase()!
@@ -333,6 +515,9 @@ export function OrderDetail({ id }: { id: string }) {
                       if (error) throw error;
                     }
                   } catch {
+                    await Promise.allSettled(
+                      images.map((image) => deleteImage(image, "claims")),
+                    );
                     notice(
                       "El reclamo se registró, pero no todas las evidencias se pudieron guardar. Puedes añadirlas después.",
                     );
@@ -346,10 +531,23 @@ export function OrderDetail({ id }: { id: string }) {
               dispute={dispute}
               order={order}
               buyer={buyer}
-              onUpdated={load}
+              onUpdated={refreshOrder}
             />
           )}
-          {terminal && !review && order.status === "completed" && (
+          {order.disputes
+            ?.filter(
+              (item) => !["chat_resolution", "escalated"].includes(item.status),
+            )
+            .map((item) => (
+              <DisputePanel
+                key={item.id}
+                dispute={item}
+                order={order}
+                buyer={buyer}
+                onUpdated={refreshOrder}
+              />
+            ))}
+          {canReview && !review && (
             <ActionForm
               title={buyer ? "Calificar a la tienda" : "Calificar al comprador"}
               fields={[
@@ -387,6 +585,46 @@ export function OrderDetail({ id }: { id: string }) {
               <p>{review.comment}</p>
             </section>
           )}
+          <section className="content-card order-section">
+            <h2>Historial del pedido</h2>
+            <p className="field-hint">
+              Los cambios y acuerdos quedan guardados también en la
+              conversación.
+            </p>
+            {historyError ? (
+              <p role="alert">
+                No se pudo cargar el historial.{" "}
+                <button
+                  className="text-link"
+                  onClick={() => void loadHistory()}
+                >
+                  Reintentar
+                </button>
+              </p>
+            ) : (
+              <>
+                {moreHistory && (
+                  <button
+                    className="text-link"
+                    onClick={() => setHistoryLimit((value) => value + 60)}
+                  >
+                    Ver eventos anteriores
+                  </button>
+                )}
+                <div className="order-timeline">
+                  {events.map((event) => (
+                    <OrderEventCard key={event.id} event={event} link={false} />
+                  ))}
+                </div>
+                {!events.length && (
+                  <p>
+                    Aún no hay eventos de seguimiento registrados para este
+                    pedido.
+                  </p>
+                )}
+              </>
+            )}
+          </section>
         </div>
         <aside className="cart-summary">
           <h2>Resumen del pedido</h2>
@@ -409,30 +647,39 @@ export function OrderDetail({ id }: { id: string }) {
           <button className="button primary" onClick={() => void chat()}>
             Abrir conversación del pedido
           </button>
-          {!terminal && !dispute && (
-            <ActionForm
-              title="Solicitar cancelación"
-              fields={[
-                {
-                  name: "reason",
-                  label: "Motivo",
-                  type: "textarea",
-                  required: true,
-                },
-              ]}
-              confirmation="Entiendo que las devoluciones de dinero deben coordinarse directamente."
-              onSubmit={async (form) => {
-                await rpc("request_order_cancellation", {
-                  p_order_id: id,
-                  p_reason: String(form.get("reason")),
-                });
-              }}
-            />
-          )}
+          {!dispute &&
+            ["pending_payment", "payment_received", "processing"].includes(
+              order.status,
+            ) && (
+              <ActionForm
+                title="Solicitar cancelación"
+                fields={[
+                  {
+                    name: "reason",
+                    label: "Motivo",
+                    type: "textarea",
+                    required: true,
+                  },
+                ]}
+                confirmation="Entiendo que las devoluciones de dinero deben coordinarse directamente."
+                onSubmit={async (form) => {
+                  await rpc("request_order_cancellation", {
+                    p_order_id: id,
+                    p_reason: String(form.get("reason")),
+                  });
+                }}
+              />
+            )}
           {cancellation && (
             <section className="order-section">
               <h3>Cancelación</h3>
               <p>{cancellation.reason}</p>
+              {pendingRefund && (
+                <p className="form-status">
+                  La cancelación está registrada. Falta completar y confirmar el
+                  reembolso.
+                </p>
+              )}
               <p>
                 Importe a devolver:{" "}
                 {money(cancellation.refund_amount, order.currency)}
@@ -441,6 +688,7 @@ export function OrderDetail({ id }: { id: string }) {
                 <p>Referencia: {cancellation.direct_refund_reference}</p>
               )}
               {seller &&
+                cancellation.status === "pending_direct_refund" &&
                 !cancellation.direct_refund_sent_at &&
                 cancellation.refund_amount > 0 && (
                   <ActionForm
@@ -462,6 +710,7 @@ export function OrderDetail({ id }: { id: string }) {
                   />
                 )}
               {buyer &&
+                cancellation.status === "pending_direct_refund" &&
                 cancellation.direct_refund_sent_at &&
                 !cancellation.direct_refund_confirmed_at && (
                   <ActionForm
@@ -476,13 +725,19 @@ export function OrderDetail({ id }: { id: string }) {
                 )}
             </section>
           )}
-          {terminal && (
+          {terminal && !pendingRefund && !dispute && (
             <ActionForm
               title="Ocultar de mi lista"
               description="El pedido se oculta únicamente en tu lista; no elimina el historial de la otra parte."
               onSubmit={async () => {
                 await rpc("hide_order_from_my_list", { p_order_id: id });
-                router.push(buyer ? "/compras" : "/ventas");
+                router.push(
+                  workspace
+                    ? "/mi-tienda/ventas"
+                    : buyer
+                      ? "/compras"
+                      : "/ventas",
+                );
               }}
             />
           )}

@@ -8,23 +8,29 @@
     "start": "next start --hostname 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "check:deployment": "node scripts/check-deployment.mjs",
-    "test:checks": "node --test tests/deployment-check.test.mjs tests/build-config.test.mjs",
+    "test:checks": "node --test tests/deployment-check.test.mjs tests/build-config.test.mjs tests/registration.test.mjs tests/welcome-email.test.mjs tests/welcome-database.test.mjs tests/pro-pricing.test.mjs tests/identity-sides.test.mjs tests/storefront-status.test.mjs tests/order-tracking-database.test.mjs tests/dispute-reasons.test.mjs tests/dispute-matrix.test.mjs tests/free-product-limit.test.mjs tests/quota-email.test.mjs tests/quota-email-database.test.mjs",
     "test": "playwright test",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource/outfit": "^5.3.1",
     "@supabase/supabase-js": "^2.86.0",
+    "leaflet": "^1.9.4",
+    "libphonenumber-js": "^1.13.18",
     "lucide-react": "^0.468.0",
     "next": "^16.0.0",
+    "qrcode.react": "^4.2.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@playwright/test": "^1.58.2",
+    "@types/leaflet": "^1.9.21",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "jsqr": "^1.4.0",
     "prettier": "^3.10.2",
     "typescript": "^5.9.0"
   }

@@ -3,13 +3,23 @@ import { AuthStory } from "./auth-story";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
 import { useShop } from "./providers";
 import { getSupabase } from "@/lib/supabase";
-import { cities } from "@/lib/types";
-import { friendlyError, validatePassword } from "@/lib/auth-flow";
+import {
+  validEmail,
+  internationalPhone,
+  countries,
+  type RegistrationCountry,
+} from "@/lib/registration";
+import { RegistrationLocation } from "./registration-location";
+import {
+  friendlyError,
+  friendlySignupError,
+  validatePassword,
+} from "@/lib/auth-flow";
 import { Profile } from "./profile";
 import { legalVersion } from "@/lib/legal";
+import { PasswordInput } from "./password-input";
 export function Account() {
   const { user, ready, notice } = useShop();
   const router = useRouter();
@@ -18,12 +28,27 @@ export function Account() {
   const [busy, setBusy] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState("");
-  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [emailValue, setEmailValue] = useState("");
+  const [phone, setPhone] = useState("");
+  const [country, setCountry] = useState<RegistrationCountry>("BO");
+  const [passwordValue, setPasswordValue] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [city, setCity] = useState("");
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const registrationComplete =
+    fullName.trim().length >= 3 &&
+    fullName.trim().length <= 100 &&
+    validEmail(emailValue) &&
+    !!internationalPhone(phone, country) &&
+    (countries[country].cities as readonly string[]).includes(city) &&
+    !validatePassword(passwordValue) &&
+    passwordValue === confirmation &&
+    termsAccepted;
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     setError("");
-    setUnconfirmed(false);
     const db = getSupabase();
     if (!db) {
       setError("El servicio de acceso no está disponible. Intenta más tarde.");
@@ -32,13 +57,27 @@ export function Account() {
     const form = new FormData(event.currentTarget);
     const email = String(form.get("email") || "").trim();
     const password = String(form.get("password") || "");
+    if (!validEmail(email)) {
+      setError("Introduce un correo válido, por ejemplo nombre@dominio.com.");
+      return;
+    }
     if (mode === "register") {
+      if (!registrationComplete) return;
       if (String(form.get("name") || "").trim().length < 3) {
         setError("Ingresa tu nombre completo.");
         return;
       }
-      if (String(form.get("phone") || "").replace(/\D/g, "").length < 8) {
-        setError("Ingresa un celular válido de al menos 8 dígitos.");
+      if (!internationalPhone(phone, country)) {
+        setError("Revisa el celular y el país seleccionado.");
+        return;
+      }
+      if (
+        !(countries[country].cities as readonly string[]).includes(
+          String(form.get("city")),
+        ) ||
+        !form.get("terms")
+      ) {
+        setError("Selecciona tu ciudad y acepta los términos.");
         return;
       }
       const validation = validatePassword(password);
@@ -60,7 +99,9 @@ export function Account() {
           options: {
             data: {
               full_name: String(form.get("name")).trim(),
-              phone: String(form.get("phone")).trim(),
+              phone: internationalPhone(phone, country),
+              country_code: country,
+              country: countries[country].name,
               city: String(form.get("city")),
               terms_accepted: true,
               terms_version: legalVersion,
@@ -80,7 +121,24 @@ export function Account() {
       } else {
         const { error } = await db.auth.signInWithPassword({ email, password });
         if (error) {
-          if (error.code === "email_not_confirmed") setUnconfirmed(true);
+          if (error.code === "email_not_confirmed") {
+            const pending = { email, sentAt: 0, needsSend: true };
+            try {
+              const resend = await db.auth.resend({ type: "signup", email });
+              if (!resend.error) {
+                pending.sentAt = Date.now();
+                pending.needsSend = false;
+              }
+            } catch {
+              /* Continue to verification with a retry, preserving the user's email. */
+            }
+            sessionStorage.setItem(
+              "vendame-pending-email",
+              JSON.stringify(pending),
+            );
+            router.push("/cuenta/verificar");
+            return;
+          }
           throw error;
         }
         notice("Qué gusto tenerte de vuelta");
@@ -95,7 +153,9 @@ export function Account() {
           : "/cuenta",
       );
     } catch (error) {
-      setError(friendlyError(error));
+      setError(
+        mode === "register" ? friendlySignupError(error) : friendlyError(error),
+      );
     } finally {
       setBusy(false);
     }
@@ -125,54 +185,79 @@ export function Account() {
                   Nombre completo
                   <input
                     name="name"
+                    aria-label="Nombre completo"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    aria-invalid={!!fullName && fullName.trim().length < 3}
+                    aria-describedby="name-feedback"
                     autoComplete="name"
                     minLength={3}
                     maxLength={100}
                     required
                     disabled={busy}
                   />
+                  {fullName && fullName.trim().length < 3 && (
+                    <span
+                      id="name-feedback"
+                      className="field-error"
+                      aria-live="polite"
+                    >
+                      Escribe tu nombre completo, con al menos 3 caracteres.
+                    </span>
+                  )}
                 </label>
-                <label>
-                  Celular
-                  <input
-                    name="phone"
-                    type="tel"
-                    autoComplete="tel"
-                    minLength={8}
-                    maxLength={20}
-                    required
-                    disabled={busy}
-                  />
-                </label>
-                <label>
-                  Ciudad
-                  <select name="city" defaultValue="" required disabled={busy}>
-                    <option value="" disabled>
-                      Selecciona tu ciudad
-                    </option>
-                    {cities.slice(1).map((city) => (
-                      <option key={city}>{city}</option>
-                    ))}
-                  </select>
-                </label>
+                <RegistrationLocation
+                  country={country}
+                  setCountry={setCountry}
+                  phone={phone}
+                  setPhone={setPhone}
+                  city={city}
+                  setCity={setCity}
+                  disabled={busy}
+                />
               </>
             )}
             <label>
               Correo electrónico
               <input
                 name="email"
+                aria-label="Correo electrónico"
                 type="email"
+                value={emailValue}
+                onChange={(e) => setEmailValue(e.target.value)}
+                aria-invalid={!!emailValue && !validEmail(emailValue)}
+                aria-describedby="email-feedback"
                 autoComplete="email"
                 required
                 disabled={busy}
               />
+              {emailValue && !validEmail(emailValue) && (
+                <span
+                  id="email-feedback"
+                  className="field-error"
+                  aria-live="polite"
+                >
+                  Usa un correo como nombre@dominio.com.
+                </span>
+              )}
             </label>
             <label>
               Contraseña
-              <div className="password-field">
-              <input
+              <PasswordInput
+                visible={passwordVisible}
+                onVisibilityChange={setPasswordVisible}
                 name="password"
-                type={passwordVisible ? "text" : "password"}
+                aria-label="Contraseña"
+                value={passwordValue}
+                onChange={(e) => setPasswordValue(e.target.value)}
+                aria-invalid={
+                  mode === "register" &&
+                  !!passwordValue &&
+                  !!validatePassword(passwordValue)
+                }
+                aria-describedby={
+                  mode === "register" ? "password-feedback" : undefined
+                }
                 autoComplete={
                   mode === "register" ? "new-password" : "current-password"
                 }
@@ -180,33 +265,54 @@ export function Account() {
                 required
                 disabled={busy}
               />
-                <button type="button" disabled={busy}
-                  aria-label={passwordVisible ? "Ocultar contraseña" : "Mostrar contraseña"}
-                  onClick={() => setPasswordVisible(!passwordVisible)}>
-                  {passwordVisible ? <EyeOff size={19} /> : <Eye size={19} />}
-                </button>
-              </div>
             </label>
             {mode === "register" && (
               <>
-                <p className="field-hint">
-                  Al menos 8 caracteres, con letras y números.
+                <p
+                  id="password-feedback"
+                  className={
+                    passwordValue && validatePassword(passwordValue)
+                      ? "field-error"
+                      : "field-hint"
+                  }
+                  aria-live="polite"
+                >
+                  {(passwordValue && validatePassword(passwordValue)) ||
+                    "Al menos 8 caracteres, con letras y números."}
                 </p>
                 <label>
                   Confirma tu contraseña
                   <input
                     name="confirm"
+                    aria-label="Confirma tu contraseña"
+                    value={confirmation}
+                    onChange={(e) => setConfirmation(e.target.value)}
+                    aria-invalid={
+                      !!confirmation && confirmation !== passwordValue
+                    }
+                    aria-describedby="confirm-feedback"
                     type="password"
                     autoComplete="new-password"
                     minLength={8}
                     required
                     disabled={busy}
                   />
+                  {confirmation && confirmation !== passwordValue && (
+                    <span
+                      id="confirm-feedback"
+                      className="field-error"
+                      aria-live="polite"
+                    >
+                      Las contraseñas no coinciden.
+                    </span>
+                  )}
                 </label>
                 <label className="check-label">
                   <input
                     type="checkbox"
                     name="terms"
+                    checked={termsAccepted}
+                    onChange={(e) => setTermsAccepted(e.target.checked)}
                     required
                     disabled={busy}
                   />
@@ -254,12 +360,10 @@ export function Account() {
                 {error}
               </p>
             )}
-            {unconfirmed && (
-              <Link href="/cuenta/verificar" className="text-link">
-                Ingresar código de confirmación
-              </Link>
-            )}
-            <button className="button primary" disabled={busy}>
+            <button
+              className="button primary"
+              disabled={busy || (mode === "register" && !registrationComplete)}
+            >
               {busy
                 ? "Un momento…"
                 : mode === "register"
@@ -275,20 +379,13 @@ export function Account() {
               disabled={busy}
               onClick={() => {
                 setMode(mode === "login" ? "register" : "login");
+                setPasswordVisible(false);
                 setError("");
-                setUnconfirmed(false);
               }}
             >
               {mode === "login" ? "Regístrate" : "Ingresa"}
             </button>
           </p>
-          <Link
-            href="/cuenta/verificar"
-            className="text-link"
-            style={{ display: "flex", marginTop: 16 }}
-          >
-            Verificar mi correo
-          </Link>
         </div>
       </div>
     </div>

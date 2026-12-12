@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { money } from "@/lib/types";
 import { useShop } from "./providers";
@@ -26,6 +27,7 @@ type Summary = {
   movements: Movement[];
 };
 export function CommercialMovements() {
+  const workspace = usePathname().startsWith("/mi-tienda");
   const { user, ready } = useShop();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [currency, setCurrency] = useState("BOB");
@@ -141,7 +143,7 @@ export function CommercialMovements() {
                   </div>
                   <Link
                     className="button outlined"
-                    href={`/compras/${m.order_id}`}
+                    href={`${workspace ? "/mi-tienda/ventas" : "/compras"}/${m.order_id}`}
                   >
                     Ver pedido
                   </Link>

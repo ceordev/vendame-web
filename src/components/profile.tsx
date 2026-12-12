@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useShop } from "./providers";
 import { getSupabase } from "@/lib/supabase";
-import { cities } from "@/lib/types";
+import { countries, type RegistrationCountry } from "@/lib/registration";
 import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
 type PersonalProfile = {
   full_name: string;
@@ -22,6 +22,12 @@ type PersonalProfile = {
 };
 export function Profile() {
   const { user, notice } = useShop();
+  const country = Object.hasOwn(
+    countries,
+    String(user?.user_metadata?.country_code),
+  )
+    ? (user!.user_metadata.country_code as RegistrationCountry)
+    : "BO";
   const [profile, setProfile] = useState<PersonalProfile | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -128,16 +134,28 @@ export function Profile() {
               <input
                 name="phone"
                 type="tel"
+                inputMode="tel"
+                pattern="\+?[0-9]{8,15}"
+                onInput={(e) => {
+                  const input = e.currentTarget;
+                  input.value =
+                    (input.value.startsWith("+") ? "+" : "") +
+                    input.value.replace(/\D/g, "");
+                }}
                 defaultValue={profile.phone}
                 minLength={8}
-                maxLength={20}
+                maxLength={16}
                 required
               />
             </label>
             <label>
               Ciudad
               <select name="city" defaultValue={profile.city} required>
-                {cities.slice(1).map((city) => (
+                {profile.city &&
+                  !(countries[country].cities as readonly string[]).includes(
+                    profile.city,
+                  ) && <option value={profile.city}>{profile.city}</option>}
+                {countries[country].cities.map((city) => (
                   <option key={city}>{city}</option>
                 ))}
               </select>
@@ -164,14 +182,12 @@ export function Profile() {
             <ShoppingBag />
             Mis compras
           </Link>
-          <Link href="/pro"><Store />Contratar Véndame Pro</Link>
           <Link href="/mi-tienda">
             <Store />
-            Mi tienda y productos
-          </Link>
-          <Link href="/ventas">
-            <ShoppingBag />
-            Mis ventas
+            {profile?.stores &&
+            (!Array.isArray(profile.stores) || profile.stores.length > 0)
+                ? "Cambiar a vista de tienda"
+              : "Quiero vender · Crear mi tienda"}
           </Link>
           <Link href="/cuenta/recuperar">
             <KeyRound />

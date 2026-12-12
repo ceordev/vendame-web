@@ -5,6 +5,7 @@ next-env.d.ts
 out/
 .env*
 !.env.example
+/.preview/
 *.tsbuildinfo
 playwright-report/
 test-results/
@@ -17,6 +18,8 @@ Thumbs.db
 /README.md
 /AGENTS.md
 /docs/
+/MARCA.md
+/hola.md
 
 # Keep private credentials and machine configuration out of Git.
 .env

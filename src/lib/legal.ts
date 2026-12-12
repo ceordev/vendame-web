@@ -7,8 +7,6 @@ export type LegalDocument = {
   sections: { title: string; paragraphs: string[] }[];
 };
 export const legalVersion = "2026-12-08.2";
-export const legalDraftNotice =
-  "Esta revisión incluye cambios operativos todavía pendientes de activación y verificación, como la eliminación automática de cuentas y la limpieza de archivos de chats y comprobantes a los siete días. El texto no certifica que esos cambios ya estén disponibles.";
 function adaptText(text: string) {
   return text
     .replaceAll("de productos físicos en Bolivia", "de productos físicos")

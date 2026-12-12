@@ -1,21 +1,51 @@
-import { getStore, queryCatalog } from "@/lib/catalog";
+import {
+  getStore,
+  queryCatalog,
+  getStorefrontAvailability,
+} from "@/lib/catalog";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductCard } from "@/components/product-card";
 import { BadgeCheck, MapPin, Store } from "lucide-react";
 import { StoreSafety } from "@/components/store-safety";
+import { StorePickupPoints } from "@/components/store-pickup-points";
+import { OwnStoreBadge } from "@/components/own-store-badge";
 type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props) {
   const { id } = await params;
   const s = await getStore(id);
+  const preparing = !s ? await getStorefrontAvailability(id) : null;
   return {
-    title: s?.name || "Tienda",
+    title: s?.name || preparing?.name || "Tienda",
     description: s?.description,
   };
 }
 export default async function Page({ params }: Props) {
   const { id } = await params;
   const s = await getStore(id);
-  if (!s) notFound();
+  if (!s) {
+    const availability = await getStorefrontAvailability(id);
+    if (availability?.status === "pending")
+      return (
+        <div className="container page-shell">
+          <section className="preparing-storefront">
+            <Store size={48} />
+            <span className="eyebrow muted">
+              ESTAMOS PREPARANDO LA APERTURA
+            </span>
+            <h1>{availability.name}</h1>
+            <p>
+              Esta tienda está pendiente de habilitación. Su catálogo estará
+              disponible aquí cuando esté lista para recibir compradores.
+            </p>
+            <Link className="button primary" href="/explorar">
+              Seguir explorando
+            </Link>
+          </section>
+        </div>
+      );
+    notFound();
+  }
   const catalog = await queryCatalog({ storeId: id });
   const products = catalog.products;
   return (
@@ -25,14 +55,41 @@ export default async function Page({ params }: Props) {
           {catalog.error}
         </p>
       )}
-      <div className="store-hero">
+      {s.banner && (
+        <img
+          className="public-store-banner"
+          src={s.banner}
+          alt={`Portada de ${s.name}`}
+          style={{
+            objectPosition: `center ${50 + Math.max(-1, Math.min(1, s.bannerPosition || 0)) * 50}%`,
+          }}
+        />
+      )}
+      <div
+        className="store-hero"
+        style={{
+          backgroundColor: s.accentColor,
+          borderTop: s.primaryColor ? `4px solid ${s.primaryColor}` : undefined,
+        }}
+      >
         <span className="store-avatar">
-          {s.logo ? <img src={s.logo} alt="" /> : <Store size={42} />}
+          {s.logo ? (
+            <img
+              src={s.logo}
+              alt=""
+              style={{
+                objectPosition: `${50 + (s.logoPositionX || 0) * 50}% ${50 + (s.logoPositionY || 0) * 50}%`,
+              }}
+            />
+          ) : (
+            <Store size={42} />
+          )}
         </span>
         <div>
           <h1>
             {s.name}
             {s.verified && <BadgeCheck size={25} />}
+            <OwnStoreBadge ownerId={s.ownerId} />
           </h1>
           <p>{s.description}</p>
           <small>
@@ -60,6 +117,7 @@ export default async function Page({ params }: Props) {
         </div>
       )}
       <StoreSafety storeId={s.id} ownerId={s.ownerId} />
+      <StorePickupPoints storeId={s.id} />
     </div>
   );
 }

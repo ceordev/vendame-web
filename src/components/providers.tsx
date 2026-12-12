@@ -77,6 +77,33 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const mutating = useRef(false);
   const notice = useCallback((text: string) => setToast(text), []);
   useEffect(() => {
+    if (!user?.email_confirmed_at) return;
+    let active = true,
+      attempts = 0,
+      timer: ReturnType<typeof setTimeout> | undefined;
+    const deliver = async () => {
+      if (!active) return;
+      if (document.visibilityState !== "visible") {
+        timer = setTimeout(() => void deliver(), 60000);
+        return;
+      }
+      attempts++;
+      try {
+        const result = await getSupabase()!.functions.invoke("welcome-email", {
+          body: {},
+        });
+        if (!result.error) return;
+      } catch {}
+      if (active && attempts < 3)
+        timer = setTimeout(() => void deliver(), 300000);
+    };
+    void deliver();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [user?.id, user?.email_confirmed_at]);
+  useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(""), 6000);
     return () => clearTimeout(timer);
@@ -203,18 +230,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       setCart(guest);
       setPendingGuest([]);
       setCartReady(true);
-      try {
-        const ids = JSON.parse(
-          localStorage.getItem("vendame-favorites") || "[]",
-        );
-        setFavorites(
-          Array.isArray(ids)
-            ? ids.filter((id) => typeof id === "string" && uuid.test(id))
-            : [],
-        );
-      } catch {
-        setFavorites([]);
-      }
+      setFavorites([]);
     } else {
       setPendingGuest(guest);
       void refreshCart();
@@ -235,36 +251,28 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, [user, ready, refreshCart, notice]);
   async function toggleFavorite(p: Product) {
     const id = currentUser.current;
+    if (!id) {
+      notice("Inicia sesión para guardar favoritos.");
+      return;
+    }
     const removing = favorites.includes(p.id);
     try {
-      if (id) {
-        const db = getSupabase()!;
-        const { error } = removing
-          ? await db
-              .from("wishlist_items")
-              .delete()
-              .eq("profile_id", id)
-              .eq("product_id", p.id)
-          : await db
-              .from("wishlist_items")
-              .upsert({ profile_id: id, product_id: p.id });
-        if (error) throw error;
-      }
+      const db = getSupabase()!;
+      const { error } = removing
+        ? await db
+            .from("wishlist_items")
+            .delete()
+            .eq("profile_id", id)
+            .eq("product_id", p.id)
+        : await db
+            .from("wishlist_items")
+            .upsert({ profile_id: id, product_id: p.id });
+      if (error) throw error;
       if (currentUser.current !== id) return;
       const next = removing
         ? favorites.filter((key) => key !== p.id)
         : [...favorites, p.id];
       setFavorites(next);
-      if (!id) {
-        try {
-          localStorage.setItem("vendame-favorites", JSON.stringify(next));
-        } catch {
-          notice(
-            "Favorito guardado para esta visita. Tu navegador no permite conservarlo.",
-          );
-          return;
-        }
-      }
       notice(
         removing
           ? "Producto eliminado de tus favoritos"

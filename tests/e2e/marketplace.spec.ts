@@ -62,7 +62,7 @@ test("catalog accepts an empty price filter and keeps numeric validation", async
   }
 });
 
-test("catalog uses backend filters and guest favorites and cart survive navigation", async ({
+test("catalog uses backend filters and guest cart survives navigation", async ({
   page,
   request,
 }) => {
@@ -70,16 +70,6 @@ test("catalog uses backend filters and guest favorites and cart survive navigati
   await page.goto("/explorar");
   await expect(page.locator(".product-card")).toHaveCount(2);
   await page.getByRole("button", { name: "Tecnología", exact: true }).click();
-  await expect(page.locator(".product-card")).toHaveCount(1);
-  await page
-    .getByRole("button", {
-      name: "Guardar en favoritos: Artículo del catálogo",
-      exact: true,
-    })
-    .click();
-  await page.goto("/favoritos");
-  await expect(page.locator(".product-card")).toHaveCount(1);
-  await page.reload();
   await expect(page.locator(".product-card")).toHaveCount(1);
   await page.goto(`/producto/${product}`);
   await page
@@ -232,7 +222,7 @@ test("signup continues to the email-code screen and confirmation returns to logi
   await page.getByLabel("Celular", { exact: true }).fill("70000000");
   await page
     .getByRole("combobox", { name: "Ciudad", exact: true })
-    .selectOption("La Paz / El Alto");
+    .selectOption("La Paz");
   await page
     .getByLabel("Correo electrónico", { exact: true })
     .fill("persona@example.test");
@@ -413,7 +403,7 @@ test("seller can save inventory through the atomic editor and sees moderation st
     data: { role: "seller", withProducts: true },
   });
   await login(page);
-  await page.goto("/mi-tienda");
+  await page.goto("/mi-tienda/productos");
   await expect(
     page.getByRole("heading", { name: "Mis productos", exact: true }),
   ).toBeVisible();
@@ -613,7 +603,7 @@ test("processor failure preserves the deletion reference and retries without dup
   await page
     .getByRole("button", { name: "Solicitar eliminación", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toContainText(
+  await expect(page.locator('.account-danger [role="alert"]')).toContainText(
     "La solicitud está guardada.",
   );
   await expect(
@@ -624,7 +614,7 @@ test("processor failure preserves the deletion reference and retries without dup
   await page
     .getByRole("button", { name: "Volver a comprobar", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toContainText(
+  await expect(page.locator('.account-danger [role="alert"]')).toContainText(
     "La solicitud está guardada.",
   );
   const state = await (await request.get(backend + "/__control")).json();
@@ -649,7 +639,7 @@ test("unavailable deletion state blocks submitting a new request", async ({
   });
   await login(page);
   await page.goto("/cuenta/eliminar");
-  await expect(page.getByRole("alert")).toContainText(
+  await expect(page.locator('.account-danger [role="alert"]')).toContainText(
     "No se pudo consultar el estado.",
   );
   await expect(
@@ -748,29 +738,72 @@ test("seller onboarding uploads private identity and creates the actual store th
     .getByLabel("Nombre de tu tienda o catálogo", { exact: true })
     .fill("Mi negocio");
   await page
+    .getByLabel("Tipo de vendedor", { exact: true })
+    .selectOption("casual");
+  await page
     .getByLabel("Nombre completo del titular o representante", { exact: true })
     .fill("Persona de contrato");
   await page
     .getByLabel("Descripción", { exact: true })
     .fill("Esta es una descripción de mi nuevo negocio.");
+  await page.getByRole("button", { name: "Siguiente", exact: true }).click();
   await page
     .getByRole("combobox", { name: "Ciudad de despacho", exact: true })
-    .selectOption("La Paz / El Alto");
+    .selectOption("La Paz");
+  await page.getByRole("button", { name: "Siguiente", exact: true }).click();
   await page
     .getByLabel("Número de CI y extensión", { exact: true })
     .fill("1234567 LP");
   const photo = await page.screenshot({ type: "png" });
-  await page.getByLabel("Foto frontal del CI", { exact: true }).setInputFiles({
-    name: "documento.png",
-    mimeType: "image/png",
-    buffer: photo,
-  });
+  await page
+    .getByLabel("Anverso del carnet (CI)", { exact: true })
+    .setInputFiles({
+      name: "documento.png",
+      mimeType: "image/png",
+      buffer: photo,
+    });
+  await page.getByRole("button", { name: "Siguiente", exact: true }).click();
+  await expect(
+    page.locator(".onboarding-form").getByRole("alert"),
+  ).toContainText("reverso");
+  await page
+    .getByLabel("Reverso del carnet (CI)", { exact: true })
+    .setInputFiles({
+      name: "reverso.png",
+      mimeType: "image/png",
+      buffer: photo,
+    });
+  await page.getByRole("button", { name: "Siguiente", exact: true }).click();
   await page.getByRole("checkbox", { name: "Efectivo", exact: true }).check();
   await page
     .getByRole("checkbox", { name: /Acepto los términos para vendedores/ })
     .check();
   await page
     .getByRole("button", { name: "Crear mi tienda", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Tu tienda está creada.", exact: true }),
+  ).toBeVisible({ timeout: 15000 });
+  await page
+    .getByRole("button", { name: "Ir a mi tienda", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      name: "Todo listo para gestionar tu tienda.",
+      exact: true,
+    }),
+  ).toBeVisible();
+  if (
+    await page
+      .getByRole("button", { name: "Abrir menú de tienda", exact: true })
+      .isVisible()
+  )
+    await page
+      .getByRole("button", { name: "Abrir menú de tienda", exact: true })
+      .click();
+  await page
+    .getByRole("navigation", { name: "Panel de tienda" })
+    .getByRole("link", { name: "Productos", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Mis productos", exact: true }),
@@ -780,6 +813,10 @@ test("seller onboarding uploads private identity and creates the actual store th
     c.path.endsWith("/onboard_seller"),
   );
   expect(call.body.p_ci_document_path).toContain("contract-image");
+  expect(call.body.p_ci_back_document_path).toContain("contract-image");
+  expect(call.body.p_ci_back_document_path).not.toBe(
+    call.body.p_ci_document_path,
+  );
   expect(call.body.p_accepted_payment_methods).toEqual(["cash"]);
   expect(call.body.p_seller_type).toBe("casual");
 });
@@ -791,8 +828,9 @@ test("buyer opens an item-scoped dispute from an existing order", async ({
   await page.goto(`/compras/${order}`);
   await page.locator("summary").filter({ hasText: "Abrir un reclamo" }).click();
   await page
-    .getByLabel("Motivo del reclamo", { exact: true })
+    .getByLabel("Detalles del problema", { exact: true })
     .fill("El producto llegó con un daño que no estaba descrito.");
+  await page.getByLabel("Alcance del reclamo").selectOption("selected_items");
   await page
     .getByRole("checkbox", { name: "Artículo del catálogo", exact: true })
     .check();

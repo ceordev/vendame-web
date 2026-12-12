@@ -4,9 +4,29 @@ import { getPublicSupabaseConfig } from "./src/lib/env";
 const config: NextConfig = {
   poweredByHeader: false,
   distDir: process.env.VENDAME_E2E ? ".next-e2e" : ".next",
+  headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          {
+            key: "Content-Security-Policy",
+            value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+          },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          {
+            key: "Referrer-Policy",
+            value: "strict-origin-when-cross-origin",
+          },
+        ],
+      },
+    ];
+  },
 };
 export default function nextConfig(phase: string): NextConfig {
-  if (phase === PHASE_PRODUCTION_BUILD && !getPublicSupabaseConfig()) {
+  const publicConfig = getPublicSupabaseConfig();
+  if (phase === PHASE_PRODUCTION_BUILD && !publicConfig) {
     throw new Error(
       "Faltan NEXT_PUBLIC_SUPABASE_URL y/o NEXT_PUBLIC_SUPABASE_ANON_KEY en la compilación. Configúralas en las variables de Build de tu hosting y vuelve a compilar. Los secretos del Worker por sí solos no configuran el navegador.",
     );

@@ -10,6 +10,11 @@ export type Store = {
   banner?: string;
   currency: string;
   ownerId?: string;
+  primaryColor?: string;
+  accentColor?: string;
+  bannerPosition?: number;
+  logoPositionX?: number;
+  logoPositionY?: number;
 };
 export type Variant = {
   id: string;
@@ -88,4 +93,11 @@ export function money(amount: number, currency = "BOB") {
     currency,
     maximumFractionDigits: 2,
   }).format(amount);
+}
+export function currencyName(code: string) {
+  try {
+    return new Intl.DisplayNames(["es"], { type: "currency" }).of(code) || code;
+  } catch {
+    return code;
+  }
 }

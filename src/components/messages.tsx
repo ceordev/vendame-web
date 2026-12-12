@@ -1,6 +1,7 @@
 "use client";
+import { Tooltip } from "./tooltip";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, usePathname } from "next/navigation";
 import Link from "next/link";
 import { MessageCircle, Send, Store, Paperclip } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
@@ -9,6 +10,7 @@ import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
 import { useShop } from "./providers";
 import { ActionForm } from "./action-form";
 import { ProtectedImage } from "./protected-image";
+import { OrderEventCard } from "./order-event-card";
 import {
   PurchaseCard,
   OfferCard,
@@ -33,6 +35,7 @@ type Message = {
   image_url?: string;
   message_type?: string;
   event_type?: string;
+  event_data?: Record<string, unknown> | null;
   system_order_id?: string;
   products?: {
     id: string;
@@ -43,8 +46,9 @@ type Message = {
   direct_purchase_requests: PurchaseRequest[];
   custom_offers: CustomOffer[];
 };
-const messageSelect = `id,sender_id,content,created_at,image_url,message_type,event_type,system_order_id,products!chat_messages_referenced_product_id_fkey(id,title,price,stores(currency_code)),direct_purchase_requests(id,currency_code,product_id,quantity,unit_price,shipping_amount,subtotal,total_amount,terms_version,buyer_accepted_version,status,order_id,delivery_method,local_delivery_mode,delivery_notes,products(title),direct_purchase_request_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal)),custom_offers(id,currency_code,product_id,quantity,unit_price,shipping_amount,total_amount,note,status,expires_at,accepted_order_id,products(title))`;
+const messageSelect = `id,sender_id,content,created_at,image_url,message_type,event_type,event_data,system_order_id,products!chat_messages_referenced_product_id_fkey(id,title,price,stores(currency_code)),direct_purchase_requests(id,currency_code,product_id,quantity,unit_price,shipping_amount,subtotal,total_amount,terms_version,buyer_accepted_version,status,order_id,delivery_method,local_delivery_mode,delivery_notes,products(title),direct_purchase_request_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal)),custom_offers(id,currency_code,product_id,quantity,unit_price,shipping_amount,total_amount,note,status,expires_at,accepted_order_id,products(title))`;
 export function Messages() {
+  const workspace = usePathname().startsWith("/mi-tienda");
   const { user, ready, notice } = useShop();
   const params = useSearchParams();
   const requestedConversation = params.get("conversacion") || "";
@@ -149,21 +153,26 @@ export function Messages() {
             verified: store?.payment_recipient_verified === true,
           };
         });
-        rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+        const visible = workspace
+          ? rows.filter((row) => row.owner_id === user.id)
+          : rows;
+        visible.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
         setThreads((current) =>
           append
             ? [
                 ...current,
-                ...rows.filter((row) => !current.some((t) => t.id === row.id)),
+                ...visible.filter(
+                  (row) => !current.some((t) => t.id === row.id),
+                ),
               ]
-            : rows,
+            : visible,
         );
         setActive((current) =>
-          current && rows.some((t) => t.id === current)
+          current && visible.some((t) => t.id === current)
             ? current
             : append
               ? current
-              : rows[0]?.id || "",
+              : visible[0]?.id || "",
         );
       } catch {
         setError("No se pudieron cargar tus conversaciones.");
@@ -171,7 +180,7 @@ export function Messages() {
         setLoading(false);
       }
     },
-    [user, requestedConversation],
+    [user, requestedConversation, workspace],
   );
   useEffect(() => {
     if (user) void loadThreads();
@@ -486,62 +495,74 @@ export function Messages() {
                   Una buena compra empieza conversando.
                 </p>
               )}
-              {messages.map((message) => (
-                <div
-                  key={message.id}
-                  className={`chat-bubble ${message.sender_id === user.id ? "mine" : ""} ${message.message_type === "system_event" ? "system-message" : ""}`}
-                >
-                  {message.content && <p>{message.content}</p>}
-                  {message.image_url && (
-                    <ProtectedImage
-                      url={message.image_url}
-                      alt="Imagen de la conversación"
-                    />
-                  )}
-                  {message.products && (
-                    <Link
-                      href={`/producto/${first(message.products)?.id}`}
-                      className="chat-product-reference"
-                    >
-                      {first(message.products)?.title}
-                    </Link>
-                  )}
-                  {message.direct_purchase_requests?.map((request) => (
-                    <PurchaseCard
-                      key={request.id}
-                      request={request}
-                      seller={seller}
-                      onUpdated={updated}
-                    />
-                  ))}
-                  {message.custom_offers?.map((offer) => (
-                    <OfferCard
-                      key={offer.id}
-                      offer={offer}
-                      seller={seller}
-                      onUpdated={updated}
-                    />
-                  ))}
-                  {message.message_type === "system_event" &&
-                    !message.content && <p>Actualización del pedido</p>}
-                  {message.system_order_id && (
-                    <Link
-                      href={`/compras/${message.system_order_id}`}
-                      className="text-link"
-                    >
-                      Consultar pedido
-                    </Link>
-                  )}
-                  <small>
-                    {new Date(message.created_at).toLocaleString("es-BO", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      day: "numeric",
-                      month: "short",
-                    })}
-                  </small>
-                </div>
-              ))}
+              {messages.map((message) =>
+                message.message_type === "system_event" ? (
+                  <OrderEventCard
+                    key={message.id}
+                    event={message}
+                    orderBase={
+                      seller
+                        ? workspace
+                          ? "/mi-tienda/ventas"
+                          : "/ventas"
+                        : "/compras"
+                    }
+                  />
+                ) : (
+                  <div
+                    key={message.id}
+                    className={`chat-bubble ${message.sender_id === user.id ? "mine" : ""} ${message.message_type === "system_event" ? "system-message" : ""}`}
+                  >
+                    {message.content && <p>{message.content}</p>}
+                    {message.image_url && (
+                      <ProtectedImage
+                        url={message.image_url}
+                        alt="Imagen de la conversación"
+                      />
+                    )}
+                    {message.products && (
+                      <Link
+                        href={`/producto/${first(message.products)?.id}`}
+                        className="chat-product-reference"
+                      >
+                        {first(message.products)?.title}
+                      </Link>
+                    )}
+                    {message.direct_purchase_requests?.map((request) => (
+                      <PurchaseCard
+                        key={request.id}
+                        request={request}
+                        seller={seller}
+                        onUpdated={updated}
+                      />
+                    ))}
+                    {message.custom_offers?.map((offer) => (
+                      <OfferCard
+                        key={offer.id}
+                        offer={offer}
+                        seller={seller}
+                        onUpdated={updated}
+                      />
+                    ))}
+                    {message.system_order_id && (
+                      <Link
+                        href={`${workspace ? "/mi-tienda/ventas" : "/compras"}/${message.system_order_id}`}
+                        className="text-link"
+                      >
+                        Consultar pedido
+                      </Link>
+                    )}
+                    <small>
+                      {new Date(message.created_at).toLocaleString("es-BO", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        day: "numeric",
+                        month: "short",
+                      })}
+                    </small>
+                  </div>
+                ),
+              )}
               <div ref={bottom} />
             </div>
             {seller && inventory.length > 0 && !blocked && (
@@ -658,13 +679,15 @@ export function Messages() {
                     disabled={busy}
                   />
                 </div>
-                <button
-                  disabled={busy || (!text.trim() && !file)}
-                  className="button primary"
-                  aria-label="Enviar mensaje"
-                >
-                  <Send size={18} />
-                </button>
+                <Tooltip label="Enviar mensaje">
+                  <button
+                    disabled={busy || (!text.trim() && !file)}
+                    className="button primary"
+                    aria-label="Enviar mensaje"
+                  >
+                    <Send size={18} />
+                  </button>
+                </Tooltip>
               </form>
             )}
           </div>

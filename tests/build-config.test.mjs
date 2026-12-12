@@ -30,6 +30,7 @@ function loadTs(file) {
 }
 
 const config = loadTs(resolve("next.config.ts")).default;
+const { getMediaApiUrl } = loadTs(resolve("src/lib/server-env.ts"));
 const require = createRequire(import.meta.url);
 const {
   PHASE_PRODUCTION_BUILD,
@@ -72,6 +73,19 @@ test("a privileged key stops the build without printing its value", (t) => {
   );
 });
 
+test("development rejects privileged public keys before generating browser bundles", (t) => {
+  const key = "sb_secret_dummy_do_not_use";
+  environment(t, {
+    NEXT_PUBLIC_SUPABASE_URL: "https://example.test",
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: key,
+  });
+  assert.throws(
+    () => config(PHASE_DEVELOPMENT_SERVER),
+    (error) =>
+      error.code === "CONFIGURATION_INVALID" && !error.message.includes(key),
+  );
+});
+
 test("a legacy service-role JWT is also rejected", (t) => {
   const key = `dummy.${Buffer.from(JSON.stringify({ role: "service_role" })).toString("base64url")}.dummy`;
   environment(t, {
@@ -103,4 +117,41 @@ test("URLs containing credentials are rejected without disclosing them", (t) => 
       error.code === "CONFIGURATION_INVALID" &&
       !error.message.includes("user:dummy"),
   );
+});
+
+test("service URLs require encryption outside loopback and reject credential-bearing or ambiguous destinations", (t) => {
+  environment(t, { NEXT_PUBLIC_SUPABASE_ANON_KEY: "isolated-public-key" });
+  for (const url of [
+    "http://example.test",
+    "http://localhost.example.test",
+    "https://user:private-value@example.test",
+    "https://example.test?token=private-value",
+    "https://example.test#private-value",
+    "ftp://example.test",
+    "invalid-private-value",
+  ]) {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = url;
+    process.env.MEDIA_API_URL = url;
+    assert.throws(
+      () => config(PHASE_PRODUCTION_BUILD),
+      (error) =>
+        error.code === "CONFIGURATION_INVALID" &&
+        !error.message.includes("private-value"),
+    );
+    assert.throws(
+      () => getMediaApiUrl(),
+      (error) => !error.message.includes("private-value"),
+    );
+  }
+  for (const url of [
+    "https://example.test",
+    "http://localhost:3200",
+    "http://127.0.0.1:3200",
+    "http://[::1]:3200",
+  ]) {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = url;
+    process.env.MEDIA_API_URL = url;
+    assert.equal(config(PHASE_PRODUCTION_BUILD).poweredByHeader, false);
+    assert.equal(getMediaApiUrl().origin, url);
+  }
 });

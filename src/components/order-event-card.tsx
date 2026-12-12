@@ -1,0 +1,168 @@
+import Link from "next/link";
+import {
+  CheckCircle2,
+  Package,
+  Handshake,
+  Truck,
+  CircleAlert,
+} from "lucide-react";
+import {
+  eventOrderId,
+  orderEventTitle,
+  resolutionLabels,
+  type OrderEvent,
+} from "@/lib/order-events";
+import { money } from "@/lib/types";
+import { formatDisputeReason } from "@/lib/disputes";
+
+export function OrderEventCard({
+  event,
+  orderBase = "/compras",
+  link = true,
+}: {
+  event: OrderEvent;
+  orderBase?: string;
+  link?: boolean;
+}) {
+  const data = event.event_data || {};
+  const text = (key: string) =>
+    typeof data[key] === "string" ? (data[key] as string) : "";
+  const id = eventOrderId(event);
+  const Icon = event.event_type?.startsWith("dispute_resolution")
+    ? Handshake
+    : event.event_type === "dispute_opened" ||
+        event.event_type === "order_cancelled"
+      ? CircleAlert
+      : ["order_shipped", "shipment_updated"].includes(event.event_type || "")
+        ? Truck
+        : [
+              "order_received",
+              "order_completed",
+              "order_refunded",
+              "cancellation_refund_received",
+            ].includes(event.event_type || "")
+          ? CheckCircle2
+          : Package;
+  const items = Array.isArray(data.items) ? data.items : [];
+  return (
+    <article className="order-event-card" aria-label={orderEventTitle(event)}>
+      <div className="order-event-heading">
+        <Icon size={22} aria-hidden="true" />
+        <div>
+          <span className="eyebrow">
+            {id ? `PEDIDO #${id.slice(0, 8)}` : "SEGUIMIENTO DEL PEDIDO"}
+          </span>
+          <h3>{orderEventTitle(event)}</h3>
+        </div>
+      </div>
+      {event.content && <p>{event.content}</p>}
+      {text("resolution_type") && (
+        <strong>
+          {resolutionLabels[text("resolution_type")] || "Acuerdo directo"}
+        </strong>
+      )}
+      <dl>
+        {(
+          [
+            ["reason", "Motivo"],
+            [
+              "carrier",
+              data.delivery_method === "local_delivery"
+                ? "Entrega"
+                : "Transporte",
+            ],
+            ["tracking_number", "Seguimiento"],
+            [
+              "estimated_delivery",
+              data.delivery_method === "pickup"
+                ? "Punto y horario"
+                : data.local_delivery_mode === "store_pickup"
+                  ? "Horario de recojo"
+                  : "Entrega estimada",
+            ],
+            ["delivery_notes", "Indicaciones"],
+            ["reference", "Referencia"],
+            ["details", "Detalles"],
+            ["notes", "Condiciones"],
+          ] as const
+        ).map(
+          ([key, label]) =>
+            text(key) && (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>
+                  {key === "reason"
+                    ? formatDisputeReason(text(key))
+                    : text(key)}
+                </dd>
+              </div>
+            ),
+        )}
+        {typeof data.amount === "number" && text("currency") && (
+          <div>
+            <dt>Importe</dt>
+            <dd>{money(data.amount, text("currency"))}</dd>
+          </div>
+        )}
+        {text("return_shipping_payer") && (
+          <div>
+            <dt>Envío de devolución a cargo de</dt>
+            <dd>
+              {(
+                {
+                  buyer: "Comprador",
+                  seller: "Vendedor",
+                  shared: "Ambas partes",
+                  to_agree: "Por acordar",
+                } as Record<string, string>
+              )[text("return_shipping_payer")] || "Por acordar"}
+            </dd>
+          </div>
+        )}
+        {data.resolution_type === "replacement" && (
+          <div>
+            <dt>Devolución del original</dt>
+            <dd>
+              {data.replacement_requires_return ? "Requerida" : "No requerida"}
+            </dd>
+          </div>
+        )}
+      </dl>
+      {data.scope === "whole_order" && <p>Reclamo sobre todo el pedido.</p>}
+      {!!items.length && (
+        <ul>
+          {items.map((item, index) => {
+            if (!item || typeof item !== "object") return null;
+            const row = item as Record<string, unknown>;
+            return (
+              <li key={index}>
+                {[row.title, row.variant_name, row.color]
+                  .filter((v) => typeof v === "string")
+                  .join(" · ")}
+                {typeof row.quantity === "number" ? ` × ${row.quantity}` : ""}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {link && id && (
+        <Link className="text-link" href={`${orderBase}/${id}`}>
+          {event.event_type === "order_shipped" ||
+          event.event_type === "shipment_updated"
+            ? "Ver seguimiento"
+            : event.event_type === "order_completed"
+              ? "Ver y calificar"
+              : "Ver pedido"}
+        </Link>
+      )}
+      <time dateTime={event.created_at}>
+        {new Date(event.created_at).toLocaleString("es-BO", {
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        })}
+      </time>
+    </article>
+  );
+}

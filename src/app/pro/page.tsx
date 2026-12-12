@@ -1,3 +1,13 @@
-import {ProSubscription} from '@/components/pro-subscription';
-export const metadata={title:'Véndame Pro · Suscripción',robots:{index:false}};
-export default function Page(){return <ProSubscription/>;}
+import { ProLanding } from "@/components/pro-landing";
+export const metadata = {
+  title: "Vendame Pro · Herramientas y planes para tu tienda",
+  description:
+    "Conoce Vendame Pro: más catálogo, identidad comercial, analítica, puntos de recojo y soporte prioritario. Consulta los planes y precios vigentes.",
+};
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ contact?: string }>;
+}) {
+  return <ProLanding initialContactPlanId={(await searchParams).contact} />;
+}

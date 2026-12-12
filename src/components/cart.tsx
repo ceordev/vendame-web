@@ -1,4 +1,5 @@
 "use client";
+import { Tooltip } from "./tooltip";
 import Link from "next/link";
 import { ShoppingBag, Store, Trash2, MessageCircle } from "lucide-react";
 import { useShop } from "./providers";
@@ -151,12 +152,14 @@ export function Cart() {
                           )}
                     </strong>
                   </div>
-                  <button
-                    aria-label={`Eliminar ${item.product.title}`}
-                    onClick={() => void removeCart(item.key)}
-                  >
-                    <Trash2 size={18} />
-                  </button>
+                  <Tooltip label="Eliminar del carrito">
+                    <button
+                      aria-label={`Eliminar ${item.product.title}`}
+                      onClick={() => void removeCart(item.key)}
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </Tooltip>
                 </article>
               ))}
             </div>

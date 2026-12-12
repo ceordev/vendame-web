@@ -1,4 +1,5 @@
 "use client";
+import { Tooltip } from "./tooltip";
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -164,21 +165,25 @@ export function ProductDetail({
               {stock > 0 ? `${stock} disponibles` : "Sin existencias"}
             </span>
             <div className="quantity-control">
-              <button
-                aria-label="Disminuir cantidad"
-                disabled={quantity <= 1}
-                onClick={() => setQuantity(quantity - 1)}
-              >
-                <Minus size={15} />
-              </button>
+              <Tooltip label="Disminuir cantidad">
+                <button
+                  aria-label="Disminuir cantidad"
+                  disabled={quantity <= 1}
+                  onClick={() => setQuantity(quantity - 1)}
+                >
+                  <Minus size={15} />
+                </button>
+              </Tooltip>
               <span aria-live="polite">{quantity}</span>
-              <button
-                aria-label="Aumentar cantidad"
-                disabled={quantity >= stock}
-                onClick={() => setQuantity(quantity + 1)}
-              >
-                <Plus size={15} />
-              </button>
+              <Tooltip label="Aumentar cantidad">
+                <button
+                  aria-label="Aumentar cantidad"
+                  disabled={quantity >= stock}
+                  onClick={() => setQuantity(quantity + 1)}
+                >
+                  <Plus size={15} />
+                </button>
+              </Tooltip>
             </div>
           </div>
           <div className="detail-actions">
@@ -190,33 +195,45 @@ export function ProductDetail({
               <ShoppingBag size={18} />
               {busy ? "Un momento…" : "Añadir al carrito"}
             </button>
-            <button
-              className={`favorite-button ${favorites.includes(p.id) ? "saved" : ""}`}
-              aria-label="Guardar producto en favoritos"
-              aria-pressed={favorites.includes(p.id)}
-              onClick={() => void toggleFavorite(p)}
-            >
-              <Heart
-                size={20}
-                fill={favorites.includes(p.id) ? "currentColor" : "none"}
-              />
-            </button>
-            <button
-              className="button outlined"
-              aria-label="Compartir producto"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(window.location.href);
-                  notice("Enlace del producto copiado");
-                } catch {
-                  notice(
-                    "Puedes copiar el enlace desde la barra del navegador.",
-                  );
+            {user && (
+              <Tooltip
+                label={
+                  favorites.includes(p.id)
+                    ? "Quitar de mis favoritos"
+                    : "Guardar en mis favoritos"
                 }
-              }}
-            >
-              <Share2 size={18} />
-            </button>
+              >
+                <button
+                  className={`favorite-button ${favorites.includes(p.id) ? "saved" : ""}`}
+                  aria-label="Guardar producto en favoritos"
+                  aria-pressed={favorites.includes(p.id)}
+                  onClick={() => void toggleFavorite(p)}
+                >
+                  <Heart
+                    size={20}
+                    fill={favorites.includes(p.id) ? "currentColor" : "none"}
+                  />
+                </button>
+              </Tooltip>
+            )}
+            <Tooltip label="Compartir producto">
+              <button
+                className="button outlined"
+                aria-label="Compartir producto"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(window.location.href);
+                    notice("Enlace del producto copiado");
+                  } catch {
+                    notice(
+                      "Puedes copiar el enlace desde la barra del navegador.",
+                    );
+                  }
+                }}
+              >
+                <Share2 size={18} />
+              </button>
+            </Tooltip>
           </div>
           <button
             className="text-link"

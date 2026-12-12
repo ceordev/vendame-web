@@ -1,12 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FileText, Mail, Smartphone, Globe } from "lucide-react";
-import {
-  legalAliases,
-  legalDocuments,
-  legalNavigation,
-  legalDraftNotice,
-} from "@/lib/legal";
+import { legalAliases, legalDocuments, legalNavigation } from "@/lib/legal";
 type Props = { params: Promise<{ document: string }> };
 function resolveDocument(document: string) {
   return Object.hasOwn(legalAliases, document)
@@ -69,10 +64,6 @@ export default async function Page({ params }: Props) {
           <span>Versión del 8 de diciembre de 2026</span>
         </div>
       </header>
-      <div className="legal-draft-note">
-        <strong>Borrador para revisión de Mavescor LLC.</strong>{" "}
-        {legalDraftNotice}
-      </div>
       <div className="legal-layout">
         <aside className="legal-sidebar">
           <nav aria-label="Documentos legales">

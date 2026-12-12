@@ -32,6 +32,22 @@ export function friendlyError(error: unknown) {
     "No se pudo completar la solicitud. Revisa tu conexión y vuelve a intentarlo."
   );
 }
+export function friendlySignupError(error: unknown) {
+  const details = error as {
+    code?: string;
+    status?: number;
+    message?: string;
+  } | null;
+  // Current Auth SDK versions treat HTTP 500 as retryable and discard its code.
+  if (
+    details?.code === "unexpected_failure" ||
+    (details?.status === 500 &&
+      details.message === "Database error saving new user")
+  ) {
+    return "No se pudo crear la cuenta. Revisa que el correo y el celular no estén ya asociados a otra cuenta. Puedes iniciar sesión o recuperar el acceso. Si necesitas ayuda, escribe a contact@vendame.app.";
+  }
+  return friendlyError(error);
+}
 // Matches Flutter EmailAuthFlow: recovery credentials never become a normal login.
 export class EmailCodeFlow {
   private client = createEmailFlowClient();
@@ -59,7 +75,17 @@ export class EmailCodeFlow {
     if (!data.session || !data.user)
       throw new Error("Missing verification session");
     if (this.purpose === "recovery") this.verifiedEmail = email.trim();
-    else await this.close();
+    else {
+      try {
+        await this.client.functions.invoke("welcome-email", {
+          body: {},
+          signal: AbortSignal.timeout(12000),
+        });
+      } catch {
+        /* Retried after the next normal sign-in; verification remains successful. */
+      }
+      await this.close();
+    }
   }
   async changePassword(email: string, password: string) {
     if (this.verifiedEmail !== email.trim())

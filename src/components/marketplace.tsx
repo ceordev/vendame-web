@@ -20,10 +20,11 @@ import {
   ChevronRight,
   Search,
   BadgeCheck,
-  ShoppingBag,
 } from "lucide-react";
 import { categories, cities, categoryLabel, type Catalog } from "@/lib/types";
+import { HomeCarousel } from "./home-carousel";
 import { ProductCard } from "./product-card";
+import { OwnStoreBadge } from "./own-store-badge";
 import { getSupabase } from "@/lib/supabase";
 import { useShop } from "./providers";
 const icons = [
@@ -186,61 +187,7 @@ function CatalogView({
   return (
     <>
       <div className="container">
-        {!explore && (
-          <section className="hero">
-            <div className="hero-copy">
-              <span className="eyebrow">
-                <span className="tiny-star">✦</span> UN MUNDO DE HALLAZGOS,
-                CERCA DE TI
-              </span>
-              <h1>
-                Eso que buscas.
-                <br />
-                <span>Más cerca de ti.</span>
-              </h1>
-              <p>
-                Descubre cosas que te encantan y conecta con
-                <br className="desktop-break" /> quienes las venden. Todo, en un
-                mismo lugar.
-              </p>
-              <div className="hero-buttons">
-                <Link className="button primary" href="/explorar">
-                  Encuentra tu próximo favorito
-                </Link>
-                <Link className="hero-secondary" href="/vender">
-                  Yo quiero vender
-                </Link>
-              </div>
-              <div className="hero-footnote">
-                <Store size={20} />
-                <span>Personas, tiendas y cosas con historia.</span>
-              </div>
-            </div>
-            <div className="hero-art" aria-hidden="true">
-              <div className="orbit orbit-one" />
-              <div className="orbit orbit-two" />
-              <span className="hero-spark spark-one">✦</span>
-              <span className="hero-spark spark-two">✳</span>
-              <div className="floating-note">
-                <span>✦</span> Tu próximo gran hallazgo
-              </div>
-              <div className="hero-photo hero-photo-one hero-brand-card">
-                <ShoppingBag size={85} strokeWidth={1.2} />
-                <strong>Encuentra.</strong>
-                <p>Descubre tiendas y emprendimientos.</p>
-              </div>
-              <div className="hero-photo hero-photo-two hero-brand-card">
-                <MessageCircle size={72} strokeWidth={1.2} />
-                <strong>Conversa.</strong>
-                <p>Acuerda tu compra directamente.</p>
-              </div>
-              <span className="local-sticker">
-                <MapPin size={16} />
-                Conecta con tiendas
-              </span>
-            </div>
-          </section>
-        )}
+        {!explore && <HomeCarousel />}
         {!explore && (
           <div className="benefits">
             <div>
@@ -506,26 +453,6 @@ function CatalogView({
         </section>
         {!explore && (
           <>
-            <section className="local-banner">
-              <div className="local-banner-icon">
-                <Palette size={44} strokeWidth={1.4} />
-                <span>✦</span>
-              </div>
-              <div>
-                <span className="eyebrow">HECHO AQUÍ. HECHO CON HISTORIA.</span>
-                <h2>Diseño local que se lleva contigo.</h2>
-                <p>
-                  Descubre piezas únicas y a las personas detrás de cada
-                  creación.
-                </p>
-              </div>
-              <Link
-                className="button white"
-                href="/explorar?category=Artesan%C3%ADa+y+Hecho+en+Bolivia"
-              >
-                Descubre lo local
-              </Link>
-            </section>
             {stores.length > 0 && (
               <section className="stores-section">
                 <div className="section-title">
@@ -558,6 +485,7 @@ function CatalogView({
                         <h3>
                           {s.name}
                           {s.verified && <BadgeCheck size={16} />}
+                          <OwnStoreBadge ownerId={s.ownerId} />
                         </h3>
                         <p>
                           <MapPin size={12} />

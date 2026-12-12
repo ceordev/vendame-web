@@ -7,7 +7,12 @@ export async function GET(request: Request) {
   try {
     const base = getMediaApiUrl();
     if (!base) return new Response(null, { status: 503 });
-    const url = new URL(new URL(request.url).searchParams.get("url") || "");
+    let url: URL;
+    try {
+      url = new URL(new URL(request.url).searchParams.get("url") || "");
+    } catch {
+      return new Response(null, { status: 400 });
+    }
     if (
       url.origin !== base.origin ||
       url.username ||

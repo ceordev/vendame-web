@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { money } from "@/lib/types";
 import { first } from "@/lib/orders";
@@ -55,6 +56,7 @@ export function PurchaseCard({
   seller: boolean;
   onUpdated: () => Promise<void>;
 }) {
+  const workspace = usePathname().startsWith("/mi-tienda");
   const active = !["approved", "cancelled"].includes(r.status);
   const accepted = r.buyer_accepted_version === r.terms_version;
   async function rpc(name: string, params: Record<string, unknown>) {
@@ -189,7 +191,10 @@ export function PurchaseCard({
         Total acordado: {money(r.total_amount, r.currency_code)}
       </strong>
       {r.order_id ? (
-        <Link className="button outlined" href={`/compras/${r.order_id}`}>
+        <Link
+          className="button outlined"
+          href={`${workspace ? "/mi-tienda/ventas" : "/compras"}/${r.order_id}`}
+        >
           Ver pedido confirmado
         </Link>
       ) : r.status === "cancelled" ? (
@@ -272,6 +277,7 @@ export function OfferCard({
   seller: boolean;
   onUpdated: () => Promise<void>;
 }) {
+  const workspace = usePathname().startsWith("/mi-tienda");
   async function rpc(name: string, params: Record<string, unknown>) {
     const { error } = await getSupabase()!.rpc(name, params);
     if (error)
@@ -340,7 +346,7 @@ export function OfferCard({
       {offer.accepted_order_id && (
         <Link
           className="text-link"
-          href={`/compras/${offer.accepted_order_id}`}
+          href={`${workspace ? "/mi-tienda/ventas" : "/compras"}/${offer.accepted_order_id}`}
         >
           Ver pedido
         </Link>
