@@ -21,6 +21,7 @@ import { ProductImage } from "./product-card";
 import { ProductEditor } from "./product-editor";
 import { SellerOnboarding } from "./seller-onboarding";
 import { StoreShare } from "./store-share";
+import { SellerOperationSummary } from "./seller-operation-summary";
 import {
   StoreLocationPicker,
   type StoreLocation,
@@ -166,6 +167,7 @@ export function SellerDashboard({
                   </div>
                 ))}
               </div>
+              <SellerOperationSummary currency={store.currency_code} />
               <section className="seller-start-card">
                 <span className="seller-start-symbol">
                   <Package size={36} />

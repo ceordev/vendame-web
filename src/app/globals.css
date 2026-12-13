@@ -6314,6 +6314,92 @@ input[type="range"] {
   padding: 20px;
   background: #fff;
 }
+.seller-operation-summary {
+  margin: 26px 0;
+  padding: 24px;
+  border: 1px solid #e9dff2;
+  border-radius: 18px;
+  background: #fff;
+}
+.seller-operation-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+.seller-operation-heading h2 {
+  margin: 7px 0 5px;
+  font-size: 22px;
+}
+.seller-operation-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.seller-operation-refresh {
+  flex: none;
+}
+.seller-operation-metrics {
+  display: grid;
+  grid-template-columns: 1.35fr repeat(4, 1fr);
+  gap: 10px;
+}
+.seller-operation-metric {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 15px;
+  border-radius: 13px;
+  background: #f8f5fc;
+  color: var(--primary);
+}
+.seller-operation-metric svg {
+  color: currentColor;
+}
+.seller-operation-metric small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.seller-operation-metric strong {
+  overflow-wrap: anywhere;
+  font-size: 19px;
+}
+.seller-operation-metric.success { color: #15803d; background: #f0fbf4; }
+.seller-operation-metric.pending { color: #9a6700; background: #fff9e9; }
+.seller-operation-metric.refund { color: #b42318; background: #fff4f2; }
+.seller-operation-metric.shipping { color: #2563eb; background: #f1f6ff; }
+.seller-operation-footnote {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 15px;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .seller-operation-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .seller-operation-metric:first-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 540px) {
+  .seller-operation-summary {
+    padding: 18px;
+  }
+  .seller-operation-heading {
+    display: block;
+  }
+  .seller-operation-refresh {
+    margin-top: 14px;
+  }
+  .seller-operation-footnote {
+    display: block;
+    line-height: 1.7;
+  }
+}
 .seller-overview-stats small {
   display: block;
   font-size: 11px;
