@@ -95,6 +95,9 @@ export function Messages() {
     >
   >({});
   const [hasOlder, setHasOlder] = useState(false);
+  const [claimEvidence, setClaimEvidence] = useState<Record<string, string[]>>(
+    {},
+  );
   const [olderBusy, setOlderBusy] = useState(false);
   const refreshMessages = useRef<() => Promise<void>>(async () => {});
   const [inventory, setInventory] = useState<{ id: string; title: string }[]>(
@@ -156,6 +159,43 @@ export function Messages() {
           );
       } catch {
         if (!cancelled) setProposals({});
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [messages]);
+  useEffect(() => {
+    let cancelled = false;
+    const ids = [
+      ...new Set(
+        messages
+          .filter((m) => m.event_type === "dispute_opened")
+          .map((m) => m.event_data?.dispute_id)
+          .filter(
+            (id): id is string =>
+              typeof id === "string" && /^[\da-f-]{36}$/i.test(id),
+          ),
+      ),
+    ];
+    if (!ids.length) {
+      setClaimEvidence({});
+      return;
+    }
+    void (async () => {
+      try {
+        const { data, error } = await getSupabase()!
+          .from("dispute_evidence")
+          .select("dispute_id,image_url")
+          .in("dispute_id", ids);
+        if (cancelled) return;
+        const grouped: Record<string, string[]> = {};
+        if (!error)
+          for (const row of data || [])
+            (grouped[row.dispute_id] ||= []).push(row.image_url);
+        setClaimEvidence(grouped);
+      } catch {
+        if (!cancelled) setClaimEvidence({});
       }
     })();
     return () => {
@@ -753,6 +793,9 @@ export function Messages() {
                     <OrderEventCard
                       key={message.id}
                       event={message}
+                      evidenceUrls={
+                        claimEvidence[String(message.event_data?.dispute_id)]
+                      }
                       orderBase={
                         seller
                           ? workspace
@@ -884,7 +927,7 @@ export function Messages() {
                         name: "product",
                         label: "Producto",
                         type: "select",
-                      nativeSelect: true,
+                        nativeSelect: true,
                         options: inventory.map((p) => [p.id, p.title]),
                         required: true,
                       },

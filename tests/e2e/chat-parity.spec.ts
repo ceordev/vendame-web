@@ -173,38 +173,48 @@ test("store chats link to sales, show buyer role and block only messaging", asyn
     page.getByText("El usuario está bloqueado.", { exact: false }),
   ).toBeVisible();
 });
-test("claim evidence is available as protected images inside the chat card", async ({
-  page,
-  request,
-}) => {
-  const data = claim();
-  await request.patch(backend + "/__control", {
-    data: {
-      messages: [
-        {
-          ...data.messages[0],
-          event_type: "dispute_opened",
-          event_data: {
-            order_id: order,
-            reason: "wrongItem: Recibí otro producto",
-            evidence_urls: [
-              "http://127.0.0.1:3200/v1/private/proofs/evidence.jpg",
-            ],
+for (const storedSeparately of [false, true])
+  test(`claim evidence is available as protected images inside the chat card: separate=${storedSeparately}`, async ({
+    page,
+    request,
+  }) => {
+    const data = claim();
+    await request.patch(backend + "/__control", {
+      data: {
+        disputeEvidence: storedSeparately
+          ? [
+              {
+                dispute_id: "dddddddd-dddd-4ddd-8ddd-000000000001",
+                image_url: backend + "/v1/private/proofs/evidence.jpg",
+              },
+            ]
+          : [],
+        messages: [
+          {
+            ...data.messages[0],
+            event_type: "dispute_opened",
+            event_data: {
+              order_id: order,
+              dispute_id: "dddddddd-dddd-4ddd-8ddd-000000000001",
+              reason: "wrongItem: Recibí otro producto",
+              evidence_urls: storedSeparately
+                ? []
+                : ["http://127.0.0.1:3200/v1/private/proofs/evidence.jpg"],
+            },
           },
-        },
-      ],
-    },
+        ],
+      },
+    });
+    await loginOrderUser(page);
+    await page.goto("/mensajes?conversacion=" + conversation);
+    await expect(
+      page.getByRole("img", { name: "Evidencia del reclamo 1", exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".chat-evidence a")).toHaveAttribute(
+      "href",
+      /^blob:/,
+    );
   });
-  await loginOrderUser(page);
-  await page.goto("/mensajes?conversacion=" + conversation);
-  await expect(
-    page.getByRole("img", { name: "Evidencia del reclamo 1", exact: true }),
-  ).toBeVisible();
-  await expect(page.locator(".chat-evidence a")).toHaveAttribute(
-    "href",
-    /^blob:/,
-  );
-});
 test("sent messages update their read receipt when the other participant reads them", async ({
   page,
   request,

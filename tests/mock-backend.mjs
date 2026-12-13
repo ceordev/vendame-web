@@ -489,7 +489,7 @@ const server = createServer(async (req, res) => {
     );
   }
   if (table === "dispute_evidence")
-    return req.method === "GET" ? list([]) : send({}, 201);
+    return req.method === "GET" ? list(state.disputeEvidence || []) : send({}, 201);
   if (table === "dispute_resolution_proposals") {
     return list(
       (state.disputes || []).flatMap((dispute) =>

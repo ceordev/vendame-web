@@ -20,10 +20,12 @@ export function OrderEventCard({
   event,
   orderBase = "/compras",
   link = true,
+  evidenceUrls = [],
 }: {
   event: OrderEvent;
   orderBase?: string;
   link?: boolean;
+  evidenceUrls?: string[];
 }) {
   const data = event.event_data || {};
   const text = (key: string) =>
@@ -45,6 +47,14 @@ export function OrderEventCard({
           ? CheckCircle2
           : Package;
   const items = Array.isArray(data.items) ? data.items : [];
+  const evidence = [
+    ...new Set(
+      [
+        ...evidenceUrls,
+        ...(Array.isArray(data.evidence_urls) ? data.evidence_urls : []),
+      ].filter((url): url is string => typeof url === "string" && !!url),
+    ),
+  ];
   return (
     <article className="order-event-card" aria-label={orderEventTitle(event)}>
       <div className="order-event-heading">
@@ -146,21 +156,18 @@ export function OrderEventCard({
           })}
         </ul>
       )}
-      {event.event_type === "dispute_opened" &&
-        Array.isArray(data.evidence_urls) && (
-          <div className="chat-evidence" aria-label="Evidencias del reclamo">
-            {data.evidence_urls
-              .filter((url): url is string => typeof url === "string" && !!url)
-              .map((url, index) => (
-                <ProtectedImage
-                  key={url}
-                  url={url}
-                  alt={`Evidencia del reclamo ${index + 1}`}
-                  showAction
-                />
-              ))}
-          </div>
-        )}
+      {event.event_type === "dispute_opened" && !!evidence.length && (
+        <div className="chat-evidence" aria-label="Evidencias del reclamo">
+          {evidence.map((url, index) => (
+            <ProtectedImage
+              key={url}
+              url={url}
+              alt={`Evidencia del reclamo ${index + 1}`}
+              showAction
+            />
+          ))}
+        </div>
+      )}
       {link && id && (
         <Link className="text-link" href={`${orderBase}/${id}`}>
           {event.event_type === "order_shipped" ||
