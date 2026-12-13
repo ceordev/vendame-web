@@ -10,6 +10,7 @@ import { BadgeCheck, MapPin, Store } from "lucide-react";
 import { StoreSafety } from "@/components/store-safety";
 import { StorePickupPoints } from "@/components/store-pickup-points";
 import { OwnStoreBadge } from "@/components/own-store-badge";
+import { StorefrontDetails } from "@/components/storefront-details";
 type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props) {
   const { id } = await params;
@@ -101,6 +102,8 @@ export default async function Page({ params }: Props) {
           </small>
         </div>
       </div>
+      <StorefrontDetails store={s} />
+      <StorePickupPoints storeId={s.id} />
       <div className="section-title">
         <h2>Descubre su catálogo</h2>
         <span className="text-link">{products.length} productos</span>
@@ -117,7 +120,6 @@ export default async function Page({ params }: Props) {
         </div>
       )}
       <StoreSafety storeId={s.id} ownerId={s.ownerId} />
-      <StorePickupPoints storeId={s.id} />
     </div>
   );
 }

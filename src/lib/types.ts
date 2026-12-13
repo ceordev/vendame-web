@@ -15,6 +15,16 @@ export type Store = {
   bannerPosition?: number;
   logoPositionX?: number;
   logoPositionY?: number;
+  publicStatus?: string;
+  businessMode?: "virtual" | "physical" | "hybrid" | string;
+  physicalAddress?: string;
+  latitude?: number;
+  longitude?: number;
+  instagramUrl?: string;
+  facebookUrl?: string;
+  tiktokUrl?: string;
+  whatsappUrl?: string;
+  websiteUrl?: string;
 };
 export type Variant = {
   id: string;

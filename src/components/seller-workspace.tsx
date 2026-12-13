@@ -107,9 +107,7 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
       const db = getSupabase()!;
       const result = await db
         .from("stores")
-        .select(
-          `${storeSelect},status,public_status,business_mode,physical_address,latitude,longitude,instagram_url,facebook_url,tiktok_url,whatsapp_url,website_url`,
-        )
+        .select(`${storeSelect},status`)
         .eq("owner_id", user.id)
         .maybeSingle();
       if (result.error) throw result.error;

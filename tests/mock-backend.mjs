@@ -72,7 +72,16 @@ function store() {
     payment_recipient_name: "Titular de contrato",
     logo_url: null,
     banner_url: null,
-    business_mode: "virtual",
+    business_mode: state.businessMode || "virtual",
+    public_status: state.publicStatus || null,
+    physical_address: state.physicalAddress || null,
+    latitude: state.latitude ?? null,
+    longitude: state.longitude ?? null,
+    instagram_url: state.instagramUrl || null,
+    facebook_url: state.facebookUrl || null,
+    tiktok_url: state.tiktokUrl || null,
+    whatsapp_url: state.whatsappUrl || null,
+    website_url: state.websiteUrl || null,
   };
 }
 function product(i = 0) {
@@ -489,7 +498,9 @@ const server = createServer(async (req, res) => {
     );
   }
   if (table === "dispute_evidence")
-    return req.method === "GET" ? list(state.disputeEvidence || []) : send({}, 201);
+    return req.method === "GET"
+      ? list(state.disputeEvidence || [])
+      : send({}, 201);
   if (table === "dispute_resolution_proposals") {
     return list(
       (state.disputes || []).flatMap((dispute) =>

@@ -4,6 +4,7 @@ import { Store, MapPin, Eye } from "lucide-react";
 import { useSellerWorkspace } from "./seller-workspace";
 import { mapStore } from "@/lib/product-mapper";
 import { ProductImage, ProductPrice } from "./product-card";
+import { StorefrontDetails } from "./storefront-details";
 export function SellerStorePreview() {
   const { store, products, loading, inventoryError, refresh } =
     useSellerWorkspace();
@@ -69,6 +70,7 @@ export function SellerStorePreview() {
             </small>
           </div>
         </div>
+        <StorefrontDetails store={view} preview />
         <div className="section-title">
           <h2>Catálogo de mi tienda</h2>
           <span>{products.length} productos</span>

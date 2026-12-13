@@ -1,6 +1,6 @@
 ﻿import type { Product, Store } from "./types";
 export const storeSelect =
-  "id,owner_id,name,description,city,payment_recipient_verified,rating,total_reviews,currency_code,logo_url,banner_url,brand_primary_color,brand_accent_color,banner_position_y,logo_position_x,logo_position_y";
+  "id,owner_id,name,description,city,payment_recipient_verified,rating,total_reviews,currency_code,logo_url,banner_url,brand_primary_color,brand_accent_color,banner_position_y,logo_position_x,logo_position_y,public_status,business_mode,physical_address,latitude,longitude,instagram_url,facebook_url,tiktok_url,whatsapp_url,website_url";
 export const productSelect = `id,title,description,price,category,condition,stock,is_visible,moderation_status,is_unique_item,available_colors,shipping_cost,allows_national_shipping,stores!products_store_id_fkey(${storeSelect}),product_images(url,position,is_primary),product_variants(id,name,description,price,stock,available_colors,image_url,is_active,position)`;
 export function mapStore(s: Record<string, unknown>): Store {
   return {
@@ -24,6 +24,20 @@ export function mapStore(s: Record<string, unknown>): Store {
     bannerPosition: Number(s.banner_position_y || 0),
     logoPositionX: Number(s.logo_position_x || 0),
     logoPositionY: Number(s.logo_position_y || 0),
+    publicStatus: String(s.public_status || "").trim() || undefined,
+    businessMode: String(s.business_mode || "virtual"),
+    physicalAddress: String(s.physical_address || "").trim() || undefined,
+    latitude: Number.isFinite(Number(s.latitude))
+      ? Number(s.latitude)
+      : undefined,
+    longitude: Number.isFinite(Number(s.longitude))
+      ? Number(s.longitude)
+      : undefined,
+    instagramUrl: String(s.instagram_url || "").trim() || undefined,
+    facebookUrl: String(s.facebook_url || "").trim() || undefined,
+    tiktokUrl: String(s.tiktok_url || "").trim() || undefined,
+    whatsappUrl: String(s.whatsapp_url || "").trim() || undefined,
+    websiteUrl: String(s.website_url || "").trim() || undefined,
   };
 }
 // Select only public storefront fields; never expose identity documents or payment details.

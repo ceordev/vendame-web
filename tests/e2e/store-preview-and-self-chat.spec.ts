@@ -7,6 +7,52 @@ test.beforeEach(async ({ request }) => {
     data: { role: "seller", withProducts: true },
   });
 });
+test("store preview and public storefront show the app's status, location, currency and social links", async ({
+  page,
+  request,
+}) => {
+  await request.post(backend + "/__control", {
+    data: {
+      role: "seller",
+      withProducts: true,
+      publicStatus: "Nuevos productos cada semana",
+      physicalAddress: "Av. Arce 123",
+      businessMode: "physical",
+      latitude: -16.5,
+      longitude: -68.15,
+      instagramUrl: "https://instagram.com/tienda-qa",
+      facebookUrl: "http://insecure.example",
+      websiteUrl: "https://tienda.example.com",
+      storeCurrency: "USD",
+    },
+  });
+  await loginOrderUser(page);
+  for (const route of [
+    "/mi-tienda/vista-previa",
+    "/tienda/33333333-3333-4333-8333-333333333333",
+  ]) {
+    await page.goto(route);
+    const root = page;
+    await expect(root.getByRole("status")).toContainText(
+      "Nuevos productos cada semana",
+    );
+    await expect(
+      root
+        .locator(".storefront-details")
+        .getByText("Av. Arce 123", { exact: true }),
+    ).toBeVisible();
+    await expect(root.locator(".storefront-reputation")).toContainText("USD");
+    await expect(
+      root.getByRole("link", { name: "Instagram", exact: true }),
+    ).toHaveAttribute("href", "https://instagram.com/tienda-qa");
+    await expect(
+      root.getByRole("link", { name: "Sitio web", exact: true }),
+    ).toHaveAttribute("href", "https://tienda.example.com/");
+    await expect(
+      root.getByRole("link", { name: "Facebook", exact: true }),
+    ).toHaveCount(0);
+  }
+});
 test("store preview images have bounded dimensions and product text remains visible", async ({
   page,
 }) => {
