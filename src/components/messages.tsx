@@ -3,12 +3,24 @@ import { Tooltip } from "./tooltip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams, usePathname } from "next/navigation";
 import Link from "next/link";
-import { MessageCircle, Send, Store, Paperclip } from "lucide-react";
+import {
+  MessageCircle,
+  Send,
+  Store,
+  Paperclip,
+  UserRound,
+  ArrowLeft,
+  CheckCheck,
+  ShieldCheck,
+  TriangleAlert,
+} from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { first, relationRows } from "@/lib/orders";
 import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
 import { useShop } from "./providers";
-import { ActionForm } from "./action-form";
+import { OrderAction as ActionForm } from "./action-form";
+import { ResolutionResponse } from "./resolution-response";
+import { orderEventTitle } from "@/lib/order-events";
 import { ProtectedImage } from "./protected-image";
 import { OrderEventCard } from "./order-event-card";
 import {
@@ -26,6 +38,7 @@ type Thread = {
   unread: number;
   recipient?: string;
   verified: boolean;
+  preview: string;
 };
 type Message = {
   id: string;
@@ -63,9 +76,27 @@ export function Messages() {
   const [error, setError] = useState("");
   const [messageError, setMessageError] = useState("");
   const [blocked, setBlocked] = useState(false);
+  const [safetyState, setSafetyState] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
+  const [mobile, setMobile] = useState<boolean | null>(null);
+  const [conversationOpen, setConversationOpen] = useState(
+    !!requestedConversation,
+  );
+  const [proposals, setProposals] = useState<
+    Record<
+      string,
+      {
+        id: string;
+        status: string;
+        proposed_by: string;
+        disputes: { status: string } | { status: string }[];
+      }
+    >
+  >({});
   const [hasOlder, setHasOlder] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);
-  const [refresh, setRefresh] = useState(0);
+  const refreshMessages = useRef<() => Promise<void>>(async () => {});
   const [inventory, setInventory] = useState<{ id: string; title: string }[]>(
     [],
   );
@@ -89,6 +120,48 @@ export function Messages() {
   const atBottom = useRef(true);
   const thread = threads.find((t) => t.id === active);
   const seller = thread?.owner_id === user?.id;
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 700px)");
+    const update = () => setMobile(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    const ids = [
+      ...new Set(
+        messages
+          .filter((m) => m.event_type === "dispute_resolution_proposed")
+          .map((m) => m.event_data?.proposal_id)
+          .filter(
+            (id): id is string =>
+              typeof id === "string" && /^[\da-f-]{36}$/i.test(id),
+          ),
+      ),
+    ];
+    if (!ids.length) {
+      setProposals({});
+      return;
+    }
+    void (async () => {
+      try {
+        const { data, error } = await getSupabase()!
+          .from("dispute_resolution_proposals")
+          .select("id,status,proposed_by,disputes(status)")
+          .in("id", ids);
+        if (!cancelled)
+          setProposals(
+            error ? {} : Object.fromEntries((data || []).map((p) => [p.id, p])),
+          );
+      } catch {
+        if (!cancelled) setProposals({});
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [messages]);
   const loadThreads = useCallback(
     async (append = false, background = false) => {
       if (!user) return;
@@ -112,6 +185,12 @@ export function Messages() {
           created_at?: string;
           updated_at?: string;
           unread_count?: number;
+          last_message?: {
+            content?: string;
+            message_type?: string;
+            event_type?: string;
+            event_data?: Record<string, unknown>;
+          };
         }[];
         const ids = summaries.map((r) => r.id);
         for (const requested of [
@@ -175,6 +254,12 @@ export function Messages() {
             unread: summaries.find((s) => s.id === row.id)?.unread_count || 0,
             recipient: store?.payment_recipient_name,
             verified: store?.payment_recipient_verified === true,
+            preview: (() => {
+              const last = summaries.find((s) => s.id === row.id)?.last_message;
+              return last?.message_type === "system_event"
+                ? orderEventTitle({ id: "", created_at: "", ...last })
+                : last?.content || "Conversación de Vendame";
+            })(),
           };
         });
         if (generation !== loadGeneration.current) return;
@@ -237,14 +322,21 @@ export function Messages() {
       void loadThreads(false, true);
   }, [user, messageNotifications.revision, loadThreads]);
   useEffect(() => {
-    if (requestedConversation) setActive(requestedConversation);
+    if (requestedConversation) {
+      setActive(requestedConversation);
+      setConversationOpen(true);
+    }
   }, [requestedConversation]);
   useEffect(() => {
-    if (!active || !user) return;
+    if (!active || !user || mobile === null || (mobile && !conversationOpen))
+      return;
     const db = getSupabase()!;
     let cancelled = false;
     let initialPage = true;
     setMessages([]);
+    setOlderBusy(false);
+    setBlocked(false);
+    setSafetyState("loading");
     setMessageError("");
     atBottom.current = true;
     async function load() {
@@ -294,12 +386,24 @@ export function Messages() {
           );
       }
     }
-    void load();
-    db.rpc("get_chat_user_block", { p_conversation_id: active }).then(
-      ({ data, error }) => {
-        if (!cancelled && !error) setBlocked(data === true);
-      },
-    );
+    async function loadSafety() {
+      try {
+        const { data, error } = await db.rpc("get_chat_user_block", {
+          p_conversation_id: active,
+        });
+        if (!cancelled) {
+          setBlocked(data === true);
+          setSafetyState(error ? "error" : "ready");
+        }
+      } catch {
+        if (!cancelled) setSafetyState("error");
+      }
+    }
+    const refresh = async () => {
+      await Promise.all([load(), loadSafety()]);
+    };
+    refreshMessages.current = refresh;
+    void refresh();
     const channel = db
       .channel(`web-chat-${active}`)
       .on(
@@ -321,12 +425,14 @@ export function Messages() {
     window.addEventListener("focus", onVisible);
     return () => {
       cancelled = true;
+      if (refreshMessages.current === refresh)
+        refreshMessages.current = async () => {};
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
       void db.removeChannel(channel);
     };
-  }, [active, user, refresh, messageNotifications.refresh]);
+  }, [active, user, messageNotifications.refresh, mobile, conversationOpen]);
   useEffect(() => {
     if (atBottom.current)
       bottom.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
@@ -353,6 +459,9 @@ export function Messages() {
     if (!active || !messages.length || olderBusy) return;
     setOlderBusy(true);
     const before = messages[0];
+    const conversation = active;
+    const previousHeight = scroller.current?.scrollHeight || 0;
+    const previousTop = scroller.current?.scrollTop || 0;
     try {
       const { data, error } = await getSupabase()!
         .from("chat_messages")
@@ -365,25 +474,43 @@ export function Messages() {
         .order("id", { ascending: false })
         .limit(40);
       if (error) throw error;
+      if (activeRef.current !== conversation) return;
       atBottom.current = false;
       setMessages((current) => [
-        ...(data as unknown as Message[]).reverse(),
-        ...current,
+        ...new Map(
+          [...(data as unknown as Message[]).reverse(), ...current].map(
+            (message) => [message.id, message],
+          ),
+        ).values(),
       ]);
       setHasOlder(data?.length === 40);
+      requestAnimationFrame(() => {
+        if (activeRef.current === conversation && scroller.current)
+          scroller.current.scrollTop =
+            previousTop + scroller.current.scrollHeight - previousHeight;
+      });
     } catch {
       notice("No se pudieron cargar los mensajes anteriores.");
     } finally {
-      setOlderBusy(false);
+      if (activeRef.current === conversation) setOlderBusy(false);
     }
   }
   async function updated() {
-    setRefresh((current) => current + 1);
+    await refreshMessages.current();
   }
   async function send(event: React.FormEvent) {
     event.preventDefault();
-    if (!user || !active || busy || blocked || (!text.trim() && !file)) return;
+    if (
+      !user ||
+      !active ||
+      busy ||
+      blocked ||
+      safetyState !== "ready" ||
+      (!text.trim() && !file)
+    )
+      return;
     setBusy(true);
+    const form = event.currentTarget as HTMLFormElement;
     let image: UploadedImage | undefined;
     try {
       if (file) image = await uploadImage(file, "chat", active);
@@ -400,6 +527,7 @@ export function Messages() {
       if (error) throw error;
       setText("");
       setFile(null);
+      form.reset();
       atBottom.current = true;
       await updated();
     } catch {
@@ -414,8 +542,14 @@ export function Messages() {
   return (
     <div className="container page-shell">
       <div className="page-heading">
-        <h1>Hablemos de ese hallazgo</h1>
-        <p>Conversa, acuerda condiciones y continúa tus compras o ventas.</p>
+        <h1>
+          {workspace ? "Conversaciones de tu tienda" : "Bandeja de mensajes"}
+        </h1>
+        <p>
+          {workspace
+            ? "Atiende a tus clientes, confirma acuerdos y da seguimiento a tus ventas."
+            : "Consulta tus conversaciones, acuerdos y el seguimiento de tus pedidos."}
+        </p>
       </div>
       {!ready || (loading && user && !threads.length) ? (
         <p className="loading">Cargando conversaciones…</p>
@@ -442,22 +576,46 @@ export function Messages() {
         <div className="empty-state" data-empty-kind="messages">
           <MessageCircle size={40} />
           <h3>Todavía no tienes conversaciones</h3>
-          <p>Abre una publicación y elige “Pregúntale al vendedor”.</p>
-          <Link href="/explorar" className="button primary">
-            Explorar productos
+          <p>
+            {workspace
+              ? "Aquí aparecerán los mensajes y las solicitudes de tus clientes. Comparte tu tienda para que puedan encontrarte."
+              : "Abre una publicación y elige “Pregúntale al vendedor”."}
+          </p>
+          <Link
+            href={workspace ? "/mi-tienda/compartir" : "/explorar"}
+            className="button primary"
+          >
+            {workspace ? "Compartir mi tienda" : "Explorar productos"}
           </Link>
         </div>
       ) : (
-        <div className="inbox">
-          <aside className="thread-list">
+        <div className={`inbox ${conversationOpen ? "conversation-open" : ""}`}>
+          <aside className="thread-list" aria-label="Conversaciones">
             {threads.map((t) => (
               <button
                 key={t.id}
                 className={t.id === active ? "selected" : ""}
-                onClick={() => setActive(t.id)}
+                aria-current={t.id === active ? "true" : undefined}
+                disabled={busy}
+                onClick={() => {
+                  setActive(t.id);
+                  setConversationOpen(true);
+                  setText("");
+                  setFile(null);
+                }}
               >
-                <Store size={20} />
-                <span>{t.name}</span>
+                {t.owner_id === user.id ? (
+                  <UserRound size={20} />
+                ) : (
+                  <Store size={20} />
+                )}
+                <span className="thread-summary">
+                  <strong>{t.name}</strong>
+                  <small>
+                    {t.owner_id === user.id ? "Cliente" : "Tienda"} ·{" "}
+                    {t.preview}
+                  </small>
+                </span>
                 {t.unread > 0 && (
                   <b className="unread-badge">
                     {t.unread > 9 ? "9+" : t.unread}
@@ -473,7 +631,22 @@ export function Messages() {
           </aside>
           <div className="chat-pane">
             <header className="chat-header">
-              <strong>{thread?.name || "Conversación"}</strong>
+              <button
+                type="button"
+                className="chat-back"
+                aria-label="Volver a conversaciones"
+                onClick={() => setConversationOpen(false)}
+              >
+                <ArrowLeft size={20} />
+              </button>
+              <div className="chat-participant">
+                <strong>{thread?.name || "Conversación"}</strong>
+                <small>
+                  {seller
+                    ? "Comprador · Estás atendiendo como tienda"
+                    : "Vendedor · Estás comprando"}
+                </small>
+              </div>
               <div className="chat-security">
                 <ActionForm
                   title={blocked ? "Desbloquear usuario" : "Bloquear usuario"}
@@ -519,15 +692,24 @@ export function Messages() {
               </div>
             </header>
             {!seller && thread?.buyer_id === user.id && thread.recipient && (
-              <div className="payment-identity">
-                <strong>
-                  {thread.verified
-                    ? "Titular verificado para cobros"
-                    : "Identidad de cobro pendiente de verificación"}
-                  :
-                </strong>{" "}
-                {thread.recipient}. Comprueba que coincida antes de pagar.
-                Vendame no recibe tu dinero.
+              <div
+                className={`payment-identity ${thread.verified ? "verified" : "unverified"}`}
+              >
+                {thread.verified ? (
+                  <ShieldCheck size={20} aria-hidden="true" />
+                ) : (
+                  <TriangleAlert size={20} aria-hidden="true" />
+                )}
+                <span>
+                  <strong>
+                    {thread.verified
+                      ? "Titular verificado para cobros"
+                      : "Identidad de cobro pendiente de verificación"}
+                    :
+                  </strong>{" "}
+                  {thread.recipient}. Comprueba que coincida antes de pagar.
+                  Vendame no recibe tu dinero.
+                </span>
               </div>
             )}
             {messageError && (
@@ -564,23 +746,70 @@ export function Messages() {
               )}
               {messages.map((message) =>
                 message.message_type === "system_event" ? (
-                  <OrderEventCard
+                  <div
                     key={message.id}
-                    event={message}
-                    orderBase={
-                      seller
-                        ? workspace
-                          ? "/mi-tienda/ventas"
-                          : "/ventas"
-                        : "/compras"
-                    }
-                  />
+                    className={`chat-event ${message.event_type?.startsWith("dispute_") ? "dispute-event" : ""}`}
+                  >
+                    <OrderEventCard
+                      key={message.id}
+                      event={message}
+                      orderBase={
+                        seller
+                          ? workspace
+                            ? "/mi-tienda/ventas"
+                            : "/ventas"
+                          : "/compras"
+                      }
+                    />
+                    {message.event_type === "dispute_resolution_proposed" &&
+                      (() => {
+                        const proposal =
+                          proposals[String(message.event_data?.proposal_id)];
+                        if (!proposal) return null;
+                        return (
+                          <div className="chat-resolution-state">
+                            <span
+                              className={`chat-status ${proposal.status === "accepted" ? "success" : proposal.status === "pending" ? "pending" : "muted"}`}
+                            >
+                              {(
+                                {
+                                  pending: "Propuesta pendiente",
+                                  accepted: "Propuesta aceptada",
+                                  rejected: "Propuesta rechazada",
+                                  withdrawn: "Propuesta sustituida",
+                                } as Record<string, string>
+                              )[proposal.status] || "Propuesta cerrada"}
+                            </span>
+                            {proposal.status === "pending" &&
+                              ["chat_resolution", "escalated"].includes(
+                                first(proposal.disputes)?.status || "",
+                              ) &&
+                              (proposal.proposed_by === user.id ? (
+                                <p>Esperando la respuesta de la otra parte.</p>
+                              ) : (
+                                <ResolutionResponse
+                                  proposalId={proposal.id}
+                                  onUpdated={updated}
+                                />
+                              ))}
+                            <p className="field-hint">
+                              Vendame registra el acuerdo; no procesa ni
+                              garantiza el reembolso o la devolución.
+                            </p>
+                          </div>
+                        );
+                      })()}
+                  </div>
                 ) : (
                   <div
                     key={message.id}
                     className={`chat-bubble ${message.sender_id === user.id ? "mine" : ""} ${message.message_type === "system_event" ? "system-message" : ""}`}
                   >
-                    {message.content && <p>{message.content}</p>}
+                    {message.content &&
+                      !relationRows(message.direct_purchase_requests).length &&
+                      !relationRows(message.custom_offers).length && (
+                        <p>{message.content}</p>
+                      )}
                     {message.image_url && (
                       <ProtectedImage
                         url={message.image_url}
@@ -615,7 +844,7 @@ export function Messages() {
                     ))}
                     {message.system_order_id && (
                       <Link
-                        href={`${workspace ? "/mi-tienda/ventas" : "/compras"}/${message.system_order_id}`}
+                        href={`${seller ? (workspace ? "/mi-tienda/ventas" : "/ventas") : "/compras"}/${message.system_order_id}`}
                         className="text-link"
                       >
                         Consultar pedido
@@ -628,86 +857,115 @@ export function Messages() {
                         day: "numeric",
                         month: "short",
                       })}
+                      {message.sender_id === user.id && (
+                        <span
+                          className={`chat-read ${message.is_read ? "read" : ""}`}
+                          aria-label={message.is_read ? "Leído" : "Enviado"}
+                        >
+                          <CheckCheck size={14} aria-hidden="true" />
+                          {message.is_read ? "Leído" : "Enviado"}
+                        </span>
+                      )}
                     </small>
                   </div>
                 ),
               )}
               <div ref={bottom} />
             </div>
-            {seller && inventory.length > 0 && !blocked && (
-              <div className="chat-offer">
-                <ActionForm
-                  title="Crear una oferta"
-                  fields={[
-                    {
-                      name: "product",
-                      label: "Producto",
-                      type: "select",
-                      options: inventory.map((p) => [p.id, p.title]),
-                      required: true,
-                    },
-                    {
-                      name: "quantity",
-                      label: "Cantidad",
-                      type: "number",
-                      value: 1,
-                      min: 1,
-                      max: 999,
-                      required: true,
-                    },
-                    {
-                      name: "price",
-                      label: "Precio unitario acordado",
-                      type: "number",
-                      min: 0.01,
-                      required: true,
-                    },
-                    {
-                      name: "shipping",
-                      label: "Importe de envío",
-                      type: "number",
-                      min: 0,
-                      value: 0,
-                      required: true,
-                    },
-                    {
-                      name: "note",
-                      label: "Condiciones de la oferta",
-                      type: "textarea",
-                    },
-                    {
-                      name: "hours",
-                      label: "Vigencia en horas",
-                      type: "number",
-                      min: 1,
-                      max: 168,
-                      value: 24,
-                      required: true,
-                    },
-                  ]}
-                  onSubmit={async (form) => {
-                    const { error } = await getSupabase()!.rpc(
-                      "create_custom_offer",
+            {seller &&
+              inventory.length > 0 &&
+              !blocked &&
+              safetyState === "ready" && (
+                <div className="chat-offer">
+                  <ActionForm
+                    title="Crear una oferta"
+                    fields={[
                       {
-                        p_conversation_id: active,
-                        p_product_id: String(form.get("product")),
-                        p_quantity: Number(form.get("quantity")),
-                        p_unit_price: Number(form.get("price")),
-                        p_shipping_amount: Number(form.get("shipping")),
-                        p_note: String(form.get("note") || "") || null,
-                        p_valid_hours: Number(form.get("hours")),
+                        name: "product",
+                        label: "Producto",
+                        type: "select",
+                      nativeSelect: true,
+                        options: inventory.map((p) => [p.id, p.title]),
+                        required: true,
                       },
-                    );
-                    if (error)
-                      throw new Error(
-                        "No se pudo crear la oferta. Revisa el precio y el inventario.",
+                      {
+                        name: "quantity",
+                        label: "Cantidad",
+                        type: "number",
+                        value: 1,
+                        min: 1,
+                        max: 999,
+                        required: true,
+                      },
+                      {
+                        name: "price",
+                        label: "Precio unitario acordado",
+                        type: "number",
+                        min: 0.01,
+                        required: true,
+                      },
+                      {
+                        name: "shipping",
+                        label: "Importe de envío",
+                        type: "number",
+                        min: 0,
+                        value: 0,
+                        required: true,
+                      },
+                      {
+                        name: "note",
+                        label: "Condiciones de la oferta",
+                        type: "textarea",
+                      },
+                      {
+                        name: "hours",
+                        label: "Vigencia en horas",
+                        type: "number",
+                        min: 1,
+                        max: 168,
+                        value: 24,
+                        required: true,
+                      },
+                    ]}
+                    onSubmit={async (form) => {
+                      const { error } = await getSupabase()!.rpc(
+                        "create_custom_offer",
+                        {
+                          p_conversation_id: active,
+                          p_product_id: String(form.get("product")),
+                          p_quantity: Number(form.get("quantity")),
+                          p_unit_price: Number(form.get("price")),
+                          p_shipping_amount: Number(form.get("shipping")),
+                          p_note: String(form.get("note") || "") || null,
+                          p_valid_hours: Number(form.get("hours")),
+                        },
                       );
-                    await updated();
-                  }}
-                />
-              </div>
-            )}
-            {blocked ? (
+                      if (error)
+                        throw new Error(
+                          "No se pudo crear la oferta. Revisa el precio y el inventario.",
+                        );
+                      await updated();
+                    }}
+                  />
+                </div>
+              )}
+            {safetyState !== "ready" ? (
+              <p className="form-status" role="status">
+                {safetyState === "loading" ? (
+                  "Comprobando disponibilidad de la conversación…"
+                ) : (
+                  <>
+                    No se pudo comprobar si puedes enviar mensajes.{" "}
+                    <button
+                      className="text-link"
+                      onClick={() => void updated()}
+                    >
+                      Reintentar
+                    </button>
+                  </>
+                )}
+              </p>
+            ) : blocked ? (
               <p className="form-status">
                 El usuario está bloqueado. Los pedidos y reclamos siguen
                 disponibles desde Compras o Ventas.

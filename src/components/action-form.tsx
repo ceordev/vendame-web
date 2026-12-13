@@ -15,6 +15,7 @@ export type ActionField = {
   minLength?: number;
   multiple?: boolean;
   options?: [string, string][];
+  nativeSelect?: boolean;
   onChange?: (value: string) => void;
   help?: string;
 };
@@ -71,7 +72,9 @@ export function ActionForm({
     <form className="form-stack" onSubmit={submit} aria-busy={busy}>
       <fieldset disabled={disabled || busy}>
         {fields.map((field, index) =>
-          presentation === "dialog" && field.type === "select" ? (
+          presentation === "dialog" &&
+          field.type === "select" &&
+          !field.nativeSelect ? (
             <ChoiceGroup
               key={field.name}
               name={field.name}

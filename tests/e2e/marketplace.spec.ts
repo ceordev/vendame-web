@@ -282,18 +282,20 @@ test("buyer accepts the current purchase conditions and can send chat messages",
   request,
 }) => {
   await login(page);
-  await page.goto("/mensajes");
+  await page.goto(
+    "/mensajes?conversacion=55555555-5555-4555-8555-555555555555",
+  );
   await expect(page.locator(".purchase-card")).toBeVisible();
-  await page
-    .locator("summary")
-    .filter({ hasText: "Aceptar condiciones de compra" })
-    .click();
+  const conditions = await openOrderAction(
+    page,
+    "Aceptar condiciones de compra",
+  );
   await page
     .getByLabel(
       "Revisé los productos, el precio total y la entrega de esta versión y acepto el acuerdo.",
     )
     .check();
-  await page
+  await conditions
     .getByRole("button", { name: "Aceptar condiciones de compra", exact: true })
     .click();
   await expect(
@@ -339,7 +341,9 @@ test("chat renders a singleton custom offer alongside the singleton purchase req
     },
   });
   await login(page);
-  await page.goto("/mensajes");
+  await page.goto(
+    "/mensajes?conversacion=55555555-5555-4555-8555-555555555555",
+  );
   await expect(page.locator(".purchase-card")).toHaveCount(2);
   await expect(
     page.getByRole("heading", { name: "Producto de oferta" }),
@@ -350,8 +354,8 @@ test("chat renders a singleton custom offer alongside the singleton purchase req
   await expect(
     page.getByText("Algo no se pudo cargar", { exact: true }),
   ).toHaveCount(0);
-  await page.locator("summary").filter({ hasText: "Rechazar oferta" }).click();
-  await page
+  const rejection = await openOrderAction(page, "Rechazar oferta");
+  await rejection
     .getByRole("button", { name: "Rechazar oferta", exact: true })
     .click();
   await expect(
@@ -367,17 +371,19 @@ test("seller payment confirmation creates the order only after explicit confirma
 }) => {
   await request.post(`${backend}/__control`, { data: { role: "seller" } });
   await login(page);
-  await page.goto("/mensajes");
-  await page
-    .locator("summary")
-    .filter({ hasText: "Confirmar pago recibido y crear pedido" })
-    .click();
+  await page.goto(
+    "/mensajes?conversacion=55555555-5555-4555-8555-555555555555",
+  );
+  const payment = await openOrderAction(
+    page,
+    "Confirmar pago recibido y crear pedido",
+  );
   await page
     .getByLabel(
       "Verifiqué que recibí el pago directo del comprador y confirmo el acuerdo.",
     )
     .check();
-  await page
+  await payment
     .getByRole("button", {
       name: "Confirmar pago recibido y crear pedido",
       exact: true,

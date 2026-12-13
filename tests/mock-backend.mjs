@@ -490,6 +490,16 @@ const server = createServer(async (req, res) => {
   }
   if (table === "dispute_evidence")
     return req.method === "GET" ? list([]) : send({}, 201);
+  if (table === "dispute_resolution_proposals") {
+    return list(
+      (state.disputes || []).flatMap((dispute) =>
+        dispute.dispute_resolution_proposals.map((proposal) => ({
+          ...proposal,
+          disputes: { status: dispute.status },
+        })),
+      ),
+    );
+  }
   if (table.startsWith("rpc/")) {
     const name = table.slice(4);
     switch (name) {
@@ -616,6 +626,7 @@ const server = createServer(async (req, res) => {
               id: ids.conversation,
               updated_at: "2026-12-08T12:00:00Z",
               unread_count: state.inboxUnread ?? (state.messageRead ? 0 : 1),
+              last_message: { content: "Último mensaje de la conversación" },
             },
           ],
           has_more: false,

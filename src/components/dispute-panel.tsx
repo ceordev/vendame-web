@@ -15,6 +15,7 @@ import { ChoiceGroup } from "./choice-group";
 import { ProtectedImage } from "./protected-image";
 import { resolutionLabels, progressLabels } from "@/lib/order-events";
 import { formatDisputeReason } from "@/lib/disputes";
+import { ResolutionResponse } from "./resolution-response";
 function ReturnTerms({ proposal }: { proposal: Resolution }) {
   const returnRequired =
     proposal.resolution_type === "return_full_refund" ||
@@ -380,27 +381,7 @@ export function DisputePanel({
             <p>{money(pending.amount, order.currency)}</p>
           )}
           {pending.proposed_by !== user?.id ? (
-            <>
-              <OrderAction
-                title="Aceptar propuesta"
-                confirmation="Leí y acepto las condiciones de esta solución."
-                onSubmit={async () =>
-                  rpc("respond_dispute_resolution", {
-                    p_proposal_id: pending.id,
-                    p_accept: true,
-                  })
-                }
-              />
-              <OrderAction
-                title="Rechazar propuesta"
-                onSubmit={async () =>
-                  rpc("respond_dispute_resolution", {
-                    p_proposal_id: pending.id,
-                    p_accept: false,
-                  })
-                }
-              />
-            </>
+            <ResolutionResponse proposalId={pending.id} onUpdated={onUpdated} />
           ) : (
             <p>Esperando la respuesta de la otra parte.</p>
           )}

@@ -9,14 +9,18 @@ test("the payment-holder warning is for the buyer and stays out of the sellers c
   request,
 }) => {
   await loginOrderUser(page);
-  await page.goto("/mensajes");
+  await page.goto(
+    "/mensajes?conversacion=55555555-5555-4555-8555-555555555555",
+  );
   await expect(page.locator(".payment-identity")).toContainText(
     "Titular verificado para cobros",
   );
   await page.evaluate(() => localStorage.clear());
   await request.post(backend + "/__control", { data: { role: "seller" } });
   await loginOrderUser(page);
-  await page.goto("/mi-tienda/mensajes");
+  await page.goto(
+    "/mi-tienda/mensajes?conversacion=55555555-5555-4555-8555-555555555555",
+  );
   await expect(page.locator(".chat-messages")).toBeVisible();
   await expect(page.locator(".payment-identity")).toHaveCount(0);
 });
@@ -65,6 +69,8 @@ test("new unread counts refresh without navigation and clear after opening the c
     timeout: 35000,
   });
   await icon.click();
+  if (test.info().project.name === "mobile")
+    await page.locator(".thread-list button").first().click();
   await expect(page.locator(".chat-messages")).toBeVisible();
   await expect(icon).toHaveAccessibleName("Mis mensajes");
   await expect(page.locator(".thread-list .unread-badge")).toHaveCount(0);
@@ -82,7 +88,9 @@ test("failed read receipts keep the notification until they succeed", async ({
     },
   });
   await loginOrderUser(page);
-  await page.goto("/mensajes");
+  await page.goto(
+    "/mensajes?conversacion=55555555-5555-4555-8555-555555555555",
+  );
   await expect(page.locator("header .message-indicator")).toHaveAccessibleName(
     "Mis mensajes (2 sin leer)",
   );

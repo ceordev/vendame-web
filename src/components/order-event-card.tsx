@@ -14,6 +14,7 @@ import {
 } from "@/lib/order-events";
 import { money } from "@/lib/types";
 import { formatDisputeReason } from "@/lib/disputes";
+import { ProtectedImage } from "./protected-image";
 
 export function OrderEventCard({
   event,
@@ -145,6 +146,21 @@ export function OrderEventCard({
           })}
         </ul>
       )}
+      {event.event_type === "dispute_opened" &&
+        Array.isArray(data.evidence_urls) && (
+          <div className="chat-evidence" aria-label="Evidencias del reclamo">
+            {data.evidence_urls
+              .filter((url): url is string => typeof url === "string" && !!url)
+              .map((url, index) => (
+                <ProtectedImage
+                  key={url}
+                  url={url}
+                  alt={`Evidencia del reclamo ${index + 1}`}
+                  showAction
+                />
+              ))}
+          </div>
+        )}
       {link && id && (
         <Link className="text-link" href={`${orderBase}/${id}`}>
           {event.event_type === "order_shipped" ||

@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { money } from "@/lib/types";
 import { first } from "@/lib/orders";
-import { ActionForm, type ActionField } from "./action-form";
+import { OrderAction as ActionForm, type ActionField } from "./action-form";
 type RequestItem = {
   id: string;
   product_title_snapshot: string;
@@ -146,6 +146,19 @@ export function PurchaseCard({
   );
   return (
     <section className="purchase-card">
+      <span
+        className={`chat-status ${r.status === "approved" ? "success" : r.status === "cancelled" ? "muted" : "pending"}`}
+      >
+        {(
+          {
+            pending_buyer: "Pendiente del comprador",
+            pending_seller: "Pendiente del vendedor",
+            buyer_accepted: "Condiciones aceptadas",
+            approved: "Pago confirmado",
+            cancelled: "Cancelada",
+          } as Record<string, string>
+        )[r.status] || "Solicitud en revisión"}
+      </span>
       <span className="eyebrow">
         SOLICITUD DE COMPRA · VERSIÓN {r.terms_version}
       </span>
@@ -190,10 +203,16 @@ export function PurchaseCard({
       <strong className="request-total">
         Total acordado: {money(r.total_amount, r.currency_code)}
       </strong>
+      {r.terms_version > 1 && (
+        <p className="field-hint">
+          La tienda modificó las condiciones originales. Revisa esta versión
+          antes de aceptarla.
+        </p>
+      )}
       {r.order_id ? (
         <Link
           className="button outlined"
-          href={`${workspace ? "/mi-tienda/ventas" : "/compras"}/${r.order_id}`}
+          href={`${seller ? (workspace ? "/mi-tienda/ventas" : "/ventas") : "/compras"}/${r.order_id}`}
         >
           Ver pedido confirmado
         </Link>
@@ -215,6 +234,17 @@ export function PurchaseCard({
                 rpc("accept_direct_purchase_terms", { p_request_id: r.id })
               }
             />
+          )}
+          {!seller && active && accepted && (
+            <p className="chat-next-step">
+              Esperando que la tienda confirme el pago directo para crear el
+              pedido.
+            </p>
+          )}
+          {seller && active && !accepted && (
+            <p className="chat-next-step">
+              El comprador debe aceptar esta versión antes de confirmar el pago.
+            </p>
           )}
           {seller && active && (
             <>
@@ -290,6 +320,20 @@ export function OfferCard({
   const pending = offer.status === "pending" && !expired;
   return (
     <section className="purchase-card">
+      <span
+        className={`chat-status ${offer.status === "accepted" ? "success" : pending ? "pending" : "muted"}`}
+      >
+        {pending
+          ? "Pendiente de respuesta"
+          : offer.status === "accepted"
+            ? "Aceptada"
+            : offer.status === "expired" ||
+                (expired && offer.status === "pending")
+              ? "Vencida"
+              : offer.status === "cancelled"
+                ? "Cancelada"
+                : "Rechazada"}
+      </span>
       <span className="eyebrow">OFERTA DEL VENDEDOR</span>
       <h3>{first(offer.products)?.title || "Oferta de producto"}</h3>
       <p>
@@ -309,6 +353,7 @@ export function OfferCard({
                 declined: "Oferta rechazada",
                 rejected: "Oferta rechazada",
                 cancelled: "Oferta cancelada",
+                expired: "Oferta vencida",
               } as Record<string, string>
             )[offer.status] || offer.status}{" "}
         · Vence {new Date(offer.expires_at).toLocaleString("es-BO")}
@@ -347,7 +392,7 @@ export function OfferCard({
       {offer.accepted_order_id && (
         <Link
           className="text-link"
-          href={`${workspace ? "/mi-tienda/ventas" : "/compras"}/${offer.accepted_order_id}`}
+          href={`${seller ? (workspace ? "/mi-tienda/ventas" : "/ventas") : "/compras"}/${offer.accepted_order_id}`}
         >
           Ver pedido
         </Link>
