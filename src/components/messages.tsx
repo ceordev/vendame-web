@@ -303,9 +303,11 @@ export function Messages() {
           };
         });
         if (generation !== loadGeneration.current) return;
-        const visible = workspace
-          ? rows.filter((row) => row.owner_id === user.id)
-          : rows;
+        const visible = rows.filter(
+          (row) =>
+            row.buyer_id !== row.owner_id &&
+            (!workspace || row.owner_id === user.id),
+        );
         visible.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
         setThreads((current) =>
           background

@@ -3,10 +3,10 @@ import Link from "next/link";
 import { Store, MapPin, Eye } from "lucide-react";
 import { useSellerWorkspace } from "./seller-workspace";
 import { mapStore } from "@/lib/product-mapper";
-import { money } from "@/lib/types";
-import { ProductImage } from "./product-card";
+import { ProductImage, ProductPrice } from "./product-card";
 export function SellerStorePreview() {
-  const { store, products, loading } = useSellerWorkspace();
+  const { store, products, loading, inventoryError, refresh } =
+    useSellerWorkspace();
   if (loading || !store)
     return <p role="status">Preparando tu vista previa…</p>;
   const view = mapStore(store);
@@ -33,6 +33,9 @@ export function SellerStorePreview() {
             className="public-store-banner"
             src={view.banner}
             alt={`Portada de ${view.name}`}
+            style={{
+              objectPosition: `center ${50 + Math.max(-1, Math.min(1, view.bannerPosition || 0)) * 50}%`,
+            }}
           />
         )}
         <div
@@ -45,7 +48,17 @@ export function SellerStorePreview() {
           }}
         >
           <span className="store-avatar">
-            {view.logo ? <img src={view.logo} alt="" /> : <Store size={40} />}
+            {view.logo ? (
+              <img
+                src={view.logo}
+                alt=""
+                style={{
+                  objectPosition: `${50 + (view.logoPositionX || 0) * 50}% ${50 + (view.logoPositionY || 0) * 50}%`,
+                }}
+              />
+            ) : (
+              <Store size={40} />
+            )}
           </span>
           <div>
             <h2>{view.name}</h2>
@@ -60,13 +73,21 @@ export function SellerStorePreview() {
           <h2>Catálogo de mi tienda</h2>
           <span>{products.length} productos</span>
         </div>
+        {inventoryError && (
+          <p className="form-status form-error" role="alert">
+            {inventoryError}{" "}
+            <button className="text-link" onClick={() => void refresh()}>
+              Reintentar
+            </button>
+          </p>
+        )}
         {products.length ? (
           <div className="product-grid">
             {products.map((product) => (
               <article className="seller-preview-product" key={product.id}>
                 <ProductImage src={product.images[0]} alt={product.title} />
                 <div>
-                  <strong>{money(product.price, store.currency_code)}</strong>
+                  <ProductPrice product={product} />
                   <h3>{product.title}</h3>
                   <small>
                     {!product.visible
@@ -82,16 +103,21 @@ export function SellerStorePreview() {
             ))}
           </div>
         ) : (
-          <div className="empty-state" data-empty-kind="catalog">
-            <h2>Tu tienda ya tiene un lugar, ahora añade tus productos</h2>
-            <p>
-              Cuando tengas publicaciones aprobadas, aparecerán en tu catálogo
-              público.
-            </p>
-            <Link className="button primary" href="/mi-tienda/productos/nuevo">
-              Crear mi primer producto
-            </Link>
-          </div>
+          !inventoryError && (
+            <div className="empty-state" data-empty-kind="catalog">
+              <h2>Tu tienda ya tiene un lugar, ahora añade tus productos</h2>
+              <p>
+                Cuando tengas publicaciones aprobadas, aparecerán en tu catálogo
+                público.
+              </p>
+              <Link
+                className="button primary"
+                href="/mi-tienda/productos/nuevo"
+              >
+                Crear mi primer producto
+              </Link>
+            </div>
+          )
         )}
       </section>
     </>

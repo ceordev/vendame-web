@@ -39,6 +39,7 @@ export function ProductDetail({
   const variant = p.variants.find((v) => v.id === variantId);
   const stock = variant?.stock ?? p.stock;
   const colors = variant?.colors.length ? variant.colors : p.colors;
+  const isOwner = !!user && p.store.ownerId === user.id;
   async function add() {
     if (p.variants.length && !variant) {
       notice("Selecciona una variante para continuar.");
@@ -58,6 +59,13 @@ export function ProductDetail({
     }
   }
   async function chat() {
+    if (!ready || busy) return;
+    if (isOwner) {
+      notice(
+        "Este producto pertenece a tu tienda. Puedes gestionarlo desde tu panel.",
+      );
+      return;
+    }
     if (!user) {
       router.push(`/cuenta?next=${encodeURIComponent(`/producto/${p.id}`)}`);
       return;
@@ -242,15 +250,25 @@ export function ProductDetail({
               </button>
             </Tooltip>
           </div>
-          <button
-            className="text-link"
-            style={{ marginTop: 17 }}
-            disabled={busy}
-            onClick={() => void chat()}
-          >
-            <MessageCircle size={17} />
-            Pregúntale al vendedor
-          </button>
+          {isOwner ? (
+            <Link
+              className="text-link"
+              style={{ marginTop: 17 }}
+              href="/mi-tienda/productos"
+            >
+              Gestionar mis productos
+            </Link>
+          ) : (
+            <button
+              className="text-link"
+              style={{ marginTop: 17 }}
+              disabled={!ready || busy}
+              onClick={() => void chat()}
+            >
+              <MessageCircle size={17} />
+              Pregúntale al vendedor
+            </button>
+          )}
           <div className="detail-info">
             <Truck />
             <div>

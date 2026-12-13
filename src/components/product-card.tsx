@@ -76,15 +76,7 @@ export function ProductCard({ product: p }: { product: Product }) {
         <Link className="product-title" href={`/producto/${p.id}`}>
           {p.title}
         </Link>
-        <strong className="product-price">
-          {p.variants.length ? <small>Desde </small> : ""}
-          {money(
-            p.variants.length
-              ? Math.min(...p.variants.map((v) => v.price))
-              : p.price,
-            p.store.currency,
-          )}
-        </strong>
+        <ProductPrice product={p} />
         <div className="product-meta">
           <span>
             <MapPin size={12} />
@@ -94,5 +86,18 @@ export function ProductCard({ product: p }: { product: Product }) {
         </div>
       </div>
     </article>
+  );
+}
+export function ProductPrice({ product: p }: { product: Product }) {
+  return (
+    <strong className="product-price">
+      {p.variants.length ? <small>Desde </small> : ""}
+      {money(
+        p.variants.length
+          ? Math.min(...p.variants.map((v) => v.price))
+          : p.price,
+        p.store.currency,
+      )}
+    </strong>
   );
 }

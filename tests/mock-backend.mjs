@@ -461,7 +461,7 @@ const server = createServer(async (req, res) => {
     return list([
       {
         id: ids.conversation,
-        buyer_id: ids.buyer,
+        buyer_id: state.selfConversation ? ids.seller : ids.buyer,
         store_id: ids.store,
         stores: store(),
         profiles: { full_name: "Comprador de contrato" },

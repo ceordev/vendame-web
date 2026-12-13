@@ -6489,8 +6489,7 @@ input[type="range"] {
   overflow: hidden;
   background: #fff;
 }
-.seller-preview-product > img,
-.seller-preview-product > .product-placeholder {
+.seller-preview-product > .product-image {
   width: 100%;
   height: 190px;
   object-fit: cover;
@@ -6699,8 +6698,7 @@ input[type="range"] {
   .seller-store-preview .product-grid {
     gap: 10px;
   }
-  .seller-preview-product > img,
-  .seller-preview-product > .product-placeholder {
+  .seller-preview-product > .product-image {
     height: 135px;
   }
   .seller-preview-product > div:not(.product-placeholder) {
