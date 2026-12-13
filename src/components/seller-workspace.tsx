@@ -73,6 +73,7 @@ const navigation = [
   ["/mi-tienda/productos", "Productos", Package],
   ["/mi-tienda/ventas", "Ventas y pedidos", ShoppingBag],
   ["/mi-tienda/mensajes", "Conversaciones", MessageCircle],
+  ["/mi-tienda/operaciones", "Operaciones", ChartNoAxesCombined],
   ["/mi-tienda/movimientos", "Movimientos", Wallet],
   ["/mi-tienda/presentacion", "Presentación", Palette],
   ["/mi-tienda/vista-previa", "Vista previa", Eye],

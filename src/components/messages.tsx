@@ -23,6 +23,7 @@ import { ResolutionResponse } from "./resolution-response";
 import { orderEventTitle } from "@/lib/order-events";
 import { ProtectedImage } from "./protected-image";
 import { OrderEventCard } from "./order-event-card";
+import { PrioritySupportPin } from "./priority-support-pin";
 import {
   PurchaseCard,
   OfferCard,
@@ -593,6 +594,7 @@ export function Messages() {
             : "Consulta tus conversaciones, acuerdos y el seguimiento de tus pedidos."}
         </p>
       </div>
+      {workspace && <PrioritySupportPin />}
       {!ready || (loading && user && !threads.length) ? (
         <p className="loading">Cargando conversaciones…</p>
       ) : !user ? (

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { useShop } from "./providers";
 import { proIsActive, type ProAccess } from "@/lib/pro-access";
@@ -13,6 +13,7 @@ import { ProWorkspaceHero } from "./pro-workspace-hero";
 
 export function ProTools() {
   const workspace = usePathname().startsWith("/mi-tienda");
+  const searchParams = useSearchParams();
   const { user, ready } = useShop();
   const [access, setAccess] = useState<ProAccess | null>(null);
   const [store, setStore] = useState<{
@@ -23,7 +24,7 @@ export function ProTools() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const [tab, setTab] = useState("analytics");
+  const [tab, setTab] = useState(searchParams.get("tab") || "analytics");
   useEffect(() => {
     let cancelled = false;
     setAccess(null);
@@ -89,20 +90,22 @@ export function ProTools() {
   }, [access]);
   return (
     <div className="container page-shell">
-      <ProWorkspaceHero
-        title="Tu negocio, con más herramientas"
-        description="Conoce mejor tus ventas, dale identidad a tu tienda y organiza tus puntos de recojo. Tu cuenta conecta la web y Vendame Pro."
-      >
-        <Link
-          className="button primary"
-          href={workspace ? "/mi-tienda/suscripcion" : "/pro/suscripcion"}
+      {!proIsActive(access) && (
+        <ProWorkspaceHero
+          title="Tu negocio, con más herramientas"
+          description="Conoce mejor tus ventas, dale identidad a tu tienda y organiza tus puntos de recojo. Tu cuenta conecta la web y Vendame Pro."
         >
-          Ver mi suscripción
-        </Link>
-        <Link className="button outlined" href="/pro">
-          Conocer todos los beneficios
-        </Link>
-      </ProWorkspaceHero>
+          <Link
+            className="button primary"
+            href={workspace ? "/mi-tienda/suscripcion" : "/pro/suscripcion"}
+          >
+            Ver mi suscripción
+          </Link>
+          <Link className="button outlined" href="/pro">
+            Conocer todos los beneficios
+          </Link>
+        </ProWorkspaceHero>
+      )}
       {!ready || loading ? (
         <p role="status">Verificando tu suscripción…</p>
       ) : !user ? (

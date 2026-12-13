@@ -48,6 +48,9 @@ export function SellerDashboard({
     (typeof products)[number] | null | undefined
   >(startNew ? null : undefined);
   const [busy, setBusy] = useState(false);
+  const [presentationTab, setPresentationTab] = useState<
+    "general" | "identity" | "location" | "contact"
+  >("general");
   const [address, setAddress] = useState(store?.physical_address || "");
   const [location, setLocation] = useState<StoreLocation | null>(
     typeof store?.latitude === "number" && typeof store?.longitude === "number"
@@ -298,73 +301,127 @@ export function SellerDashboard({
               </header>
               <form className="content-card form-stack" onSubmit={saveStore}>
                 <h2>Presentación de tu tienda</h2>
-                <label>
-                  Moneda del catálogo
-                  <input
-                    readOnly
-                    value={`${store.currency_code} · ${currencyName(store.currency_code)}`}
-                  />
-                </label>
-                <p className="field-hint">
-                  Esta es la divisa de los precios de tus productos. La moneda
-                  de tu suscripción Pro se elige por separado.
-                </p>
-                <label>
-                  Descripción
-                  <textarea
-                    name="description"
-                    defaultValue={store.description}
-                    rows={4}
-                    minLength={20}
-                    maxLength={600}
-                    required
-                  />
-                </label>
-                <label>
-                  Novedad pública
-                  <input
-                    name="public_status"
-                    defaultValue={store.public_status}
-                    maxLength={300}
-                  />
-                </label>
-                <label>
-                  Dirección física (opcional)
-                  <input
-                    name="address"
-                    value={address}
-                    onChange={(event) => {
-                      setAddress(event.target.value);
-                      if (!event.target.value.trim()) setLocation(null);
-                    }}
-                    maxLength={250}
-                  />
-                </label>
-                {address.trim() && (
-                  <StoreLocationPicker
-                    country={String(user.user_metadata?.country_code || "BO")}
-                    value={location}
-                    onChange={setLocation}
-                  />
-                )}
-                {[
-                  ["instagram", "Instagram", store.instagram_url],
-                  ["facebook", "Facebook", store.facebook_url],
-                  ["tiktok", "TikTok", store.tiktok_url],
-                  ["whatsapp", "WhatsApp", store.whatsapp_url],
-                  ["website", "Sitio web", store.website_url],
-                ].map(([name, label, value]) => (
-                  <label key={name}>
-                    {label}
+                <nav
+                  className="presentation-tabs"
+                  aria-label="Secciones de presentación"
+                >
+                  {[
+                    ["general", "General"],
+                    ["identity", "Identidad Pro"],
+                    ["location", "Ubicación"],
+                    ["contact", "Contacto"],
+                  ].map(([value, label]) => (
+                    <button
+                      type="button"
+                      key={value}
+                      className={`button ${presentationTab === value ? "primary" : "outlined"}`}
+                      aria-pressed={presentationTab === value}
+                      onClick={() =>
+                        setPresentationTab(value as typeof presentationTab)
+                      }
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </nav>
+                <div
+                  hidden={presentationTab !== "general"}
+                  className="presentation-tab-panel form-stack"
+                >
+                  <label>
+                    Moneda del catálogo
                     <input
-                      name={name}
-                      defaultValue={value}
-                      type="url"
-                      placeholder="https://"
-                      maxLength={500}
+                      readOnly
+                      value={`${store.currency_code} · ${currencyName(store.currency_code)}`}
                     />
                   </label>
-                ))}
+                  <p className="field-hint">
+                    Esta es la divisa de los precios de tus productos. La moneda
+                    de tu suscripción Pro se elige por separado.
+                  </p>
+                  <label>
+                    Descripción
+                    <textarea
+                      name="description"
+                      defaultValue={store.description}
+                      rows={4}
+                      minLength={20}
+                      maxLength={600}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Novedad pública
+                    <input
+                      name="public_status"
+                      defaultValue={store.public_status}
+                      maxLength={300}
+                    />
+                  </label>
+                </div>
+                <div
+                  hidden={presentationTab !== "identity"}
+                  className="presentation-tab-panel content-card form-stack"
+                >
+                  <h3>Identidad comercial</h3>
+                  <p>
+                    Personaliza logo, banner, colores y encuadres desde las
+                    herramientas Pro.
+                  </p>
+                  <Link
+                    href="/mi-tienda/pro?tab=branding"
+                    className="button primary"
+                  >
+                    Abrir identidad Pro <ArrowUpRight size={17} />
+                  </Link>
+                </div>
+                <div
+                  hidden={presentationTab !== "location"}
+                  className="presentation-tab-panel form-stack"
+                >
+                  <label>
+                    Dirección física (opcional)
+                    <input
+                      name="address"
+                      value={address}
+                      onChange={(event) => {
+                        setAddress(event.target.value);
+                        if (!event.target.value.trim()) setLocation(null);
+                      }}
+                      maxLength={250}
+                    />
+                  </label>
+                  {address.trim() && (
+                    <StoreLocationPicker
+                      country={String(user.user_metadata?.country_code || "BO")}
+                      value={location}
+                      onChange={setLocation}
+                    />
+                  )}
+                </div>
+                <div
+                  hidden={presentationTab !== "contact"}
+                  className="presentation-tab-panel form-stack"
+                >
+                  {[
+                    ["instagram", "Instagram", store.instagram_url],
+                    ["facebook", "Facebook", store.facebook_url],
+                    ["tiktok", "TikTok", store.tiktok_url],
+                    ["whatsapp", "WhatsApp", store.whatsapp_url],
+                    ["website", "Sitio web", store.website_url],
+                  ].map(([name, label, value]) => (
+                    <label key={name}>
+                      {label}
+                      <input
+                        name={name}
+                        defaultValue={value}
+                        type="url"
+                        placeholder="https://"
+                        maxLength={500}
+                      />
+                    </label>
+                  ))}
+                </div>
                 <button className="button primary" disabled={busy}>
                   {busy ? "Guardando…" : "Guardar presentación"}
                 </button>

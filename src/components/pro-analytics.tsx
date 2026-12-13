@@ -27,7 +27,15 @@ type Analytics = {
   delivery_methods: Breakdown[];
   shipping_cities: Breakdown[];
 };
-export function ProAnalytics({ currency }: { currency: string }) {
+export type AnalyticsSection =
+  "summary" | "products" | "customers" | "logistics" | "marketing";
+export function ProAnalytics({
+  currency,
+  section = "summary",
+}: {
+  currency: string;
+  section?: AnalyticsSection;
+}) {
   const [period, setPeriod] = useState("month"),
     [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [data, setData] = useState<Analytics | null>(null),
@@ -59,7 +67,17 @@ export function ProAnalytics({ currency }: { currency: string }) {
   }, [period, date, retry]);
   return (
     <section className="content-card form-stack">
-      <h2>Rendimiento comercial</h2>
+      <h2>
+        {section === "products"
+          ? "Rendimiento de productos"
+          : section === "customers"
+            ? "Clientes"
+            : section === "logistics"
+              ? "Logística y cobertura"
+              : section === "marketing"
+                ? "Marketing"
+                : "Rendimiento comercial"}
+      </h2>
       <div className="pro-form-grid">
         <label>
           Período
