@@ -11738,6 +11738,284 @@ body:has(.seller-workspace) .seller-global-footer {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   Walkthrough UX Polish + High-Impact Features:
+   Compact Home Fold, Verified Contrast, Skeletons, Search History,
+   Activity Bell, Payment Badges & WhatsApp Share
+   ========================================================================== */
+
+/* Compact home fold so products peek right away */
+.catalog-compact-title {
+  margin-bottom: 12px;
+}
+.catalog-compact-title h2 {
+  margin-top: 0;
+}
+
+/* High-contrast verified badge on dark storefront hero banner */
+.storefront-hero-identity h1 svg,
+.storefront-hero-identity h2 svg {
+  color: #34d399 !important;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.45));
+}
+
+/* Account footer actions */
+.account-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+/* Catalog Skeleton Loaders */
+@keyframes shimmerPulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.product-skeleton-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+  animation: shimmerPulse 1.3s ease-in-out infinite;
+}
+.skeleton-photo {
+  aspect-ratio: 1.08;
+  background: #e9ecf4;
+}
+.skeleton-body {
+  padding: 12px 14px 16px;
+  display: grid;
+  gap: 8px;
+}
+.skeleton-line {
+  display: block;
+  height: 12px;
+  border-radius: 999px;
+  background: #e9ecf4;
+}
+.skeleton-line.w-45 { width: 45%; height: 16px; }
+.skeleton-line.w-90 { width: 90%; }
+.skeleton-line.w-65 { width: 65%; }
+
+/* Header Search with Recent History & Category Suggestions */
+.header-search-wrap {
+  position: relative;
+  flex: 1;
+  max-width: 490px;
+  min-width: 0;
+}
+.header-search-wrap .header-search {
+  max-width: none;
+  width: 100%;
+}
+.header-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--muted);
+  flex: none;
+}
+.header-search-clear:hover {
+  background: rgba(28, 32, 48, 0.08);
+  color: var(--ink);
+}
+.header-search-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 70;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(28, 32, 48, 0.14);
+  padding: 12px;
+  display: grid;
+  gap: 12px;
+}
+.search-popover-group {
+  display: grid;
+  gap: 8px;
+}
+.search-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.search-popover-head span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.search-popover-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.search-popover-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.search-popover-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: #f5f0ff;
+}
+.search-popover-list {
+  display: grid;
+  gap: 2px;
+}
+.search-popover-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: var(--ink);
+  text-align: left;
+}
+.search-popover-item svg {
+  color: var(--muted);
+}
+.search-popover-item:hover {
+  background: var(--surface-subtle);
+  color: var(--primary);
+}
+@media (max-width: 800px) {
+  .header-search-wrap {
+    order: 3;
+    max-width: none;
+    flex-basis: 100%;
+  }
+}
+
+/* In-App Activity Bell Popover */
+.activity-bell-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.activity-bell-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+}
+.activity-bell-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 75;
+  width: min(320px, calc(100vw - 24px));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 14px 36px rgba(28, 32, 48, 0.16);
+  padding: 12px;
+  display: grid;
+  gap: 6px;
+}
+.activity-bell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.activity-bell-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  transition: background 0.14s;
+}
+.activity-bell-item:hover {
+  background: var(--surface-subtle);
+}
+.activity-bell-item strong {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.activity-bell-item small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.activity-bell-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: #ede3ff;
+  color: var(--primary);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.activity-bell-icon.is-msg {
+  background: #dbeafe;
+  color: #2563eb;
+}
+.activity-bell-empty {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  padding: 10px 6px;
+}
+
+/* Accepted Payment Badges & WhatsApp Share on /producto/[id] */
+.detail-payment-methods {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 6px;
+}
+.detail-payment-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.detail-payment-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #3d4052;
+}
+.whatsapp-share-btn {
+  color: #15803d !important;
+  border-color: #bbf7d0 !important;
+  background: #f0fdf4 !important;
+}
+.whatsapp-share-btn:hover {
+  background: #dcfce7 !important;
+  border-color: #86efac !important;
+}
 .regional-fallback-bar {
   display: flex;
   align-items: center;

@@ -25,6 +25,7 @@ export function HomeCarousel() {
     [interacting, setInteracting] = useState(false);
   const { offer, market } = usePublicOffer();
   const plan = offer?.plans.find((p) => p.can_checkout) || offer?.plans[0];
+  const hasMainApp = Boolean(offer?.downloads.main.url);
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (preference.matches) setPlaying(false);
@@ -67,29 +68,54 @@ export function HomeCarousel() {
       >
         <div className="promo-copy">
           <span className="promo-kicker">
-            <Smartphone size={15} /> VENDAME, CONTIGO
+            <Smartphone size={15} />{" "}
+            {hasMainApp ? "VENDAME, CONTIGO" : "DESCUBRE Y COMPRA DIRECTO"}
           </span>
           <h1>
-            Tu próximo hallazgo.
-            <br />
-            <em>Ahora en tu bolsillo.</em>
+            {hasMainApp ? (
+              <>
+                Tu próximo hallazgo.
+                <br />
+                <em>Ahora en tu bolsillo.</em>
+              </>
+            ) : (
+              <>
+                Tu próximo hallazgo.
+                <br />
+                <em>Directo con cada tienda.</em>
+              </>
+            )}
           </h1>
           <p>
-            Descubre tiendas, pregunta por ese producto que te gustó y sigue tus
-            compras desde la app. Tu cuenta, tus conversaciones, a un toque.
+            {hasMainApp
+              ? "Descubre tiendas, pregunta por ese producto que te gustó y sigue tus compras desde la app. Tu cuenta, tus conversaciones, a un toque."
+              : "Explora productos de tiendas verificadas, conversa directo con quien vende y acuerda tu entrega en tu ciudad o a nivel nacional."}
           </p>
           <div className="promo-actions">
-            <AppDownload />
-            <Link href="/explorar" className="promo-text-link">
-              Explorar desde la web <ArrowUpRight size={18} />
-            </Link>
+            {hasMainApp ? (
+              <>
+                <AppDownload />
+                <Link href="/explorar" className="promo-text-link">
+                  Explorar desde la web <ArrowUpRight size={18} />
+                </Link>
+              </>
+            ) : (
+              <>
+                <a href="#catalogo" className="button primary">
+                  Explorar productos <ArrowUpRight size={17} />
+                </a>
+                <Link href="/tiendas" className="promo-text-link">
+                  Conocer tiendas <ArrowUpRight size={17} />
+                </Link>
+              </>
+            )}
           </div>
           <div className="promo-proof">
             <span>
-              <Check size={15} /> Misma cuenta en web y app
+              <Check size={15} /> Compra directo a las tiendas
             </span>
             <span>
-              <Check size={15} /> Compra directo a las tiendas
+              <Check size={15} /> Sin intermediarios en tu pago
             </span>
           </div>
         </div>

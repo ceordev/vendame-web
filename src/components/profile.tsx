@@ -156,21 +156,6 @@ export function Profile() {
               </span>
             </div>
           </div>
-          <button
-            type="button"
-            className="button outlined account-signout-btn"
-            disabled={busy}
-            onClick={async () => {
-              const { error } = await getSupabase()!.auth.signOut({
-                scope: "local",
-              });
-              if (error) notice("No se pudo cerrar la sesión.");
-              else notice("Sesión cerrada en este navegador");
-            }}
-          >
-            <LogOut size={16} />
-            Cerrar sesión
-          </button>
         </header>
 
         <section aria-label="Accesos rápidos de tu cuenta">
@@ -337,16 +322,33 @@ export function Profile() {
           <div>
             <h3>
               <ShieldAlert size={16} />
-              Eliminar mi cuenta
+              Sesión y privacidad
             </h3>
             <p>
-              Consulta el estado de tu solicitud y gestiona la eliminación de tu
-              cuenta y datos.
+              Cierra tu sesión en este dispositivo o gestiona la eliminación de
+              tu cuenta y datos.
             </p>
           </div>
-          <Link href="/cuenta/eliminar" className="text-link danger-text">
-            Gestionar eliminación
-          </Link>
+          <div className="account-footer-actions">
+            <button
+              type="button"
+              className="button outlined"
+              disabled={busy}
+              onClick={async () => {
+                const { error } = await getSupabase()!.auth.signOut({
+                  scope: "local",
+                });
+                if (error) notice("No se pudo cerrar la sesión.");
+                else notice("Sesión cerrada en este navegador");
+              }}
+            >
+              <LogOut size={16} />
+              Cerrar sesión
+            </button>
+            <Link href="/cuenta/eliminar" className="text-link danger-text">
+              Eliminar mi cuenta
+            </Link>
+          </div>
         </section>
       </div>
     </div>

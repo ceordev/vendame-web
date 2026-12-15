@@ -263,11 +263,8 @@ function CatalogView({
           </div>
         </section>
         <section className="catalog-section" id="catalogo">
-          <div className="section-title">
+          <div className="section-title catalog-compact-title">
             <div>
-              <span className="eyebrow muted">
-                COSAS QUE VALEN EL ENCUENTRO
-              </span>
               <h2>
                 {query
                   ? `Resultados para “${query}”`
@@ -275,11 +272,11 @@ function CatalogView({
                     ? "Encuentra algo muy tú"
                     : categoryLabel(category)}
               </h2>
-              <p className="section-description">
-                {explore
-                  ? `${live.total ?? products.length} productos para descubrir`
-                  : "Una selección para inspirarte. El siguiente hallazgo puede ser tuyo."}
-              </p>
+              {explore && (
+                <p className="section-description">
+                  {live.total ?? products.length} productos para descubrir
+                </p>
+              )}
             </div>
             <button
               className={`button filter-button ${filters ? "filter-active" : ""}`}
@@ -440,9 +437,18 @@ function CatalogView({
               <p>Vuelve a intentarlo para consultar el catálogo.</p>
             </div>
           ) : loading && !products.length ? (
-            <p className="loading" role="status">
-              Buscando publicaciones…
-            </p>
+            <div className="product-grid" role="status" aria-label="Cargando productos">
+              {Array.from({ length: 8 }).map((_, idx) => (
+                <div className="product-skeleton-card" key={idx}>
+                  <div className="skeleton-photo" />
+                  <div className="skeleton-body">
+                    <span className="skeleton-line w-45" />
+                    <span className="skeleton-line w-90" />
+                    <span className="skeleton-line w-65" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : !showAllRegions && products.length > 0 && !regionalProducts.length ? (
             <div className="empty-state regional-empty-state">
               <MapPin size={36} />

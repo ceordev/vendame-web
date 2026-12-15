@@ -1,9 +1,8 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  Search,
   Heart,
   ShoppingBag,
   UserRound,
@@ -19,6 +18,8 @@ import { AppDownload } from "./app-download";
 import { Tooltip } from "./tooltip";
 import { MessageIndicator } from "./message-indicator";
 import { DeliveryLocationPicker } from "./delivery-location";
+import { HeaderSearch } from "./header-search";
+import { ActivityBell } from "./activity-bell";
 export function Brand({ onDark = false }: { onDark?: boolean }) {
   return (
     <span
@@ -36,8 +37,6 @@ export function Header() {
   const { offer } = usePublicOffer();
   const mainAppUrl = offer?.downloads.main.url;
   const pathname = usePathname();
-  const router = useRouter();
-  const [search, setSearch] = useState("");
   const [menu, setMenu] = useState(false);
   const [appBannerDismissed, setAppBannerDismissed] = useState(true);
   useEffect(() => {
@@ -131,7 +130,7 @@ export function Header() {
       <a className="skip-link" href="#contenido">
         Saltar al contenido
       </a>
-      {!appBannerDismissed && !focusedAccountView && (
+      {!appBannerDismissed && !focusedAccountView && mainAppUrl && (
         <div className="mobile-app-banner" role="region" aria-label="Descargar la app Véndame">
           <button
             type="button"
@@ -166,29 +165,9 @@ export function Header() {
           <Link href="/" aria-label="Vendame, inicio">
             <Brand />
           </Link>
-          {!focusedAccountView && (
-            <form
-              className="header-search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                router.push(`/explorar?q=${encodeURIComponent(search)}`);
-              }}
-            >
-              <Search size={20} />
-              <input
-                aria-label="Buscar productos"
-                placeholder="¿Qué estás buscando hoy?"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              <Tooltip label="Buscar productos">
-                <button aria-label="Buscar" type="submit">
-                  <Search size={20} />
-                </button>
-              </Tooltip>
-            </form>
-          )}
+          {!focusedAccountView && <HeaderSearch />}
           <div className="header-actions">
+            <ActivityBell />
             <MessageIndicator />
             {user && (
               <Tooltip label="Mis favoritos">
@@ -269,13 +248,15 @@ export function Header() {
                 <Link onClick={() => setMenu(false)} href="/tiendas">
                   Tiendas
                 </Link>
-                <Link
-                  onClick={() => setMenu(false)}
-                  className="desktop-only-nav-link"
-                  href="/#descarga-app"
-                >
-                  La app
-                </Link>
+                {(offer?.downloads.main.url || offer?.downloads.pro.url) && (
+                  <Link
+                    onClick={() => setMenu(false)}
+                    className="desktop-only-nav-link"
+                    href="/#descarga-app"
+                  >
+                    La app
+                  </Link>
+                )}
                 <Link onClick={() => setMenu(false)} href="/pro">
                   Vendame Pro
                 </Link>
@@ -390,6 +371,10 @@ export function Header() {
 export function Footer() {
   const pathname = usePathname();
   const { user } = useShop();
+  const { offer } = usePublicOffer();
+  const hasAnyApp = Boolean(
+    offer?.downloads.main.url || offer?.downloads.pro.url,
+  );
   if (pathname.startsWith("/mi-tienda")) {
     if (pathname.startsWith("/mi-tienda/mensajes")) return null;
     return (
@@ -422,36 +407,38 @@ export function Footer() {
 
   return (
     <>
-      <section
-        className="container apps-footer"
-        id="descarga-app"
-        aria-label="Las apps de Vendame"
-      >
-        <div>
-          <span className="eyebrow muted">TU CUENTA, DONDE ESTÉS</span>
-          <h2>Dos apps. Una forma de conectar.</h2>
-          <p>Descubre desde Vendame. Haz crecer tu tienda con Vendame Pro.</p>
-        </div>
-        <div className="apps-footer-card">
-          <img src="/brand/icon-192.png" alt="" width={52} height={52} />
+      {hasAnyApp && (
+        <section
+          className="container apps-footer"
+          id="descarga-app"
+          aria-label="Las apps de Vendame"
+        >
           <div>
-            <h3>Vendame</h3>
-            <p>Descubre, conversa y compra.</p>
-            <AppDownload />
+            <span className="eyebrow muted">TU CUENTA, DONDE ESTÉS</span>
+            <h2>Dos apps. Una forma de conectar.</h2>
+            <p>Descubre desde Vendame. Haz crecer tu tienda con Vendame Pro.</p>
           </div>
-        </div>
-        <div className="apps-footer-card">
-          <img src="/brand/isotipo-pro.png" alt="" width={52} height={52} />
-          <div>
-            <h3>Vendame Pro</h3>
-            <p>Tu espacio para vender mejor.</p>
-            <AppDownload app="pro" />
-            <Link href="/pro" className="text-link">
-              Conocer Pro
-            </Link>
+          <div className="apps-footer-card">
+            <img src="/brand/icon-192.png" alt="" width={52} height={52} />
+            <div>
+              <h3>Vendame</h3>
+              <p>Descubre, conversa y compra.</p>
+              <AppDownload />
+            </div>
           </div>
-        </div>
-      </section>
+          <div className="apps-footer-card">
+            <img src="/brand/isotipo-pro.png" alt="" width={52} height={52} />
+            <div>
+              <h3>Vendame Pro</h3>
+              <p>Tu espacio para vender mejor.</p>
+              <AppDownload app="pro" />
+              <Link href="/pro" className="text-link">
+                Conocer Pro
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
       <footer className="footer">
         <div className="container footer-grid">
           <div>

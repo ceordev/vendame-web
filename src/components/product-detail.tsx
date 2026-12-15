@@ -16,6 +16,7 @@ import {
   Share2,
   BadgeCheck,
   Star,
+  Wallet,
 } from "lucide-react";
 import {
   money,
@@ -256,6 +257,30 @@ export function ProductDetail({
               </Tooltip>
             </div>
           </div>
+          {p.store.acceptedPaymentMethods &&
+            p.store.acceptedPaymentMethods.length > 0 && (
+              <div
+                className="detail-payment-methods"
+                aria-label="Métodos de pago aceptados por la tienda"
+              >
+                <span className="detail-payment-label">
+                  <Wallet size={14} aria-hidden="true" />
+                  Acepta:
+                </span>
+                {p.store.acceptedPaymentMethods.map((method) => {
+                  const labels: Record<string, string> = {
+                    cash: "Efectivo",
+                    qr: "QR",
+                    bank_transfer: "Transferencia",
+                  };
+                  return (
+                    <span className="detail-payment-pill" key={method}>
+                      {labels[method] || method}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
           <ShippingZoneNotice
             store={p.store}
             productAllowsNational={p.shipping}
@@ -296,10 +321,10 @@ export function ProductDetail({
                 </button>
               </Tooltip>
             )}
-            <Tooltip label="Compartir producto">
+            <Tooltip label="Copiar enlace del producto">
               <button
                 className="button outlined"
-                aria-label="Compartir producto"
+                aria-label="Copiar enlace del producto"
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(window.location.href);
@@ -312,6 +337,25 @@ export function ProductDetail({
                 }}
               >
                 <Share2 size={18} />
+              </button>
+            </Tooltip>
+            <Tooltip label="Compartir por WhatsApp">
+              <button
+                type="button"
+                className="button outlined whatsapp-share-btn"
+                aria-label="Compartir por WhatsApp"
+                onClick={() => {
+                  const url = typeof window !== "undefined" ? window.location.href : "";
+                  const text = `Mira este producto en Véndame: ${p.title} (${money(variant?.price ?? p.price, p.store.currency)}) ${url}`;
+                  window.open(
+                    `https://wa.me/?text=${encodeURIComponent(text)}`,
+                    "_blank",
+                    "noopener,noreferrer",
+                  );
+                }}
+              >
+                <MessageCircle size={18} />
+                <span>WhatsApp</span>
               </button>
             </Tooltip>
           </div>

@@ -320,35 +320,33 @@ export function SellerDashboard({
                 ))}
               </div>
               <SellerOperationSummary currency={store.currency_code} />
-              <section className="seller-start-card">
-                <span className="seller-start-symbol">
-                  <Package size={36} />
-                </span>
-                <div>
-                  <span className="eyebrow muted">
-                    TU CATÁLOGO EMPIEZA AQUÍ
+              {!products.length && (
+                <section className="seller-start-card">
+                  <span className="seller-start-symbol">
+                    <Package size={36} />
                   </span>
-                  <h2>
-                    {products.length
-                      ? "Dale movimiento a tus productos"
-                      : "Publica tu primer producto"}
-                  </h2>
-                  <p>
-                    Añade fotos, precio y existencias. Revisa el estado de cada
-                    publicación desde Productos.
-                  </p>
-                  <Link
-                    className="button primary"
-                    href="/mi-tienda/productos/nuevo"
-                  >
-                    <Plus size={17} />
-                    Crear producto
-                  </Link>
-                  <Link className="text-link" href="/mi-tienda/productos">
-                    Ver mis productos <ArrowUpRight size={16} />
-                  </Link>
-                </div>
-              </section>
+                  <div>
+                    <span className="eyebrow muted">
+                      TU CATÁLOGO EMPIEZA AQUÍ
+                    </span>
+                    <h2>Publica tu primer producto</h2>
+                    <p>
+                      Añade fotos, precio y existencias. Revisa el estado de
+                      cada publicación desde Productos.
+                    </p>
+                    <Link
+                      className="button primary"
+                      href="/mi-tienda/productos/nuevo"
+                    >
+                      <Plus size={17} />
+                      Crear producto
+                    </Link>
+                    <Link className="text-link" href="/mi-tienda/productos">
+                      Ver mis productos <ArrowUpRight size={16} />
+                    </Link>
+                  </div>
+                </section>
+              )}
               <div className="seller-action-grid">
                 {[
                   [

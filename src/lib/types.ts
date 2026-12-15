@@ -43,6 +43,7 @@ export type Store = {
   countryCode?: string;
   shippingScope?: "local" | "national" | "international";
   shippingCountries?: string[];
+  acceptedPaymentMethods?: string[];
   storeDiscountPercent?: number;
   storeDiscountKind?: "discount" | "offer";
 };
