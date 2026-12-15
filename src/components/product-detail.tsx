@@ -22,18 +22,22 @@ import {
   categoryLabel,
   getEffectiveDiscount,
   type Product,
+  type ProductReviewItem,
 } from "@/lib/types";
 import { storeBrandStyle } from "@/lib/brand-palette";
 import { ProductCard, ProductImage } from "./product-card";
 import { useShop } from "./providers";
 import { getSupabase } from "@/lib/supabase";
 import { StoreSafety } from "./store-safety";
+import { ShippingZoneNotice } from "./shipping-zone-notice";
 export function ProductDetail({
   product: p,
   related,
+  reviews = [],
 }: {
   product: Product;
   related: Product[];
+  reviews?: ProductReviewItem[];
 }) {
   const { addCart, favorites, toggleFavorite, user, notice, ready, cartReady } =
     useShop();
@@ -252,6 +256,10 @@ export function ProductDetail({
               </Tooltip>
             </div>
           </div>
+          <ShippingZoneNotice
+            store={p.store}
+            productAllowsNational={p.shipping}
+          />
           <div className="detail-actions">
             <button
               className="button primary"
@@ -383,6 +391,84 @@ export function ProductDetail({
           />
         </div>
       </div>
+
+      <section
+        className="product-reviews-section"
+        aria-labelledby="product-reviews-heading"
+      >
+        <div className="section-title">
+          <div>
+            <span className="eyebrow muted">OPINIONES VERIFICADAS</span>
+            <h2 id="product-reviews-heading">Valoraciones del producto</h2>
+          </div>
+          {reviews.length > 0 && (
+            <span className="product-reviews-summary-pill">
+              <Star size={15} fill="currentColor" aria-hidden="true" />
+              <strong>
+                {(
+                  reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
+                ).toFixed(1)}
+              </strong>
+              <small>
+                · {reviews.length}{" "}
+                {reviews.length === 1 ? "valoración" : "valoraciones"}
+              </small>
+            </span>
+          )}
+        </div>
+        {reviews.length > 0 ? (
+          <div className="product-reviews-grid">
+            {reviews.map((rev) => (
+              <article className="product-review-card" key={rev.id}>
+                <div className="product-review-card-head">
+                  <span
+                    className="product-review-stars"
+                    aria-label={`${rev.rating} de 5 estrellas`}
+                  >
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star
+                        key={s}
+                        size={14}
+                        fill={s <= rev.rating ? "currentColor" : "none"}
+                        aria-hidden="true"
+                      />
+                    ))}
+                  </span>
+                  <span className="product-review-verified">
+                    <BadgeCheck size={13} aria-hidden="true" />
+                    Compra verificada
+                  </span>
+                  {rev.createdAt && (
+                    <time className="product-review-date">
+                      {new Date(rev.createdAt).toLocaleDateString("es-BO", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </time>
+                  )}
+                </div>
+                {rev.comment ? (
+                  <p className="product-review-comment">{rev.comment}</p>
+                ) : (
+                  <p className="product-review-comment is-empty">
+                    Calificó este producto con {rev.rating} de 5 estrellas.
+                  </p>
+                )}
+              </article>
+            ))}
+          </div>
+        ) : (
+          <div className="product-reviews-empty">
+            <Star size={20} aria-hidden="true" />
+            <p>
+              Todavía no hay valoraciones para este producto. Cuando completes
+              una compra, podrás calificarlo desde el detalle de tu pedido.
+            </p>
+          </div>
+        )}
+      </section>
+
       {related.length > 0 && (
         <section className="related-section">
           <div className="section-title">

@@ -1,7 +1,13 @@
 import { createServerSupabaseClient } from "./supabase-server";
 import { SupabaseConfigurationError } from "./env";
 import { unstable_cache } from "next/cache";
-import type { Catalog, Product, Store, StorePickupPoint } from "./types";
+import type {
+  Catalog,
+  Product,
+  ProductReviewItem,
+  Store,
+  StorePickupPoint,
+} from "./types";
 import {
   mapProduct,
   mapStore,
@@ -175,6 +181,29 @@ export async function getProduct(id: string): Promise<Product | null> {
   if (!data?.stores) return null;
   await enrichStores([data.stores as unknown as Record<string, unknown>]);
   return mapProduct(data as unknown as Record<string, unknown>);
+}
+export async function getProductReviews(
+  productId: string,
+): Promise<ProductReviewItem[]> {
+  if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(productId)) return [];
+  try {
+    const { data, error } = await publicDatabase()
+      .from("product_reviews")
+      .select("id,rating,comment,created_at")
+      .eq("product_id", productId)
+      .order("created_at", { ascending: false })
+      .limit(20)
+      .abortSignal(AbortSignal.timeout(8000));
+    if (error || !Array.isArray(data)) return [];
+    return data.map((row) => ({
+      id: String(row.id),
+      rating: Number(row.rating || 0),
+      comment: String(row.comment || "").trim(),
+      createdAt: String(row.created_at || ""),
+    }));
+  } catch {
+    return [];
+  }
 }
 export async function getStore(id: string): Promise<Store | null> {
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) return null;

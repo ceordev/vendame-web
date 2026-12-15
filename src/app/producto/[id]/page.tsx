@@ -1,4 +1,4 @@
-import { getProduct, queryCatalog } from "@/lib/catalog";
+import { getProduct, getProductReviews, queryCatalog } from "@/lib/catalog";
 import { notFound } from "next/navigation";
 import { ProductDetail } from "@/components/product-detail";
 type Props = { params: Promise<{ id: string }> };
@@ -14,10 +14,14 @@ export default async function ProductPage({ params }: Props) {
   const { id } = await params;
   const product = await getProduct(id);
   if (!product) notFound();
-  const { products } = await queryCatalog({ category: product.category });
+  const [{ products }, reviews] = await Promise.all([
+    queryCatalog({ category: product.category }),
+    getProductReviews(id),
+  ]);
   return (
     <ProductDetail
       product={product}
+      reviews={reviews}
       related={products
         .filter(
           (p) =>

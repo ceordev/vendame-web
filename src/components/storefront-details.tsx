@@ -11,6 +11,7 @@ import {
 import type { Store, StorePickupPoint } from "@/lib/types";
 import type { CSSProperties } from "react";
 import { StorefrontLocations } from "./storefront-locations";
+import { ShippingZoneNotice } from "./shipping-zone-notice";
 
 function safeExternalUrl(value?: string) {
   if (!value) return null;
@@ -94,6 +95,8 @@ export function StorefrontDetails({
           preview={preview}
         />
       </div>
+
+      {!preview && <ShippingZoneNotice store={store} />}
 
       {links.length > 0 && (
         <nav

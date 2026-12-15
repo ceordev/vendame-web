@@ -1,6 +1,6 @@
 import type { Product, Store } from "./types";
 export const storeSelect =
-  "id,owner_id,name,category,description,city,payment_recipient_verified,rating,total_reviews,total_sales,currency_code,logo_url,banner_url,brand_primary_color,brand_accent_color,brand_emphasis_color,banner_position_y,logo_position_x,logo_position_y,public_status,business_mode,physical_address,latitude,longitude,instagram_url,facebook_url,tiktok_url,whatsapp_url,website_url,country_code,store_discount_percent,store_discount_kind";
+  "id,owner_id,name,category,description,city,payment_recipient_verified,rating,total_reviews,total_sales,currency_code,logo_url,banner_url,brand_primary_color,brand_accent_color,brand_emphasis_color,banner_position_y,logo_position_x,logo_position_y,public_status,business_mode,physical_address,latitude,longitude,instagram_url,facebook_url,tiktok_url,whatsapp_url,website_url,country_code,shipping_scope,shipping_countries,store_discount_percent,store_discount_kind";
 export const productSelect = `id,title,description,price,category,condition,stock,is_visible,moderation_status,is_unique_item,available_colors,tags,shipping_cost,allows_national_shipping,discount_percent,discount_kind,rating,total_reviews,total_sales,stores!products_store_id_fkey(${storeSelect}),product_images(url,position,is_primary),product_variants(id,name,description,price,stock,available_colors,image_url,is_active,position)`;
 export function mapStore(s: Record<string, unknown>): Store {
   return {
@@ -45,6 +45,13 @@ export function mapStore(s: Record<string, unknown>): Store {
     whatsappUrl: String(s.whatsapp_url || "").trim() || undefined,
     websiteUrl: String(s.website_url || "").trim() || undefined,
     countryCode: String(s.country_code || "BO").toUpperCase(),
+    shippingScope:
+      s.shipping_scope === "local" || s.shipping_scope === "international"
+        ? s.shipping_scope
+        : "national",
+    shippingCountries: Array.isArray(s.shipping_countries)
+      ? (s.shipping_countries as string[]).map((c) => String(c).toUpperCase())
+      : [String(s.country_code || "BO").toUpperCase()],
     storeDiscountPercent: Math.max(0, Math.min(90, Number(s.store_discount_percent || 0))),
     storeDiscountKind: s.store_discount_kind === "offer" ? "offer" : "discount",
   };

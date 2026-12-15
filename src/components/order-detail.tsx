@@ -19,6 +19,7 @@ import { DisputePanel } from "./dispute-panel";
 import { OrderDelivery } from "./order-delivery";
 import { OrderHistory } from "./order-history";
 import { OrderReview } from "./order-review";
+import { ProductItemReview } from "./product-item-review";
 import { orderEventSelect, type OrderEvent } from "@/lib/order-events";
 import { buildDisputeReason, disputeReasonOptions } from "@/lib/disputes";
 export function OrderDetail({ id }: { id: string }) {
@@ -244,21 +245,51 @@ export function OrderDetail({ id }: { id: string }) {
           />
           <section className="content-card order-section">
             <h2>Productos acordados</h2>
-            {order.order_items?.map((item) => (
-              <div className="order-line" key={item.id}>
-                <h3>{first(item.products)?.title || "Producto del pedido"}</h3>
-                <p>
-                  {[
-                    item.variant_name_snapshot,
-                    item.variant_color_snapshot,
-                    `Cantidad: ${item.quantity}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                <strong>{money(item.subtotal, order.currency)}</strong>
-              </div>
-            ))}
+            {order.order_items?.map((item) => {
+              const prodReview = order.product_reviews?.find(
+                (r) =>
+                  r.product_id === item.product_id &&
+                  r.reviewer_id === user.id,
+              );
+              const canRateProduct =
+                buyer &&
+                ["delivered", "completed"].includes(order.status) &&
+                Boolean(item.product_id);
+              const itemTitle =
+                first(item.products)?.title || "Producto del pedido";
+              return (
+                <div className="order-line" key={item.id}>
+                  <div className="order-line-main">
+                    <h3>{itemTitle}</h3>
+                    <p>
+                      {[
+                        item.variant_name_snapshot,
+                        item.variant_color_snapshot,
+                        `Cantidad: ${item.quantity}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                    <strong>{money(item.subtotal, order.currency)}</strong>
+                  </div>
+                  {(canRateProduct || prodReview) && (
+                    <ProductItemReview
+                      productTitle={itemTitle}
+                      existing={prodReview}
+                      onSubmit={async (rating, comment) => {
+                        await rpc("submit_product_review", {
+                          p_order_id: order.id,
+                          p_product_id: item.product_id,
+                          p_rating: rating,
+                          p_comment: comment,
+                        });
+                        notice("Calificación del producto guardada");
+                      }}
+                    />
+                  )}
+                </div>
+              );
+            })}
           </section>
           <OrderDelivery order={order} />
           {seller &&

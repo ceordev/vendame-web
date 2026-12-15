@@ -26,6 +26,10 @@ import { HomeCarousel } from "./home-carousel";
 import { ProductCard } from "./product-card";
 import { StoreCard } from "./store-card";
 import { useDeliveryLocation } from "./delivery-location";
+import {
+  countryNameByCode,
+  evaluateShippingCoverage,
+} from "@/lib/shipping-coverage";
 import { getSupabase } from "@/lib/supabase";
 import { useShop } from "./providers";
 const icons = [
@@ -105,6 +109,10 @@ function CatalogView({
   const [price, setPrice] = useState("");
   const [filters, setFilters] = useState(params.get("filters") === "1");
   const [limit, setLimit] = useState(12);
+  const [showAllRegions, setShowAllRegions] = useState(false);
+  useEffect(() => {
+    setShowAllRegions(false);
+  }, [delivery.countryCode, delivery.city]);
   const query = params.get("q") || "";
   const [live, setLive] = useState(catalog);
   const [loading, setLoading] = useState(true);
@@ -156,6 +164,14 @@ function CatalogView({
     };
   }, [category, city, condition, price, query, sort, retry, user?.id]);
   const products = live.products;
+  const regionalProducts = products.filter(
+    (p) => evaluateShippingCoverage(p.store, delivery, p.shipping).covered,
+  );
+  const visibleProducts = showAllRegions ? products : regionalProducts;
+  const deliveryLabel =
+    delivery.city && delivery.city !== "Todas las ciudades"
+      ? `${delivery.city}, ${countryNameByCode(delivery.countryCode)}`
+      : countryNameByCode(delivery.countryCode);
   const hasFilters =
     !!query ||
     category !== "Todos" ||
@@ -194,11 +210,15 @@ function CatalogView({
       setLoading(false);
     }
   }
-  const stores = [
+  const allStores = [
     ...(catalog.stores || [
       ...new Map(catalog.products.map((p) => [p.store.id, p.store])).values(),
     ]),
-  ].slice(0, 4);
+  ];
+  const regionalStores = allStores.filter(
+    (s) => evaluateShippingCoverage(s, delivery).covered,
+  );
+  const stores = (showAllRegions ? allStores : regionalStores).slice(0, 4);
   function reset() {
     setCategory("Todos");
     setCity("Todas las ciudades");
@@ -376,7 +396,7 @@ function CatalogView({
                 </select>
               </label>
               <label>
-                Precio máximo (Bs)
+                Precio máximo
                 <input
                   type="number"
                   min="0"
@@ -399,6 +419,21 @@ function CatalogView({
               </button>
             </div>
           )}
+          {showAllRegions && products.length > regionalProducts.length && (
+            <div className="regional-fallback-bar" role="status">
+              <span>
+                Mostrando productos de todos los países · Algunos no realizan
+                envíos a <strong>{deliveryLabel}</strong>.
+              </span>
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => setShowAllRegions(false)}
+              >
+                Filtrar solo mi zona
+              </button>
+            </div>
+          )}
           {live.error && !products.length ? (
             <div className="empty-state" data-empty-kind="catalog">
               <h3>No pudimos cargar las publicaciones</h3>
@@ -408,9 +443,26 @@ function CatalogView({
             <p className="loading" role="status">
               Buscando publicaciones…
             </p>
-          ) : products.length ? (
+          ) : !showAllRegions && products.length > 0 && !regionalProducts.length ? (
+            <div className="empty-state regional-empty-state">
+              <MapPin size={36} />
+              <h3>Aún no hay envíos disponibles a {deliveryLabel}</h3>
+              <p>
+                Estamos sumando nuevas tiendas en tu región. Puedes explorar los
+                productos disponibles en otros países o cambiar tu ubicación de
+                entrega.
+              </p>
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => setShowAllRegions(true)}
+              >
+                Ver productos de otros países ({products.length})
+              </button>
+            </div>
+          ) : visibleProducts.length ? (
             <div className="product-grid">
-              {products.slice(0, limit).map((p) => (
+              {visibleProducts.slice(0, limit).map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}
             </div>

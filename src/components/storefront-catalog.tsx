@@ -29,6 +29,7 @@ export function StorefrontCatalog({
   const [category, setCategory] = useState("Todos");
   const [condition, setCondition] = useState("Todos");
   const [sort, setSort] = useState("recent");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(initialError || "");
@@ -203,80 +204,101 @@ export function StorefrontCatalog({
         </span>
       </div>
 
-      {(initialProducts.length > 0 || hasActiveFilters) && (
+      {(initialProducts.length > 0 || hasActiveFilters) && (() => {
+        const activeFilterCount = [
+          category !== "Todos",
+          condition !== "Todos",
+          sort !== "recent",
+        ].filter(Boolean).length;
+        return (
         <div
           className="storefront-filter-bar"
           role="search"
           aria-label={`Filtrar productos de ${storeName}`}
         >
-          <label className="storefront-search-input">
-            <Search size={16} aria-hidden="true" />
-            <input
-              type="search"
-              placeholder={`Buscar en ${storeName}…`}
-              aria-label={`Buscar productos en ${storeName}`}
-              value={query}
-              onChange={(e) => {
-                hasInteracted.current = true;
-                setQuery(e.target.value);
-              }}
-            />
-          </label>
-          <div className="storefront-filter-selects">
-            {categories.length > 1 && (
-              <select
-                aria-label="Filtrar por categoría"
-                value={category}
+          <div className="storefront-filter-top">
+            <label className="storefront-search-input">
+              <Search size={16} aria-hidden="true" />
+              <input
+                type="search"
+                placeholder={`Buscar en ${storeName}…`}
+                aria-label={`Buscar productos en ${storeName}`}
+                value={query}
                 onChange={(e) => {
                   hasInteracted.current = true;
-                  setCategory(e.target.value);
+                  setQuery(e.target.value);
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className={`button filter-button storefront-filter-toggle${filtersOpen || activeFilterCount > 0 ? " filter-active" : ""}`}
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen((v) => !v)}
+            >
+              <SlidersHorizontal size={15} aria-hidden="true" />
+              Filtros
+              {activeFilterCount > 0 && <b>{activeFilterCount}</b>}
+            </button>
+          </div>
+          {filtersOpen && (
+            <div className="storefront-filter-selects">
+              {categories.length > 1 && (
+                <select
+                  aria-label="Filtrar por categoría"
+                  value={category}
+                  onChange={(e) => {
+                    hasInteracted.current = true;
+                    setCategory(e.target.value);
+                  }}
+                >
+                  <option value="Todos">Todas las categorías</option>
+                  {categories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <select
+                aria-label="Filtrar por condición"
+                value={condition}
+                onChange={(e) => {
+                  hasInteracted.current = true;
+                  setCondition(e.target.value);
                 }}
               >
-                <option value="Todos">Todas las categorías</option>
-                {categories.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
+                <option value="Todos">Cualquier condición</option>
+                <option value="Nuevo">Nuevo</option>
+                <option value="Como nuevo">Como nuevo</option>
+                <option value="Usado">Usado</option>
               </select>
-            )}
-            <select
-              aria-label="Filtrar por condición"
-              value={condition}
-              onChange={(e) => {
-                hasInteracted.current = true;
-                setCondition(e.target.value);
-              }}
-            >
-              <option value="Todos">Cualquier condición</option>
-              <option value="Nuevo">Nuevo</option>
-              <option value="Como nuevo">Como nuevo</option>
-              <option value="Usado">Usado</option>
-            </select>
-            <select
-              aria-label="Ordenar productos"
-              value={sort}
-              onChange={(e) => {
-                hasInteracted.current = true;
-                setSort(e.target.value);
-              }}
-            >
-              <option value="recent">Más recientes</option>
-              <option value="low">Menor precio</option>
-              <option value="high">Mayor precio</option>
-            </select>
-            {hasActiveFilters && (
-              <button
-                type="button"
-                className="storefront-clear-filters"
-                onClick={clearFilters}
+              <select
+                aria-label="Ordenar productos"
+                value={sort}
+                onChange={(e) => {
+                  hasInteracted.current = true;
+                  setSort(e.target.value);
+                }}
               >
-                <X size={14} aria-hidden="true" /> Limpiar
-              </button>
-            )}
-          </div>
+                <option value="recent">Más recientes</option>
+                <option value="low">Menor precio</option>
+                <option value="high">Mayor precio</option>
+              </select>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="storefront-clear-filters"
+                  onClick={clearFilters}
+                >
+                  <X size={14} aria-hidden="true" /> Limpiar
+                </button>
+              )}
+            </div>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {error && (
         <p className="form-status form-error" role="alert">

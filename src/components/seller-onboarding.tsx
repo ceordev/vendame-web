@@ -14,6 +14,7 @@ import {
 import { getSupabase } from "@/lib/supabase";
 import { categories, categoryLabel } from "@/lib/types";
 import { countries, type RegistrationCountry } from "@/lib/registration";
+import { countryCurrencyCode } from "@/lib/shipping-coverage";
 import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
 import { useShop } from "./providers";
 import {
@@ -201,6 +202,17 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
         p_longitude: physical ? location!.longitude : null,
       });
       if (error) throw error;
+      if (user?.id) {
+        const nextCurrency = countryCurrencyCode(country);
+        await getSupabase()!
+          .from("stores")
+          .update({
+            country_code: country,
+            currency_code: nextCurrency,
+            shipping_countries: [country],
+          })
+          .eq("owner_id", user.id);
+      }
       setCreated(true);
     } catch {
       if (submitted) {

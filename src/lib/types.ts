@@ -1,3 +1,5 @@
+import { countries as registrationCountries } from "./registration";
+
 export type StorePickupPoint = {
   id: string;
   name: string;
@@ -39,6 +41,8 @@ export type Store = {
   whatsappUrl?: string;
   websiteUrl?: string;
   countryCode?: string;
+  shippingScope?: "local" | "national" | "international";
+  shippingCountries?: string[];
   storeDiscountPercent?: number;
   storeDiscountKind?: "discount" | "offer";
 };
@@ -74,6 +78,12 @@ export type Product = {
   reviews?: number;
   soldCount?: number;
   store: Store;
+};
+export type ProductReviewItem = {
+  id: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
 };
 export type EffectiveDiscount = {
   percent: number;
@@ -119,52 +129,17 @@ export function getEffectiveDiscount(
 export type AndeanCountry = {
   code: string;
   name: string;
-  flag: string;
   cities: string[];
 };
-export const andeanCountries: AndeanCountry[] = [
-  {
-    code: "BO",
-    name: "Bolivia",
-    flag: "🇧🇴",
-    cities: [
-      "Todas las ciudades",
-      "La Paz / El Alto",
-      "Santa Cruz",
-      "Cochabamba",
-      "Tarija",
-      "Oruro",
-      "Sucre",
-      "Potosí",
-      "Beni",
-      "Pando",
-    ],
-  },
-  {
-    code: "PE",
-    name: "Perú",
-    flag: "🇵🇪",
-    cities: ["Todas las ciudades", "Lima", "Arequipa", "Cusco", "Trujillo", "Piura"],
-  },
-  {
-    code: "EC",
-    name: "Ecuador",
-    flag: "🇪🇨",
-    cities: ["Todas las ciudades", "Quito", "Guayaquil", "Cuenca"],
-  },
-  {
-    code: "CO",
-    name: "Colombia",
-    flag: "🇨🇴",
-    cities: ["Todas las ciudades", "Bogotá", "Medellín", "Cali", "Barranquilla"],
-  },
-  {
-    code: "CL",
-    name: "Chile",
-    flag: "🇨🇱",
-    cities: ["Todas las ciudades", "Santiago", "Valparaíso", "Concepción", "Antofagasta"],
-  },
-];
+export const andeanCountries: AndeanCountry[] = (
+  Object.entries(registrationCountries) as Array<
+    [keyof typeof registrationCountries, (typeof registrationCountries)[keyof typeof registrationCountries]]
+  >
+).map(([code, data]) => ({
+  code,
+  name: data.name,
+  cities: ["Todas las ciudades", ...data.cities],
+}));
 export type Catalog = {
   products: Product[];
   mode: "live";

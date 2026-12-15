@@ -14,6 +14,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { useShop } from "./providers";
+import { usePublicOffer } from "./public-offer-provider";
 import { AppDownload } from "./app-download";
 import { Tooltip } from "./tooltip";
 import { MessageIndicator } from "./message-indicator";
@@ -32,6 +33,8 @@ export function Brand({ onDark = false }: { onDark?: boolean }) {
 }
 export function Header() {
   const { cart, favorites, user, hasStore, messageNotifications } = useShop();
+  const { offer } = usePublicOffer();
+  const mainAppUrl = offer?.downloads.main.url;
   const pathname = usePathname();
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -141,15 +144,21 @@ export function Header() {
           <img src="/brand/icon-192.png" alt="" width={34} height={34} />
           <div className="mobile-app-banner-copy">
             <strong>App Véndame</strong>
-            <span>Compra local y chatea más rápido</span>
+            <span>Tus compras en tus manos</span>
           </div>
-          <Link
-            href="/#descarga-app"
-            className="mobile-app-banner-cta"
-            onClick={dismissAppBanner}
-          >
-            Abrir app
-          </Link>
+          {mainAppUrl ? (
+            <a
+              href={mainAppUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mobile-app-banner-cta"
+              onClick={dismissAppBanner}
+            >
+              Descargar
+            </a>
+          ) : (
+            <span className="mobile-app-banner-cta is-soon">Próximamente</span>
+          )}
         </div>
       )}
       <header className="header">
@@ -157,26 +166,28 @@ export function Header() {
           <Link href="/" aria-label="Vendame, inicio">
             <Brand />
           </Link>
-          <form
-            className="header-search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              router.push(`/explorar?q=${encodeURIComponent(search)}`);
-            }}
-          >
-            <Search size={20} />
-            <input
-              aria-label="Buscar productos"
-              placeholder="¿Qué estás buscando hoy?"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <Tooltip label="Buscar productos">
-              <button aria-label="Buscar" type="submit">
-                <Search size={20} />
-              </button>
-            </Tooltip>
-          </form>
+          {!focusedAccountView && (
+            <form
+              className="header-search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                router.push(`/explorar?q=${encodeURIComponent(search)}`);
+              }}
+            >
+              <Search size={20} />
+              <input
+                aria-label="Buscar productos"
+                placeholder="¿Qué estás buscando hoy?"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <Tooltip label="Buscar productos">
+                <button aria-label="Buscar" type="submit">
+                  <Search size={20} />
+                </button>
+              </Tooltip>
+            </form>
+          )}
           <div className="header-actions">
             <MessageIndicator />
             {user && (

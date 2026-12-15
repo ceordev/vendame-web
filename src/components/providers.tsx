@@ -315,8 +315,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
       void refreshCart();
       getSupabase()!
         .from("wishlist_items")
-        .select("product_id")
+        .select("product_id,products!inner(id)")
         .eq("profile_id", user.id)
+        .eq("products.is_visible", true)
+        .eq("products.moderation_status", "approved")
         .then(({ data, error }) => {
           if (active) {
             if (error) notice("No se pudieron cargar tus favoritos.");

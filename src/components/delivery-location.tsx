@@ -17,9 +17,8 @@ function detectDefaultCountry(): string {
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
     if (tz.includes("Lima")) return "PE";
-    if (tz.includes("Guayaquil")) return "EC";
-    if (tz.includes("Bogota")) return "CO";
     if (tz.includes("Santiago")) return "CL";
+    if (tz.includes("Argentina") || tz.includes("Buenos_Aires")) return "AR";
   } catch {
     // Ignore timezone detection errors.
   }

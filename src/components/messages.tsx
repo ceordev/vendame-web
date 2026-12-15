@@ -1399,7 +1399,7 @@ export function Messages() {
                       el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
                     }}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
+                      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                         e.preventDefault();
                         if (!busy && (text.trim() || file)) {
                           e.currentTarget.form?.requestSubmit();

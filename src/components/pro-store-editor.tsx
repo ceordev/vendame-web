@@ -24,6 +24,7 @@ export type IdentityStoreData = {
   legal_byline?: string;
   description: string;
   city: string;
+  currency_code?: string;
   logo_url?: string;
   banner_url?: string;
   brand_primary_color?: string;
@@ -381,7 +382,13 @@ export function ProIdentityPanel({
                 <small className="pro-stage-product-title">
                   Ejemplo de producto en tu tienda
                 </small>
-                <strong className="pro-stage-product-price">Bs 149,00</strong>
+                <strong className="pro-stage-product-price">
+                  {new Intl.NumberFormat("es-BO", {
+                    style: "currency",
+                    currency: store.currency_code || "BOB",
+                    maximumFractionDigits: 2,
+                  }).format(149)}
+                </strong>
               </div>
             </div>
           </div>

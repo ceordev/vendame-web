@@ -18,7 +18,7 @@ import {
   Palette,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
-import { money, currencyName } from "@/lib/types";
+import { andeanCountries, money, currencyName } from "@/lib/types";
 import { requirePro } from "@/lib/pro-access";
 import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
 import { useShop } from "./providers";
@@ -75,6 +75,41 @@ export function SellerDashboard({
       ? { latitude: store.latitude, longitude: store.longitude }
       : null,
   );
+  const storeCountryCode = String(
+    store?.country_code || user?.user_metadata?.country_code || "BO",
+  ).toUpperCase();
+  const [shippingScope, setShippingScope] = useState<
+    "local" | "national" | "international"
+  >(
+    store?.shipping_scope === "local" ||
+      store?.shipping_scope === "international"
+      ? store.shipping_scope
+      : "national",
+  );
+  const [shippingCountries, setShippingCountries] = useState<string[]>(() => {
+    const raw = Array.isArray(store?.shipping_countries)
+      ? (store.shipping_countries as string[]).map((c) =>
+          String(c).toUpperCase(),
+        )
+      : [storeCountryCode];
+    return [...new Set([storeCountryCode, ...raw])];
+  });
+  useEffect(() => {
+    if (!store) return;
+    const code = String(store.country_code || "BO").toUpperCase();
+    setShippingScope(
+      store.shipping_scope === "local" ||
+        store.shipping_scope === "international"
+        ? store.shipping_scope
+        : "national",
+    );
+    const raw = Array.isArray(store.shipping_countries)
+      ? (store.shipping_countries as string[]).map((c) =>
+          String(c).toUpperCase(),
+        )
+      : [code];
+    setShippingCountries([...new Set([code, ...raw])]);
+  }, [store?.id, store?.shipping_scope, store?.shipping_countries, store?.country_code]);
   async function saveStore(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!store || busy) return;
@@ -166,6 +201,18 @@ export function SellerDashboard({
         );
         if (rpcError) throw rpcError;
       }
+      const nextShippingCountries =
+        shippingScope === "international"
+          ? [...new Set([storeCountryCode, ...shippingCountries])]
+          : [storeCountryCode];
+      const { error: shippingError } = await getSupabase()!
+        .from("stores")
+        .update({
+          shipping_scope: shippingScope,
+          shipping_countries: nextShippingCountries,
+        })
+        .eq("id", store.id);
+      if (shippingError) throw shippingError;
       saved = true;
       const okMsg = "Presentación de tu tienda actualizada.";
       setSaveMessage(okMsg);
@@ -577,6 +624,76 @@ export function SellerDashboard({
                       onChange={setLocation}
                     />
                   )}
+                  <div className="shipping-coverage-box">
+                    <h3>Alcance de envíos de tu tienda</h3>
+                    <p className="field-hint">
+                      Define a qué zonas realizas envíos para mostrarte a compradores de tu cobertura y avisar a quienes están fuera de ella.
+                    </p>
+                    <label>
+                      Cobertura de envíos
+                      <select
+                        name="shipping_scope"
+                        value={shippingScope}
+                        onChange={(e) =>
+                          setShippingScope(
+                            e.target.value as
+                              | "local"
+                              | "national"
+                              | "international",
+                          )
+                        }
+                      >
+                        <option value="local">
+                          Solo local ({store.city || "mi ciudad"})
+                        </option>
+                        <option value="national">
+                          Nacional (todo{" "}
+                          {andeanCountries.find((c) => c.code === storeCountryCode)
+                            ?.name || storeCountryCode}
+                          )
+                        </option>
+                        <option value="international">
+                          Internacional (países seleccionados)
+                        </option>
+                      </select>
+                    </label>
+                    {shippingScope === "international" && (
+                      <fieldset className="shipping-countries-fieldset">
+                        <legend>Países donde realizas envíos</legend>
+                        <div className="shipping-countries-grid">
+                          {andeanCountries.map((c) => {
+                            const isOrigin = c.code === storeCountryCode;
+                            const checked =
+                              isOrigin || shippingCountries.includes(c.code);
+                            return (
+                              <label
+                                key={c.code}
+                                className={`shipping-country-chip${checked ? " is-checked" : ""}`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={isOrigin}
+                                  onChange={(e) => {
+                                    if (isOrigin) return;
+                                    setShippingCountries((current) =>
+                                      e.target.checked
+                                        ? [...new Set([...current, c.code])]
+                                        : current.filter((x) => x !== c.code),
+                                    );
+                                  }}
+                                />
+                                <span>
+                                  {c.name}
+                                  {isOrigin ? " (origen)" : ""}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </fieldset>
+                    )}
+                  </div>
                 </div>
 
                 <div

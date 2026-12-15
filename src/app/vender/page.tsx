@@ -7,6 +7,11 @@ import {
   Check,
   Crown,
   ArrowRight,
+  ChartNoAxesCombined,
+  Palette,
+  MapPin,
+  Headset,
+  Package,
 } from "lucide-react";
 export const metadata = { title: "Vende en Vendame" };
 export default function Page() {
@@ -62,6 +67,32 @@ export default function Page() {
             <p className="field-hint">
               Ideal para empezar a vender hoy sin comisiones ocultas ni pagos mensuales.
             </p>
+            <div className="vender-panel-preview" aria-hidden="true">
+              <div className="vender-preview-chrome">
+                <span />
+                <span />
+                <span />
+                <small>vendame · Panel Gratis</small>
+              </div>
+              <div className="vender-preview-body">
+                <div className="vender-preview-row">
+                  <span className="vender-preview-pill">
+                    <Package size={12} /> 4 / 6 productos
+                  </span>
+                  <span className="vender-preview-pill">Hasta 2 variantes</span>
+                </div>
+                <div className="vender-preview-mini-cards">
+                  <div>
+                    <strong>Catálogo público</strong>
+                    <span>Enlace y QR propios</span>
+                  </div>
+                  <div>
+                    <strong>Chat directo</strong>
+                    <span>Acuerda pago y entrega</span>
+                  </div>
+                </div>
+              </div>
+            </div>
             <ul className="vender-plan-list">
               <li>
                 <Check size={16} /> Hasta 6 productos activos en el catálogo
@@ -89,6 +120,48 @@ export default function Page() {
             <p className="field-hint">
               Personaliza tu marca, amplía tu catálogo y decide con métricas reales.
             </p>
+            <div className="vender-panel-preview is-pro" aria-hidden="true">
+              <div className="vender-preview-chrome">
+                <span />
+                <span />
+                <span />
+                <small>vendame · Panel Pro</small>
+              </div>
+              <div className="vender-preview-body">
+                <div className="vender-preview-banner-mock">
+                  <span className="vender-preview-logo-mock">
+                    <Store size={14} />
+                  </span>
+                  <div>
+                    <strong>Tu marca, tus colores</strong>
+                    <span>Banner, logo y tema 60-30-10</span>
+                  </div>
+                  <em>PRO</em>
+                </div>
+                <div className="vender-preview-row">
+                  <span className="vender-preview-pill is-pro">
+                    <Package size={12} /> 100 productos
+                  </span>
+                  <span className="vender-preview-pill is-pro">
+                    4 variantes
+                  </span>
+                  <span className="vender-preview-pill is-pro">
+                    <ChartNoAxesCombined size={12} /> Analítica
+                  </span>
+                </div>
+                <div className="vender-preview-pro-icons">
+                  <span>
+                    <Palette size={12} /> Identidad
+                  </span>
+                  <span>
+                    <MapPin size={12} /> Mapa recojo
+                  </span>
+                  <span>
+                    <Headset size={12} /> Soporte fijado
+                  </span>
+                </div>
+              </div>
+            </div>
             <ul className="vender-plan-list">
               <li>
                 <Check size={16} /> Hasta 100 productos activos y 4 variantes por producto
@@ -110,6 +183,133 @@ export default function Page() {
               <Link href="/pro" className="text-link">
                 Ver detalles del plan
               </Link>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section className="vender-showcase-section">
+        <div className="section-title">
+          <div>
+            <span className="eyebrow muted">MIRA CÓMO SE VE POR DENTRO</span>
+            <h2>Tu tienda pública y tus datos, antes de empezar</h2>
+          </div>
+        </div>
+        <div className="vender-showcase-grid">
+          <article className="vender-mock-card">
+            <div className="vender-mock-header">
+              <span className="vender-mock-tag">Plan Gratis</span>
+              <h3>Tienda lista en minutos</h3>
+              <p>
+                Tu catálogo limpio con hasta 6 productos activos, 2 variantes y
+                botón directo para conversar por chat.
+              </p>
+            </div>
+            <div className="vender-mock-screen" aria-hidden="true">
+              <div className="vender-mock-store-free">
+                <div className="vender-mock-store-head">
+                  <span className="vender-mock-avatar">T</span>
+                  <div>
+                    <strong>Tienda Local</strong>
+                    <span>La Paz · 4.9 ★ · 6 productos</span>
+                  </div>
+                </div>
+                <div className="vender-mock-products-row">
+                  <div>
+                    <i className="mock-img-box" />
+                    <strong>Bs 120</strong>
+                    <span>2 opciones</span>
+                  </div>
+                  <div>
+                    <i className="mock-img-box" />
+                    <strong>Bs 85</strong>
+                    <span>Nuevo</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article className="vender-mock-card is-pro">
+            <div className="vender-mock-header">
+              <span className="vender-mock-tag is-pro">Véndame Pro</span>
+              <h3>Tienda con identidad de marca</h3>
+              <p>
+                Banner personalizado, logo encuadrado, paleta de colores propia,
+                puntos de recojo en mapa, 100 productos y 4 variantes.
+              </p>
+            </div>
+            <div className="vender-mock-screen" aria-hidden="true">
+              <div className="vender-mock-store-pro">
+                <div className="vender-mock-pro-banner">
+                  <span className="vender-mock-avatar is-pro">M</span>
+                  <div>
+                    <strong>Marca Studio</strong>
+                    <span>Santa Cruz · 98% ventas exitosas</span>
+                  </div>
+                </div>
+                <div className="vender-mock-pro-strip">
+                  <span>
+                    <MapPin size={11} /> 3 puntos de recojo
+                  </span>
+                  <span>-20% OFERTA</span>
+                </div>
+                <div className="vender-mock-products-row">
+                  <div>
+                    <i className="mock-img-box is-pro" />
+                    <strong className="is-offer">Bs 199</strong>
+                    <span>4 opciones</span>
+                  </div>
+                  <div>
+                    <i className="mock-img-box is-pro" />
+                    <strong>Bs 340</strong>
+                    <span>Envío nacional</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article className="vender-mock-card is-pro">
+            <div className="vender-mock-header">
+              <span className="vender-mock-tag is-pro">Analítica Pro</span>
+              <h3>Decide con números reales</h3>
+              <p>
+                Consulta ingresos por mes o año, productos más vendidos,
+                clientes recurrentes y desempeño de entregas en un solo panel.
+              </p>
+            </div>
+            <div className="vender-mock-screen" aria-hidden="true">
+              <div className="vender-mock-analytics">
+                <div className="vender-mock-kpis">
+                  <div>
+                    <small>Ventas del mes</small>
+                    <strong>Bs 4.820</strong>
+                  </div>
+                  <div>
+                    <small>Tasa exitosa</small>
+                    <strong>96%</strong>
+                  </div>
+                  <div>
+                    <small>Recurrentes</small>
+                    <strong>38%</strong>
+                  </div>
+                </div>
+                <div className="vender-mock-bars">
+                  <span style={{ height: "42%" }} />
+                  <span style={{ height: "58%" }} />
+                  <span style={{ height: "49%" }} />
+                  <span style={{ height: "76%" }} />
+                  <span style={{ height: "68%" }} />
+                  <span style={{ height: "94%" }} className="is-peak" />
+                </div>
+                <div className="vender-mock-tabs-row">
+                  <span className="is-active">Resumen</span>
+                  <span>Productos</span>
+                  <span>Clientes</span>
+                  <span>Logística</span>
+                </div>
+              </div>
             </div>
           </article>
         </div>

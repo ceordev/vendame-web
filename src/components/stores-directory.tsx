@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Award,
@@ -11,6 +11,11 @@ import {
 } from "lucide-react";
 import { categories, categoryLabel, cities, type Store } from "@/lib/types";
 import { StoreCard } from "./store-card";
+import { useDeliveryLocation } from "./delivery-location";
+import {
+  countryNameByCode,
+  evaluateShippingCoverage,
+} from "@/lib/shipping-coverage";
 
 export function StoresDirectory({
   stores,
@@ -19,12 +24,28 @@ export function StoresDirectory({
   stores: Store[];
   error?: boolean;
 }) {
+  const { location: delivery } = useDeliveryLocation();
+  const [showAllRegions, setShowAllRegions] = useState(false);
+  useEffect(() => {
+    setShowAllRegions(false);
+  }, [delivery.countryCode, delivery.city]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("Todos");
   const [city, setCity] = useState(cities[0]);
   const [sort, setSort] = useState<"featured" | "rating" | "sales" | "name">(
     "featured",
   );
+
+  const regionalStores = useMemo(
+    () =>
+      stores.filter((s) => evaluateShippingCoverage(s, delivery).covered),
+    [stores, delivery],
+  );
+  const activeStores = showAllRegions ? stores : regionalStores;
+  const deliveryLabel =
+    delivery.city && delivery.city !== "Todas las ciudades"
+      ? `${delivery.city}, ${countryNameByCode(delivery.countryCode)}`
+      : countryNameByCode(delivery.countryCode);
 
   const hasFilters =
     Boolean(query.trim()) || category !== "Todos" || city !== cities[0];
@@ -41,11 +62,11 @@ export function StoresDirectory({
   }, [stores]);
 
   const topRated = useMemo(() => {
-    return [...stores]
+    return [...activeStores]
       .filter((s) => s.reviews > 0 && s.rating > 0)
       .sort((a, b) => b.rating - a.rating || b.reviews - a.reviews)
       .slice(0, 3);
-  }, [stores]);
+  }, [activeStores]);
 
   const featured = useMemo(() => {
     const score = (s: Store) =>
@@ -55,12 +76,12 @@ export function StoresDirectory({
       ((s.storeDiscountPercent || 0) > 0 ? 25 : 0) +
       Math.min(50, (s.totalSales || 0) * 5) +
       s.rating * 6;
-    return [...stores].sort((a, b) => score(b) - score(a)).slice(0, 3);
-  }, [stores]);
+    return [...activeStores].sort((a, b) => score(b) - score(a)).slice(0, 3);
+  }, [activeStores]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = stores.filter((s) => {
+    const list = activeStores.filter((s) => {
       if (category !== "Todos" && s.category !== category) return false;
       if (city !== cities[0] && s.city !== city) return false;
       if (q) {
@@ -87,7 +108,7 @@ export function StoresDirectory({
         ((b.storeDiscountPercent || 0) > 0 ? 15 : 0);
       return scoreB - scoreA;
     });
-  }, [stores, query, category, city, sort]);
+  }, [activeStores, query, category, city, sort]);
 
   function clearFilters() {
     setQuery("");
@@ -183,6 +204,40 @@ export function StoresDirectory({
         </div>
       )}
 
+      {showAllRegions && stores.length > regionalStores.length && (
+        <div className="regional-fallback-bar" role="status">
+          <span>
+            Mostrando tiendas de todos los países · Algunas no realizan envíos a{" "}
+            <strong>{deliveryLabel}</strong>.
+          </span>
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => setShowAllRegions(false)}
+          >
+            Filtrar solo mi zona
+          </button>
+        </div>
+      )}
+
+      {!showAllRegions && stores.length > 0 && !regionalStores.length ? (
+        <div className="empty-state regional-empty-state">
+          <MapPin size={36} />
+          <h3>Aún no hay tiendas con envío a {deliveryLabel}</h3>
+          <p>
+            Estamos expandiendo nuestra red en la región. Puedes explorar las
+            tiendas activas en otros países o cambiar tu ubicación de entrega.
+          </p>
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => setShowAllRegions(true)}
+          >
+            Ver tiendas de otros países ({stores.length})
+          </button>
+        </div>
+      ) : null}
+
       {!hasFilters && topRated.length > 0 && (
         <section className="stores-spotlight-section">
           <div className="section-title">
@@ -237,44 +292,46 @@ export function StoresDirectory({
         </section>
       )}
 
-      <section className="stores-all-section">
-        <div className="section-title">
-          <div>
-            <span className="eyebrow muted">DIRECTORIO COMPLETO</span>
-            <h2>
-              {hasFilters
-                ? `Resultados (${filtered.length})`
-                : `Todas las tiendas (${stores.length})`}
-            </h2>
+      {(showAllRegions || regionalStores.length > 0) && (
+        <section className="stores-all-section">
+          <div className="section-title">
+            <div>
+              <span className="eyebrow muted">DIRECTORIO COMPLETO</span>
+              <h2>
+                {hasFilters
+                  ? `Resultados (${filtered.length})`
+                  : `Todas las tiendas (${activeStores.length})`}
+              </h2>
+            </div>
+            {hasFilters && (
+              <button type="button" className="text-link" onClick={clearFilters}>
+                Limpiar filtros
+                <X size={15} />
+              </button>
+            )}
           </div>
-          {hasFilters && (
-            <button type="button" className="text-link" onClick={clearFilters}>
-              Limpiar filtros
-              <X size={15} />
-            </button>
+          {filtered.length ? (
+            <div className="store-grid-rich">
+              {filtered.map((s, i) => (
+                <StoreCard key={s.id} store={s} index={i} />
+              ))}
+            </div>
+          ) : (
+            <div className="empty-state">
+              <Search size={34} />
+              <h3>No encontramos tiendas con esos filtros</h3>
+              <p>Prueba otra categoría, ciudad o término de búsqueda.</p>
+              <button
+                type="button"
+                className="button primary"
+                onClick={clearFilters}
+              >
+                Ver todas las tiendas
+              </button>
+            </div>
           )}
-        </div>
-        {filtered.length ? (
-          <div className="store-grid-rich">
-            {filtered.map((s, i) => (
-              <StoreCard key={s.id} store={s} index={i} />
-            ))}
-          </div>
-        ) : (
-          <div className="empty-state">
-            <Search size={34} />
-            <h3>No encontramos tiendas con esos filtros</h3>
-            <p>Prueba otra categoría, ciudad o término de búsqueda.</p>
-            <button
-              type="button"
-              className="button primary"
-              onClick={clearFilters}
-            >
-              Ver todas las tiendas
-            </button>
-          </div>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   );
 }
