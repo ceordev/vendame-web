@@ -321,13 +321,33 @@ export function ProductDetail({
                 </button>
               </Tooltip>
             )}
-            <Tooltip label="Copiar enlace del producto">
+            <Tooltip label="Compartir producto">
               <button
+                type="button"
                 className="button outlined"
-                aria-label="Copiar enlace del producto"
+                aria-label="Compartir producto"
                 onClick={async () => {
+                  const url = window.location.href;
+                  const shareData = {
+                    title: p.title,
+                    text: `${p.title} (${money(variant?.price ?? p.price, p.store.currency)}) en Véndame`,
+                    url,
+                  };
+                  if (typeof navigator.share === "function") {
+                    try {
+                      await navigator.share(shareData);
+                      return;
+                    } catch (err) {
+                      if (
+                        err instanceof DOMException &&
+                        err.name === "AbortError"
+                      ) {
+                        return;
+                      }
+                    }
+                  }
                   try {
-                    await navigator.clipboard.writeText(window.location.href);
+                    await navigator.clipboard.writeText(url);
                     notice("Enlace del producto copiado");
                   } catch {
                     notice(
@@ -337,25 +357,6 @@ export function ProductDetail({
                 }}
               >
                 <Share2 size={18} />
-              </button>
-            </Tooltip>
-            <Tooltip label="Compartir por WhatsApp">
-              <button
-                type="button"
-                className="button outlined whatsapp-share-btn"
-                aria-label="Compartir por WhatsApp"
-                onClick={() => {
-                  const url = typeof window !== "undefined" ? window.location.href : "";
-                  const text = `Mira este producto en Véndame: ${p.title} (${money(variant?.price ?? p.price, p.store.currency)}) ${url}`;
-                  window.open(
-                    `https://wa.me/?text=${encodeURIComponent(text)}`,
-                    "_blank",
-                    "noopener,noreferrer",
-                  );
-                }}
-              >
-                <MessageCircle size={18} />
-                <span>WhatsApp</span>
               </button>
             </Tooltip>
           </div>
