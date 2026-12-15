@@ -12016,6 +12016,23 @@ body:has(.seller-workspace) .seller-global-footer {
   background: #dcfce7 !important;
   border-color: #86efac !important;
 }
+
+/* Prevent horizontal overflow on /producto/[id] in mobile */
+.detail-grid > * {
+  min-width: 0;
+}
+.detail-actions {
+  flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+  .detail-actions > .button:first-child {
+    flex: 1 1 100%;
+  }
+  .detail-actions .whatsapp-share-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
 .regional-fallback-bar {
   display: flex;
   align-items: center;
