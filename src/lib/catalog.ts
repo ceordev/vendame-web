@@ -1,7 +1,7 @@
 import { createServerSupabaseClient } from "./supabase-server";
 import { SupabaseConfigurationError } from "./env";
 import { unstable_cache } from "next/cache";
-import type { Catalog, Product, Store } from "./types";
+import type { Catalog, Product, Store, StorePickupPoint } from "./types";
 import {
   mapProduct,
   mapStore,
@@ -23,7 +23,11 @@ export async function enrichStores(stores: Record<string, unknown>[]) {
       const identity = data?.find(
         (row: { store_id: unknown }) => row.store_id === store.id,
       );
-      if (identity) store.public_display_name = identity.public_display_name;
+      if (identity) {
+        if (identity.public_display_name)
+          store.public_display_name = identity.public_display_name;
+        if (identity.legal_byline) store.legal_byline = identity.legal_byline;
+      }
     }
   }
 }
@@ -69,11 +73,15 @@ export async function queryCatalog(
           } as Record<string, string>
         )[filters.condition] || filters.condition,
       );
-    if (filters.q)
-      query = query.ilike(
-        "title",
-        `%${filters.q.replace(/[%_]/g, "").slice(0, 120)}%`,
-      );
+    if (filters.q) {
+      const safe = filters.q.replace(/[%_,(){}"]/g, "").slice(0, 120).trim();
+      if (safe) {
+        const tagToken = safe.toLowerCase();
+        query = query.or(
+          `title.ilike.%${safe}%,description.ilike.%${safe}%,category.ilike.%${safe}%,tags.cs.{${tagToken}}`,
+        );
+      }
+    }
     if (filters.max !== undefined && Number.isFinite(filters.max))
       query = query.lte("price", Math.max(0, filters.max));
     if (filters.storeId) query = query.eq("store_id", filters.storeId);
@@ -195,4 +203,34 @@ export async function getStorefrontAvailability(
     typeof data.name === "string"
     ? { status: data.status, name: data.name }
     : null;
+}
+export async function getStorePickupPoints(
+  storeId: string,
+): Promise<StorePickupPoint[]> {
+  if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(storeId)) return [];
+  try {
+    const { data, error } = await publicDatabase()
+      .from("store_pickup_points")
+      .select("id,name,city,address,latitude,longitude,instructions")
+      .eq("store_id", storeId)
+      .eq("is_active", true)
+      .order("created_at")
+      .abortSignal(AbortSignal.timeout(8000));
+    if (error || !Array.isArray(data)) return [];
+    return data.map((row) => ({
+      id: String(row.id),
+      name: String(row.name || ""),
+      city: String(row.city || ""),
+      address: String(row.address || ""),
+      latitude: Number.isFinite(Number(row.latitude))
+        ? Number(row.latitude)
+        : undefined,
+      longitude: Number.isFinite(Number(row.longitude))
+        ? Number(row.longitude)
+        : undefined,
+      instructions: String(row.instructions || "").trim() || undefined,
+    }));
+  } catch {
+    return [];
+  }
 }

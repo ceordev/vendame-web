@@ -1,17 +1,30 @@
+export type StorePickupPoint = {
+  id: string;
+  name: string;
+  city: string;
+  address: string;
+  latitude?: number;
+  longitude?: number;
+  instructions?: string;
+};
 export type Store = {
   id: string;
   name: string;
+  legalByline?: string;
+  category?: string;
   city: string;
   description: string;
   verified: boolean;
   rating: number;
   reviews: number;
+  totalSales?: number;
   logo?: string;
   banner?: string;
   currency: string;
   ownerId?: string;
   primaryColor?: string;
   accentColor?: string;
+  emphasisColor?: string;
   bannerPosition?: number;
   logoPositionX?: number;
   logoPositionY?: number;
@@ -25,6 +38,9 @@ export type Store = {
   tiktokUrl?: string;
   whatsappUrl?: string;
   websiteUrl?: string;
+  countryCode?: string;
+  storeDiscountPercent?: number;
+  storeDiscountKind?: "discount" | "offer";
 };
 export type Variant = {
   id: string;
@@ -48,11 +64,107 @@ export type Product = {
   unique?: boolean;
   images: string[];
   colors: string[];
+  tags?: string[];
   variants: Variant[];
   shipping: boolean;
   shippingCost: number;
+  discountPercent?: number;
+  discountKind?: "discount" | "offer";
+  rating?: number;
+  reviews?: number;
+  soldCount?: number;
   store: Store;
 };
+export type EffectiveDiscount = {
+  percent: number;
+  kind: "discount" | "offer";
+  originalPrice: number;
+  finalPrice: number;
+  fromStore: boolean;
+};
+export function getEffectiveDiscount(
+  product: Pick<Product, "price" | "variants" | "discountPercent" | "discountKind" | "store">,
+  basePrice?: number,
+): EffectiveDiscount | null {
+  const rawPrice =
+    basePrice !== undefined
+      ? basePrice
+      : product.variants.length
+        ? Math.min(...product.variants.map((v) => v.price))
+        : product.price;
+  const prodPct = Math.max(0, Math.min(90, Math.round(Number(product.discountPercent || 0))));
+  const storePct = Math.max(
+    0,
+    Math.min(90, Math.round(Number(product.store?.storeDiscountPercent || 0))),
+  );
+  const percent = prodPct > 0 ? prodPct : storePct;
+  if (percent <= 0 || !Number.isFinite(rawPrice) || rawPrice <= 0) return null;
+  const kind: "discount" | "offer" =
+    prodPct > 0
+      ? product.discountKind === "offer"
+        ? "offer"
+        : "discount"
+      : product.store?.storeDiscountKind === "offer"
+        ? "offer"
+        : "discount";
+  const finalPrice = Math.max(0.01, Math.round(rawPrice * (1 - percent / 100) * 100) / 100);
+  return {
+    percent,
+    kind,
+    originalPrice: rawPrice,
+    finalPrice,
+    fromStore: prodPct === 0 && storePct > 0,
+  };
+}
+export type AndeanCountry = {
+  code: string;
+  name: string;
+  flag: string;
+  cities: string[];
+};
+export const andeanCountries: AndeanCountry[] = [
+  {
+    code: "BO",
+    name: "Bolivia",
+    flag: "🇧🇴",
+    cities: [
+      "Todas las ciudades",
+      "La Paz / El Alto",
+      "Santa Cruz",
+      "Cochabamba",
+      "Tarija",
+      "Oruro",
+      "Sucre",
+      "Potosí",
+      "Beni",
+      "Pando",
+    ],
+  },
+  {
+    code: "PE",
+    name: "Perú",
+    flag: "🇵🇪",
+    cities: ["Todas las ciudades", "Lima", "Arequipa", "Cusco", "Trujillo", "Piura"],
+  },
+  {
+    code: "EC",
+    name: "Ecuador",
+    flag: "🇪🇨",
+    cities: ["Todas las ciudades", "Quito", "Guayaquil", "Cuenca"],
+  },
+  {
+    code: "CO",
+    name: "Colombia",
+    flag: "🇨🇴",
+    cities: ["Todas las ciudades", "Bogotá", "Medellín", "Cali", "Barranquilla"],
+  },
+  {
+    code: "CL",
+    name: "Chile",
+    flag: "🇨🇱",
+    cities: ["Todas las ciudades", "Santiago", "Valparaíso", "Concepción", "Antofagasta"],
+  },
+];
 export type Catalog = {
   products: Product[];
   mode: "live";

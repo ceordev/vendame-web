@@ -11,7 +11,13 @@ type Message = {
   image_url?: string;
   created_at: string;
 };
-export function ProSupport({ storeId }: { storeId: string }) {
+export function ProSupport({
+  storeId,
+  embedded = false,
+}: {
+  storeId: string;
+  embedded?: boolean;
+}) {
   const { user } = useShop();
   const [messages, setMessages] = useState<Message[]>([]),
     [conversation, setConversation] = useState("");
@@ -59,24 +65,53 @@ export function ProSupport({ storeId }: { storeId: string }) {
     return () => clearInterval(timer);
   }, [load]);
   return (
-    <section className="content-card form-stack">
-      <h2>Soporte prioritario</h2>
-      <p>
-        Conversa con el equipo de Vendame desde tu tienda Pro. No compartas
-        contraseñas ni códigos de acceso.
-      </p>
+    <section
+      className={
+        embedded
+          ? "pro-support-embedded"
+          : "content-card form-stack"
+      }
+    >
+      {!embedded && (
+        <>
+          <h2>Soporte prioritario</h2>
+          <p>
+            Conversa con el equipo de Vendame desde tu tienda Pro. No compartas
+            contraseñas ni códigos de acceso.
+          </p>
+        </>
+      )}
+      {embedded && (
+        <p className="pro-support-safety-note">
+          Canal directo con el equipo de Vendame para tu tienda Pro. No
+          compartas contraseñas ni códigos de acceso.
+        </p>
+      )}
       {error && (
         <p role="alert" className="field-error">
           {error}
-          <button className="text-link" onClick={() => void load()}>
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => void load()}
+          >
             Reintentar
           </button>
         </p>
       )}
       {loading ? (
-        <p role="status">Abriendo soporte…</p>
+        <p role="status" className={embedded ? "loading" : undefined}>
+          Abriendo soporte…
+        </p>
       ) : (
-        <div className="pro-support-messages" aria-label="Mensajes de soporte">
+        <div
+          className={
+            embedded
+              ? "pro-support-messages pro-support-messages-embedded"
+              : "pro-support-messages"
+          }
+          aria-label="Mensajes de soporte"
+        >
           {messages.length ? (
             messages.map((m) => (
               <article
@@ -94,12 +129,14 @@ export function ProSupport({ storeId }: { storeId: string }) {
               </article>
             ))
           ) : (
-            <p>Cuéntanos cómo podemos ayudarte.</p>
+            <p className="pro-support-empty">
+              Cuéntanos cómo podemos ayudarte.
+            </p>
           )}
         </div>
       )}
       <form
-        className="form-stack"
+        className={embedded ? "pro-support-composer" : "form-stack"}
         onSubmit={async (e) => {
           e.preventDefault();
           if (busy || !text.trim() || !conversation || !user) return;
@@ -128,10 +165,16 @@ export function ProSupport({ storeId }: { storeId: string }) {
         }}
       >
         <label>
-          Mensaje a soporte
+          <span className={embedded ? "sr-only" : undefined}>
+            Mensaje a soporte
+          </span>
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
+            placeholder={
+              embedded ? "Escribe tu mensaje para el equipo de Vendame…" : undefined
+            }
+            rows={embedded ? 2 : undefined}
             required
             maxLength={2000}
             disabled={busy || !conversation}

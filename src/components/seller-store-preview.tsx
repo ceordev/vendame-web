@@ -1,16 +1,60 @@
 "use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Store, MapPin, Eye } from "lucide-react";
 import { useSellerWorkspace } from "./seller-workspace";
 import { mapStore } from "@/lib/product-mapper";
-import { ProductImage, ProductPrice } from "./product-card";
+import { storeBrandStyle } from "@/lib/brand-palette";
+import { getSupabase } from "@/lib/supabase";
+import type { StorePickupPoint } from "@/lib/types";
 import { StorefrontDetails } from "./storefront-details";
+import { StorefrontCatalog } from "./storefront-catalog";
+
 export function SellerStorePreview() {
   const { store, products, loading, inventoryError, refresh } =
     useSellerWorkspace();
+  const [pickupPoints, setPickupPoints] = useState<StorePickupPoint[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!store?.id) {
+      setPickupPoints([]);
+      return;
+    }
+    void getSupabase()
+      ?.from("store_pickup_points")
+      .select("id,name,city,address,latitude,longitude,instructions")
+      .eq("store_id", store.id)
+      .eq("is_active", true)
+      .order("created_at")
+      .then(({ data }) => {
+        if (cancelled || !Array.isArray(data)) return;
+        setPickupPoints(
+          data.map((row) => ({
+            id: String(row.id),
+            name: String(row.name || ""),
+            city: String(row.city || ""),
+            address: String(row.address || ""),
+            latitude: Number.isFinite(Number(row.latitude))
+              ? Number(row.latitude)
+              : undefined,
+            longitude: Number.isFinite(Number(row.longitude))
+              ? Number(row.longitude)
+              : undefined,
+            instructions: String(row.instructions || "").trim() || undefined,
+          })),
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [store?.id]);
+
   if (loading || !store)
     return <p role="status">Preparando tu vista previa…</p>;
   const view = mapStore(store);
+  const brandStyle = storeBrandStyle(view);
+  const hasBrand = Object.keys(brandStyle).length > 0;
   return (
     <>
       <header className="seller-section-heading">
@@ -28,53 +72,60 @@ export function SellerStorePreview() {
         Vista previa privada. Los productos en revisión y la información de una
         tienda pendiente aún no están disponibles para compradores.
       </p>
-      <section className="seller-store-preview">
-        {view.banner && (
-          <img
-            className="public-store-banner"
-            src={view.banner}
-            alt={`Portada de ${view.name}`}
-            style={{
-              objectPosition: `center ${50 + Math.max(-1, Math.min(1, view.bannerPosition || 0)) * 50}%`,
-            }}
-          />
-        )}
-        <div
-          className="store-hero"
-          style={{
-            backgroundColor: view.accentColor,
-            borderTop: view.primaryColor
-              ? `4px solid ${view.primaryColor}`
-              : undefined,
-          }}
-        >
-          <span className="store-avatar">
-            {view.logo ? (
-              <img
-                src={view.logo}
-                alt=""
-                style={{
-                  objectPosition: `${50 + (view.logoPositionX || 0) * 50}% ${50 + (view.logoPositionY || 0) * 50}%`,
-                }}
-              />
-            ) : (
-              <Store size={40} />
-            )}
-          </span>
-          <div>
-            <h2>{view.name}</h2>
-            <p>{view.description}</p>
-            <small>
-              <MapPin size={14} />
-              {view.city}
-            </small>
+      <section
+        className={`seller-store-preview${hasBrand ? " branded-storefront" : ""}`}
+        style={brandStyle}
+      >
+        <header className="storefront-hero-banner">
+          {view.banner && (
+            <img
+              className="public-store-banner"
+              src={view.banner}
+              alt={`Portada de ${view.name}`}
+              style={{
+                objectPosition: `center ${50 + Math.max(-1, Math.min(1, view.bannerPosition || 0)) * 50}%`,
+              }}
+            />
+          )}
+          <div className="storefront-hero-scrim" aria-hidden="true" />
+          <div className="storefront-hero-overlay">
+            <span className="storefront-hero-logo">
+              {view.logo ? (
+                <img
+                  src={view.logo}
+                  alt=""
+                  style={{
+                    objectPosition: `${50 + (view.logoPositionX || 0) * 50}% ${50 + (view.logoPositionY || 0) * 50}%`,
+                  }}
+                />
+              ) : (
+                <Store size={38} />
+              )}
+            </span>
+            <div className="storefront-hero-identity">
+              <h2>{view.name}</h2>
+              {view.legalByline && (
+                <span className="storefront-legal-byline">
+                  {view.legalByline}
+                </span>
+              )}
+              <small>
+                <MapPin size={14} aria-hidden="true" />
+                {view.city}
+              </small>
+              {view.description && (
+                <p className="storefront-hero-description">
+                  {view.description}
+                </p>
+              )}
+            </div>
           </div>
-        </div>
-        <StorefrontDetails store={view} preview />
-        <div className="section-title">
-          <h2>Catálogo de mi tienda</h2>
-          <span>{products.length} productos</span>
-        </div>
+        </header>
+        <StorefrontDetails
+          store={view}
+          pickupPoints={pickupPoints}
+          preview
+        />
         {inventoryError && (
           <p className="form-status form-error" role="alert">
             {inventoryError}{" "}
@@ -83,43 +134,19 @@ export function SellerStorePreview() {
             </button>
           </p>
         )}
-        {products.length ? (
-          <div className="product-grid">
-            {products.map((product) => (
-              <article className="seller-preview-product" key={product.id}>
-                <ProductImage src={product.images[0]} alt={product.title} />
-                <div>
-                  <ProductPrice product={product} />
-                  <h3>{product.title}</h3>
-                  <small>
-                    {!product.visible
-                      ? "Oculto"
-                      : product.moderation === "approved"
-                        ? "Aprobado"
-                        : product.moderation === "rejected"
-                          ? "Rechazado"
-                          : "En revisión · Solo vista previa"}
-                  </small>
-                </div>
-              </article>
-            ))}
+        <StorefrontCatalog
+          storeId={view.id}
+          storeName={view.name}
+          initialProducts={products}
+          initialTotal={products.length}
+          preview
+        />
+        {!products.length && !inventoryError && (
+          <div className="seller-preview-empty-cta">
+            <Link className="button primary" href="/mi-tienda/productos/nuevo">
+              Crear mi primer producto
+            </Link>
           </div>
-        ) : (
-          !inventoryError && (
-            <div className="empty-state" data-empty-kind="catalog">
-              <h2>Tu tienda ya tiene un lugar, ahora añade tus productos</h2>
-              <p>
-                Cuando tengas publicaciones aprobadas, aparecerán en tu catálogo
-                público.
-              </p>
-              <Link
-                className="button primary"
-                href="/mi-tienda/productos/nuevo"
-              >
-                Crear mi primer producto
-              </Link>
-            </div>
-          )
         )}
       </section>
     </>

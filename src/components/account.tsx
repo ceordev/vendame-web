@@ -20,6 +20,10 @@ import {
 import { Profile } from "./profile";
 import { legalVersion } from "@/lib/legal";
 import { PasswordInput } from "./password-input";
+import {
+  formatRetryTime,
+  recordSessionPolicy,
+} from "@/lib/session-policy";
 export function Account() {
   const { user, ready, notice } = useShop();
   const router = useRouter();
@@ -36,6 +40,7 @@ export function Account() {
   const [fullName, setFullName] = useState("");
   const [city, setCity] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const registrationComplete =
     fullName.trim().length >= 3 &&
     fullName.trim().length <= 100 &&
@@ -117,8 +122,23 @@ export function Account() {
           router.push("/cuenta/verificar");
           return;
         }
+        recordSessionPolicy(false);
         notice("Tu cuenta está lista. Bienvenido a Vendame.");
       } else {
+        const lockCheck = await Promise.resolve(
+          db.rpc("check_login_lockout", { p_email: email }),
+        )
+          .then((res) => res.data as {
+            locked?: boolean;
+            retry_after_seconds?: number;
+          } | null)
+          .catch(() => null);
+        if (lockCheck?.locked) {
+          setError(
+            `Demasiados intentos fallidos. Por seguridad, intenta nuevamente en ${formatRetryTime(lockCheck.retry_after_seconds || 900)} o recupera tu contraseña.`,
+          );
+          return;
+        }
         const { error } = await db.auth.signInWithPassword({ email, password });
         if (error) {
           if (error.code === "email_not_confirmed") {
@@ -139,8 +159,36 @@ export function Account() {
             router.push("/cuenta/verificar");
             return;
           }
+          const failResult = await Promise.resolve(
+            db.rpc("record_login_failure", { p_email: email }),
+          )
+            .then((res) => res.data as {
+              locked?: boolean;
+              remaining_attempts?: number;
+              retry_after_seconds?: number;
+            } | null)
+            .catch(() => null);
+          if (failResult?.locked) {
+            setError(
+              `Alcanzaste el máximo de 5 intentos fallidos. Tu acceso quedó bloqueado temporalmente por ${formatRetryTime(failResult.retry_after_seconds || 900)}.`,
+            );
+            return;
+          }
+          const baseMessage = friendlyError(error);
+          if (
+            typeof failResult?.remaining_attempts === "number" &&
+            failResult.remaining_attempts > 0 &&
+            failResult.remaining_attempts <= 3
+          ) {
+            setError(
+              `${baseMessage} Te ${failResult.remaining_attempts === 1 ? "queda 1 intento" : `quedan ${failResult.remaining_attempts} intentos`} antes del bloqueo temporal.`,
+            );
+            return;
+          }
           throw error;
         }
+        recordSessionPolicy(rememberMe);
+        void Promise.resolve(db.rpc("clear_login_failures")).catch(() => {});
         notice("Qué gusto tenerte de vuelta");
       }
       const next = new URL(
@@ -347,13 +395,21 @@ export function Account() {
               </>
             )}
             {mode === "login" && (
-              <Link
-                href="/cuenta/recuperar"
-                className="text-link"
-                style={{ alignSelf: "end" }}
-              >
-                Olvidé mi contraseña
-              </Link>
+              <div className="auth-login-options">
+                <label className="check-label remember-check">
+                  <input
+                    type="checkbox"
+                    name="remember"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    disabled={busy}
+                  />
+                  <span>Recuérdame en este dispositivo</span>
+                </label>
+                <Link href="/cuenta/recuperar" className="text-link">
+                  Olvidé mi contraseña
+                </Link>
+              </div>
             )}
             {error && (
               <p role="alert" className="form-status form-error">

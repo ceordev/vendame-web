@@ -1,13 +1,16 @@
 import {
+  CheckCircle2,
+  Coins,
   Globe,
   Instagram,
-  MapPin,
+  Megaphone,
   MessageCircle,
-  Navigation,
   Facebook,
+  Star,
 } from "lucide-react";
-import type { Store } from "@/lib/types";
+import type { Store, StorePickupPoint } from "@/lib/types";
 import type { CSSProperties } from "react";
+import { StorefrontLocations } from "./storefront-locations";
 
 function safeExternalUrl(value?: string) {
   if (!value) return null;
@@ -26,21 +29,18 @@ const socialLinks = [
   ["facebookUrl", "Facebook", Facebook, "#1877F2"],
   ["tiktokUrl", "TikTok", Globe, "#111827"],
   ["whatsappUrl", "WhatsApp", MessageCircle, "#16A34A"],
-  ["websiteUrl", "Sitio web", Globe, "var(--primary)"],
+  ["websiteUrl", "Sitio web", Globe, "var(--store-on-accent, var(--primary))"],
 ] as const;
 
 export function StorefrontDetails({
   store,
+  pickupPoints = [],
   preview = false,
 }: {
   store: Store;
+  pickupPoints?: StorePickupPoint[];
   preview?: boolean;
 }) {
-  const physical =
-    ["physical", "hybrid"].includes(store.businessMode || "") &&
-    store.physicalAddress;
-  const hasCoordinates =
-    Number.isFinite(store.latitude) && Number.isFinite(store.longitude);
   const links = socialLinks.flatMap(([key, label, Icon, color]) => {
     const url = safeExternalUrl(
       store[key as keyof Store] as string | undefined,
@@ -51,44 +51,50 @@ export function StorefrontDetails({
     <div className="storefront-details">
       {store.publicStatus && (
         <div className="store-public-status" role="status">
-          <span>✦</span>
-          {store.publicStatus}
+          <Megaphone
+            size={17}
+            className="store-status-icon"
+            aria-hidden="true"
+          />
+          <span>{store.publicStatus}</span>
         </div>
       )}
-      {physical && (
-        <section className="storefront-info-card">
-          <h3>
-            <MapPin size={18} /> Ubicación de la tienda
-          </h3>
-          <div className="storefront-location-row">
-            <div>
-              <strong>Local físico</strong>
-              <p>{store.physicalAddress}</p>
-              <small>{store.city}</small>
-            </div>
-            {hasCoordinates && (
-              <a
-                className="text-link"
-                href={`https://www.google.com/maps/search/?api=1&query=${store.latitude},${store.longitude}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Navigation size={15} /> Ver mapa
-              </a>
-            )}
+
+      <div className="storefront-meta-row">
+        <div
+          className="storefront-reputation storefront-reputation-grid"
+          aria-label="Reputación de la tienda"
+        >
+          <div className="storefront-metric-tile">
+            <Star size={17} aria-hidden="true" />
+            <strong>
+              {store.reviews > 0 ? `${store.rating.toFixed(1)} ★` : "—"}
+            </strong>
+            <span>
+              {store.reviews > 0
+                ? `${store.reviews} opiniones`
+                : "Sin calificaciones"}
+            </span>
           </div>
-        </section>
-      )}
-      <div className="storefront-reputation">
-        <span>
-          {store.reviews
-            ? `★ ${store.rating.toFixed(1)} · ${store.reviews} calificaciones`
-            : "Aún no tiene calificaciones"}
-        </span>
-        <span>
-          Moneda del catálogo: <strong>{store.currency}</strong>
-        </span>
+          <div className="storefront-metric-tile">
+            <CheckCircle2 size={17} aria-hidden="true" />
+            <strong>{store.totalSales ?? 0}</strong>
+            <span>Ventas exitosas</span>
+          </div>
+          <div className="storefront-metric-tile">
+            <Coins size={17} aria-hidden="true" />
+            <strong>{store.currency}</strong>
+            <span>Moneda</span>
+          </div>
+        </div>
+
+        <StorefrontLocations
+          store={store}
+          pickupPoints={pickupPoints}
+          preview={preview}
+        />
       </div>
+
       {links.length > 0 && (
         <nav
           className="storefront-socials"
@@ -102,16 +108,11 @@ export function StorefrontDetails({
               rel="noopener noreferrer"
               style={{ "--social-color": color } as CSSProperties}
             >
-              <Icon size={17} />
+              <Icon size={16} />
               <span>{label}</span>
             </a>
           ))}
         </nav>
-      )}
-      {!preview && !physical && (
-        <p className="field-hint storefront-mode">
-          Tienda virtual · Atención y entregas coordinadas por chat.
-        </p>
       )}
     </div>
   );

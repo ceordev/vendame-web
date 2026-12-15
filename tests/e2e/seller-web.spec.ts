@@ -157,7 +157,43 @@ for (const expired of [false, true])
     ).toBeFalsy();
   });
 
-test("subscribed sellers can use analytics, branding, pickup points and support", async ({
+test("free sellers see locked Pro subsections inside Presentación and no pinned support chat", async ({
+  page,
+  request,
+}) => {
+  await request.post(`${backend}/__control`, {
+    data: { role: "seller", proActive: false },
+  });
+  await login(page);
+  await page.goto("/mi-tienda/presentacion?tab=identity");
+  await expect(
+    page.getByRole("heading", {
+      name: "Personaliza la identidad visual de tu tienda",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Activar Vendame Pro" }),
+  ).toBeVisible();
+
+  await page.goto("/mi-tienda/presentacion?tab=location");
+  await expect(
+    page.locator("#puntos-de-recojo").getByRole("heading", {
+      name: "Puntos de recojo",
+    }),
+  ).toBeVisible();
+  await expect(
+    page
+      .locator("#puntos-de-recojo")
+      .getByRole("link", { name: "Activar Vendame Pro" }),
+  ).toBeVisible();
+
+  await page.goto("/mi-tienda/mensajes");
+  await expect(
+    page.getByRole("button", { name: /Soporte prioritario/ }),
+  ).toHaveCount(0);
+});
+
+test("subscribed sellers can use shortcuts and integrated Pro tools across store sections", async ({
   page,
   request,
 }) => {
@@ -167,24 +203,54 @@ test("subscribed sellers can use analytics, branding, pickup points and support"
   await login(page);
   await page.goto("/pro/herramientas");
   await expect(
+    page.getByRole("heading", { name: "Accesos directos Pro" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: /Analítica comercial/ }).click();
+  await expect(
     page.getByRole("heading", { name: "Rendimiento comercial" }),
   ).toBeVisible();
-  await expect(page.getByText("3", { exact: true })).toBeVisible();
-  await page
-    .getByRole("button", { name: "Identidad de tienda", exact: true })
-    .click();
+  await expect(page.getByText("3 ventas analizadas")).toBeVisible();
+  await page.getByRole("button", { name: "Productos", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Rendimiento de productos" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Top productos" })).toBeVisible();
+  await page.getByRole("button", { name: "Clientes", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Clientes de mayor valor" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Logística", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Logística y cobertura" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Métodos de entrega" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Marketing", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Marketing · Próximamente" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Embudo de productos y conversión"),
+  ).toBeVisible();
+
+  await page.goto("/mi-tienda/presentacion?tab=identity");
+  await expect(
+    page.getByRole("button", { name: "Guardar cambios", exact: true }),
+  ).toHaveCount(1);
   await page
     .getByLabel("Nombre de la tienda", { exact: true })
     .fill("Tienda renovada");
   await page
-    .getByRole("button", { name: "Guardar identidad Pro", exact: true })
+    .getByRole("button", { name: "Guardar cambios", exact: true })
     .click();
   await expect(
-    page.getByText("Identidad de tu tienda actualizada.", { exact: true }),
+    page
+      .locator("#contenido")
+      .getByText("Presentación de tu tienda actualizada.", { exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Puntos de recojo", exact: true })
-    .click();
+
+  await page.goto("/mi-tienda/presentacion?tab=location");
   await page.getByLabel("Nombre", { exact: true }).fill("Punto Centro");
   await page.getByLabel("Ciudad", { exact: true }).fill("La Paz");
   await page.getByLabel("Dirección", { exact: true }).fill("Calle Central 123");
@@ -194,9 +260,9 @@ test("subscribed sellers can use analytics, branding, pickup points and support"
     .getByRole("button", { name: "Guardar punto", exact: true })
     .click();
   await expect(page.getByText("Punto Centro", { exact: true })).toBeVisible();
-  await page
-    .getByRole("button", { name: "Soporte prioritario", exact: true })
-    .click();
+
+  await page.goto("/mi-tienda/mensajes");
+  await page.getByRole("button", { name: /Soporte prioritario/ }).click();
   await page
     .getByLabel("Mensaje a soporte", { exact: true })
     .fill("Necesito ayuda con mi tienda.");
@@ -216,10 +282,7 @@ test("an expired subscription blocks subsequent Pro writes", async ({
     data: { role: "seller", proActive: true },
   });
   await login(page);
-  await page.goto("/pro/herramientas");
-  await page
-    .getByRole("button", { name: "Identidad de tienda", exact: true })
-    .click();
+  await page.goto("/mi-tienda/presentacion?tab=identity");
   await expect(
     page.getByLabel("Nombre de la tienda", { exact: true }),
   ).toBeVisible();
@@ -227,7 +290,7 @@ test("an expired subscription blocks subsequent Pro writes", async ({
     data: { role: "seller", proActive: false },
   });
   await page
-    .getByRole("button", { name: "Guardar identidad Pro", exact: true })
+    .getByRole("button", { name: "Guardar cambios", exact: true })
     .click();
   await expect(page.locator(".field-error[role=alert]")).toBeVisible();
   const state = await (await request.get(`${backend}/__control`)).json();

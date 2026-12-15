@@ -19,18 +19,15 @@ import {
   Eye,
   ChartNoAxesCombined,
   ArrowUpRight,
-  Menu,
-  X,
   Store,
   Crown,
   Wallet,
-  RefreshCw,
 } from "lucide-react";
 import { useShop } from "./providers";
-import { Tooltip } from "./tooltip";
 import { UnreadBadge } from "./message-indicator";
 import { getSupabase } from "@/lib/supabase";
 import { mapProduct, productSelect, storeSelect } from "@/lib/product-mapper";
+import { proIsActive, type ProAccess } from "@/lib/pro-access";
 import type { Product } from "@/lib/types";
 export type OwnStore = {
   id: string;
@@ -51,12 +48,30 @@ export type OwnStore = {
   tiktok_url?: string;
   whatsapp_url?: string;
   website_url?: string;
+  logo_url?: string;
+  banner_url?: string;
+  brand_primary_color?: string;
+  brand_accent_color?: string;
+  brand_emphasis_color?: string;
+  banner_position_y?: number;
+  logo_position_x?: number;
+  logo_position_y?: number;
+  public_display_name?: string;
+  legal_byline?: string;
   [key: string]: unknown;
 };
 type Workspace = {
   store: OwnStore | null;
   products: Product[];
-  quota: { limit: number; used: number; remaining: number } | null;
+  quota: {
+    limit: number;
+    used: number;
+    remaining: number;
+    variant_limit?: number;
+  } | null;
+  proAccess: ProAccess | null;
+  isPro: boolean;
+  proLoading: boolean;
   loading: boolean;
   error: string;
   inventoryError: string;
@@ -87,6 +102,8 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
   const [store, setStore] = useState<OwnStore | null>(null),
     [products, setProducts] = useState<Product[]>([]),
     [quota, setQuota] = useState<Workspace["quota"]>(null),
+    [proAccess, setProAccess] = useState<ProAccess | null>(null),
+    [proLoading, setProLoading] = useState(true),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [inventoryError, setInventoryError] = useState(""),
@@ -100,33 +117,62 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
       setStore(null);
       setProducts([]);
       setQuota(null);
+      setProAccess(null);
+      setProLoading(false);
       setLoading(false);
       return;
     }
     setLoading(true);
+    setProLoading(true);
     try {
       const db = getSupabase()!;
-      const result = await db
-        .from("stores")
-        .select(`${storeSelect},status`)
-        .eq("owner_id", user.id)
-        .maybeSingle();
+      const [result, proResult] = await Promise.all([
+        db
+          .from("stores")
+          .select(`${storeSelect},status`)
+          .eq("owner_id", user.id)
+          .maybeSingle(),
+        db.rpc("get_my_seller_pro_access"),
+      ]);
       if (result.error) throw result.error;
       if (version !== generation.current) return;
       setStore(result.data as OwnStore | null);
+      setProAccess(proResult.error ? null : (proResult.data as ProAccess | null));
+      setProLoading(false);
       setProducts([]);
       setQuota(null);
       if (result.data) {
-        const [inventory, cup] = await Promise.all([
+        const ownStoreId = result.data.id;
+        const [inventory, cup, identities] = await Promise.all([
           db
             .from("products")
             .select(productSelect)
-            .eq("store_id", result.data.id)
+            .eq("store_id", ownStoreId)
             .order("created_at", { ascending: false })
             .limit(1000),
           db.rpc("get_my_product_quota"),
+          db.rpc("get_public_store_identities", {
+            p_store_ids: [ownStoreId],
+          }),
         ]);
         if (version !== generation.current) return;
+        const identity = Array.isArray(identities.data)
+          ? identities.data.find(
+              (row: { store_id?: string }) => row.store_id === ownStoreId,
+            )
+          : null;
+        if (identity) {
+          setStore((current) =>
+            current
+              ? {
+                  ...current,
+                  public_display_name:
+                    identity.public_display_name || current.public_display_name,
+                  legal_byline: identity.legal_byline || current.legal_byline,
+                }
+              : current,
+          );
+        }
         if (inventory.error || cup.error)
           setInventoryError(
             "No se pudo actualizar el inventario. Vuelve a consultar antes de publicar.",
@@ -140,12 +186,24 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
         if (!cup.error) setQuota(cup.data);
       }
     } catch {
-      if (version === generation.current)
+      if (version === generation.current) {
+        setProAccess(null);
+        setProLoading(false);
         setError("No se pudo cargar tu espacio de tienda. Intenta nuevamente.");
+      }
     } finally {
       if (version === generation.current) setLoading(false);
     }
   }, [user]);
+  useEffect(() => {
+    if (!proAccess?.ends_at) return;
+    const delay = Math.min(
+      Math.max(0, Date.parse(proAccess.ends_at) - Date.now()),
+      2147483647,
+    );
+    const timer = setTimeout(() => setProAccess(null), delay);
+    return () => clearTimeout(timer);
+  }, [proAccess]);
   useEffect(() => {
     if (ready) void refresh();
     return () => {
@@ -153,39 +211,38 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
     };
   }, [ready, refresh]);
   useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    const onToggle = () => setOpen((v) => !v);
+    window.addEventListener("vendame:toggle-seller-menu", onToggle);
+    return () =>
+      window.removeEventListener("vendame:toggle-seller-menu", onToggle);
+  }, []);
   const own = store?.owner_id === user?.id ? store : null;
+  const activePro = own ? proIsActive(proAccess) : false;
   const value = {
     store: own,
     products: own ? products : [],
     quota: own ? quota : null,
+    proAccess: own ? proAccess : null,
+    isPro: activePro,
+    proLoading: !ready || proLoading,
     loading: !ready || loading,
     error,
     inventoryError,
     refresh,
   };
-  const section =
-    navigation.find(([href]) =>
-      href === "/mi-tienda" ? pathname === href : pathname.startsWith(href),
-    )?.[1] || "Mi tienda";
   return (
     <Context.Provider value={value}>
       {own ? (
         <div className="seller-workspace">
-          <div className="seller-mobile-bar">
-            <span>{section}</span>
+          {open && (
             <button
               type="button"
-              className="button outlined"
-              aria-label={
-                open ? "Cerrar menú de tienda" : "Abrir menú de tienda"
-              }
-              aria-expanded={open}
-              aria-controls="seller-sidebar"
-              onClick={() => setOpen((value) => !value)}
-            >
-              {open ? <X size={18} /> : <Menu size={18} />}Menú de tienda
-            </button>
-          </div>
+              className="seller-sidebar-backdrop"
+              aria-label="Cerrar menú de tienda"
+              onClick={() => setOpen(false)}
+            />
+          )}
           <aside
             id="seller-sidebar"
             className={`seller-sidebar ${open ? "is-open" : ""}`}
@@ -195,7 +252,15 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
                 <Store size={25} />
               </span>
               <div>
-                <small>MI ESPACIO DE VENTA</small>
+                <div className="seller-identity-eyebrow">
+                  <small>MI ESPACIO DE VENTA</small>
+                  {activePro && (
+                    <span className="pro-pill">
+                      <Crown size={11} aria-hidden="true" />
+                      Pro
+                    </span>
+                  )}
+                </div>
                 <strong>{own.name}</strong>
                 <p>{own.city}</p>
                 <p>Moneda del catálogo: {own.currency_code}</p>
@@ -232,32 +297,6 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
             </div>
           </aside>
           <div className="seller-workspace-main">
-            <div className="seller-workspace-top">
-              <div>
-                <small>PANEL DE TIENDA</small>
-                <span>{section}</span>
-              </div>
-              <div className="seller-workspace-actions">
-                <Tooltip label="Actualizar panel">
-                  <button
-                    type="button"
-                    className="button outlined"
-                    aria-label="Actualizar panel"
-                    disabled={loading}
-                    onClick={() => void refresh()}
-                  >
-                    <RefreshCw size={16} />
-                  </button>
-                </Tooltip>
-                <Link
-                  href="/mi-tienda/productos/nuevo"
-                  className="button primary"
-                >
-                  <Package size={16} />
-                  Crear producto
-                </Link>
-              </div>
-            </div>
             {own.status !== "active" && (
               <div className="seller-status-notice" role="status">
                 <strong>

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import {
   categories,
   categoryLabel,
@@ -13,14 +14,19 @@ import { useShop } from "./providers";
 export function ProductEditor({
   storeId,
   product,
+  variantLimit,
+  isPro = false,
   onSaved,
   onCancel,
 }: {
   storeId: string;
   product?: Product;
+  variantLimit?: number;
+  isPro?: boolean;
   onSaved: () => void;
   onCancel: () => void;
 }) {
+  const maxVariants = Math.max(1, variantLimit ?? (isPro ? 4 : 2));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [images, setImages] = useState(product?.images || []);
@@ -61,6 +67,20 @@ export function ProductEditor({
           .split(",")
           .map((x) => x.trim())
           .filter(Boolean),
+        tags: [
+          ...new Set(
+            String(form.get("tags") || "")
+              .split(",")
+              .map((x) => x.trim().toLowerCase())
+              .filter((x) => x.length >= 2),
+          ),
+        ].slice(0, 10),
+        discount_percent: Math.max(
+          0,
+          Math.min(90, Math.round(Number(form.get("discount_percent") || 0))),
+        ),
+        discount_kind:
+          String(form.get("discount_kind")) === "offer" ? "offer" : "discount",
       };
       if (
         !Number.isFinite(payload.price) ||
@@ -224,7 +244,35 @@ export function ProductEditor({
                 required
               />
             </label>
+            <label>
+              Descuento en este producto (%)
+              <input
+                name="discount_percent"
+                type="number"
+                min="0"
+                max="90"
+                step="1"
+                defaultValue={product?.discountPercent ?? 0}
+              />
+            </label>
+            <label>
+              Cómo mostrarlo
+              <select
+                name="discount_kind"
+                defaultValue={product?.discountKind || "discount"}
+              >
+                <option value="discount">
+                  Descuento (precio tachado + reputación)
+                </option>
+                <option value="offer">
+                  Oferta (precio tachado + etiqueta roja -%)
+                </option>
+              </select>
+            </label>
           </div>
+          <p className="field-hint">
+            Si lo dejas en 0%, se usará el descuento global de tu tienda si tienes uno activo.
+          </p>
           <label>
             Colores disponibles (separados por coma)
             <input
@@ -233,6 +281,18 @@ export function ProductEditor({
               maxLength={300}
             />
           </label>
+          <label>
+            Etiquetas de búsqueda (opcional, separadas por coma)
+            <input
+              name="tags"
+              defaultValue={product?.tags?.join(", ")}
+              placeholder="Ej. laptop, gamer, hp, 16gb, mochila"
+              maxLength={300}
+            />
+          </label>
+          <p className="field-hint">
+            Hasta 10 palabras clave para que encuentren tu producto aunque busquen sinónimos o marca.
+          </p>
           <label>
             Fotografías (hasta 4 en total)
             <input
@@ -293,8 +353,8 @@ export function ProductEditor({
           </label>
           <h3>Variantes</h3>
           <p className="field-hint">
-            Hasta 3 opciones con precio y stock propios. Cuando hay variantes,
-            su inventario se suma para calcular el total.
+            Hasta {maxVariants} opciones con precio y stock propios en tu plan.
+            Cuando hay variantes, su inventario se suma para calcular el total.
           </p>
           {variants.map((variant, index) => (
             <div className="variant-editor" key={variant.id || index}>
@@ -386,7 +446,7 @@ export function ProductEditor({
           ))}
           <button
             type="button"
-            disabled={variants.length >= 3}
+            disabled={variants.length >= maxVariants}
             className="button outlined"
             onClick={() =>
               setVariants([
@@ -401,8 +461,17 @@ export function ProductEditor({
               ])
             }
           >
-            Añadir variante
+            Añadir variante ({variants.length}/{maxVariants})
           </button>
+          {!isPro && variants.length >= maxVariants && (
+            <p className="field-hint">
+              Alcanzaste el límite de variantes del plan Gratis.{" "}
+              <Link href="/mi-tienda/suscripcion" className="text-link">
+                Activa Vendame Pro
+              </Link>{" "}
+              para habilitar hasta 4 variantes por producto.
+            </p>
+          )}
         </fieldset>
         {error && (
           <p className="form-status form-error" role="alert">

@@ -13,6 +13,11 @@ import { mapProduct, productSelect } from "@/lib/product-mapper";
 import type { CartItem, Product, Variant } from "@/lib/types";
 import { Check, X } from "lucide-react";
 import { useMessageNotifications } from "@/lib/use-message-notifications";
+import {
+  clearSessionPolicy,
+  ensureSessionPolicy,
+  isSessionPolicyExpired,
+} from "@/lib/session-policy";
 const guestKey = "vendame-guest-cart";
 const uuid = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 function readGuest(): CartItem[] {
@@ -40,6 +45,7 @@ function saveGuest(items: CartItem[]) {
 }
 type State = {
   user: User | null;
+  hasStore: boolean;
   ready: boolean;
   cartReady: boolean;
   cartError: string;
@@ -68,7 +74,32 @@ export function useShop() {
 }
 export function Providers({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [hasStore, setHasStore] = useState(false);
   const messageNotifications = useMessageNotifications(user?.id);
+  useEffect(() => {
+    if (!user?.id) {
+      setHasStore(false);
+      return;
+    }
+    let active = true;
+    const db = getSupabase();
+    if (!db) return;
+    void (async () => {
+      try {
+        const { data } = await db
+          .from("stores")
+          .select("id")
+          .eq("owner_id", user.id)
+          .maybeSingle();
+        if (active) setHasStore(Boolean(data?.id));
+      } catch {
+        if (active) setHasStore(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
   const [ready, setReady] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartReady, setCartReady] = useState(false);
@@ -211,14 +242,59 @@ export function Providers({ children }: { children: React.ReactNode }) {
       setReady(true);
       return;
     }
-    const { data } = db.auth.onAuthStateChange((_event, session) => {
-      const next = session?.user || null;
-      currentUser.current = next?.id || null;
-      setUser((previous) => (previous?.id === next?.id ? previous : next));
+    const enforceExpiry = async (hasSession: boolean) => {
+      if (!hasSession) return false;
+      ensureSessionPolicy();
+      if (isSessionPolicyExpired()) {
+        clearSessionPolicy();
+        currentUser.current = null;
+        setUser(null);
+        await db.auth.signOut().catch(() => {});
+        notice("Tu sesión expiró por seguridad. Vuelve a iniciar sesión.");
+        return true;
+      }
+      return false;
+    };
+    const { data } = db.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") {
+        clearSessionPolicy();
+        currentUser.current = null;
+        setUser(null);
+        setReady(true);
+        return;
+      }
+      if (session?.user) {
+        void enforceExpiry(true).then((expired) => {
+          if (expired) {
+            setReady(true);
+            return;
+          }
+          const next = session.user;
+          currentUser.current = next.id;
+          setUser((previous) => (previous?.id === next.id ? previous : next));
+          setReady(true);
+        });
+        return;
+      }
+      currentUser.current = null;
+      setUser(null);
       setReady(true);
     });
-    return () => data.subscription.unsubscribe();
-  }, []);
+    const checkNow = () => {
+      if (currentUser.current && isSessionPolicyExpired()) {
+        void enforceExpiry(true);
+      }
+    };
+    const timer = window.setInterval(checkNow, 60_000);
+    window.addEventListener("focus", checkNow);
+    document.addEventListener("visibilitychange", checkNow);
+    return () => {
+      data.subscription.unsubscribe();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", checkNow);
+      document.removeEventListener("visibilitychange", checkNow);
+    };
+  }, [notice]);
   useEffect(() => {
     if (!ready) return;
     let active = true;
@@ -435,6 +511,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <Context.Provider
       value={{
         user,
+        hasStore,
         ready,
         cartReady,
         cartError,

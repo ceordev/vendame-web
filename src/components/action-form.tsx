@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { Dialog } from "./dialog";
 import { ChoiceGroup } from "./choice-group";
@@ -27,6 +27,9 @@ type ActionFormProps = {
   onSubmit: (form: FormData) => Promise<void>;
   disabled?: boolean;
   presentation?: "disclosure" | "dialog";
+  triggerVariant?: "default" | "compact";
+  triggerLabel?: string;
+  triggerIcon?: ReactNode;
 };
 export function ActionForm({
   title,
@@ -36,6 +39,9 @@ export function ActionForm({
   onSubmit,
   disabled = false,
   presentation = "disclosure",
+  triggerVariant = "default",
+  triggerLabel,
+  triggerIcon,
 }: ActionFormProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -215,11 +221,22 @@ export function ActionForm({
   );
   if (presentation === "dialog")
     return (
-      <div className="workflow-action workflow-launch">
+      <div
+        className={
+          triggerVariant === "compact"
+            ? "workflow-action-compact"
+            : "workflow-action workflow-launch"
+        }
+      >
         <button
           type="button"
-          className="workflow-trigger"
+          className={
+            triggerVariant === "compact"
+              ? "workflow-trigger-compact"
+              : "workflow-trigger"
+          }
           aria-haspopup="dialog"
+          aria-label={title}
           disabled={disabled}
           onClick={() => {
             setConfirmed(false);
@@ -227,10 +244,13 @@ export function ActionForm({
             setOpen(true);
           }}
         >
-          <span>{title}</span>
-          <ArrowRight size={20} aria-hidden="true" />
+          {triggerIcon}
+          <span>{triggerLabel || title}</span>
+          {triggerVariant !== "compact" && (
+            <ArrowRight size={20} aria-hidden="true" />
+          )}
         </button>
-        {description && <p>{description}</p>}
+        {triggerVariant !== "compact" && description && <p>{description}</p>}
         <Dialog
           open={open}
           onClose={() => setOpen(false)}

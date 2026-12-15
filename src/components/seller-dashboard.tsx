@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -12,16 +12,25 @@ import {
   MessageCircle,
   ShoppingBag,
   CheckCircle2,
+  Crown,
+  Lock,
+  MapPin,
+  Palette,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { money, currencyName } from "@/lib/types";
+import { requirePro } from "@/lib/pro-access";
+import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
 import { useShop } from "./providers";
 import { useSellerWorkspace } from "./seller-workspace";
 import { ProductImage } from "./product-card";
 import { ProductEditor } from "./product-editor";
+import { StoreDiscountCard } from "./store-discount-card";
 import { SellerOnboarding } from "./seller-onboarding";
 import { StoreShare } from "./store-share";
 import { SellerOperationSummary } from "./seller-operation-summary";
+import { ProIdentityPanel } from "./pro-store-editor";
+import { ProPickupPoints } from "./pro-pickup-points";
 import {
   StoreLocationPicker,
   type StoreLocation,
@@ -29,9 +38,11 @@ import {
 export function SellerDashboard({
   section = "overview",
   startNew = false,
+  initialTab = "general",
 }: {
   section?: "overview" | "products" | "share" | "profile";
   startNew?: boolean;
+  initialTab?: "general" | "identity" | "location" | "contact";
 }) {
   const { user, ready, notice } = useShop();
   const router = useRouter();
@@ -39,6 +50,8 @@ export function SellerDashboard({
     store,
     products,
     quota,
+    isPro,
+    proLoading,
     loading,
     error,
     inventoryError,
@@ -48,9 +61,14 @@ export function SellerDashboard({
     (typeof products)[number] | null | undefined
   >(startNew ? null : undefined);
   const [busy, setBusy] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [saveError, setSaveError] = useState("");
   const [presentationTab, setPresentationTab] = useState<
     "general" | "identity" | "location" | "contact"
-  >("general");
+  >(initialTab);
+  useEffect(() => {
+    setPresentationTab(initialTab);
+  }, [initialTab]);
   const [address, setAddress] = useState(store?.physical_address || "");
   const [location, setLocation] = useState<StoreLocation | null>(
     typeof store?.latitude === "number" && typeof store?.longitude === "number"
@@ -59,44 +77,120 @@ export function SellerDashboard({
   );
   async function saveStore(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!store) return;
+    if (!store || busy) return;
     const form = new FormData(event.currentTarget);
     if (address.trim() && !location) {
-      notice("Marca la ubicación de tu local antes de guardar la dirección.");
+      const msg =
+        "Marca la ubicación de tu local antes de guardar la dirección.";
+      setSaveError(msg);
+      notice(msg);
       return;
     }
     setBusy(true);
+    setSaveError("");
+    setSaveMessage("");
+    const uploads: { image: UploadedImage; kind: "profiles" | "products" }[] =
+      [];
+    let saved = false;
     try {
       const value = (name: string) =>
         String(form.get(name) || "").trim() || null;
-      const { error } = await getSupabase()!.rpc("update_my_store_profile", {
-        p_description: value("description"),
-        p_public_status: value("public_status"),
-        p_instagram_url: value("instagram"),
-        p_facebook_url: value("facebook"),
-        p_tiktok_url: value("tiktok"),
-        p_whatsapp_url: value("whatsapp"),
-        p_website_url: value("website"),
-        p_business_mode: value("address") ? "hybrid" : "virtual",
-        p_physical_address: value("address"),
-        p_latitude: value("address") ? location!.latitude : null,
-        p_longitude: value("address") ? location!.longitude : null,
-      });
-      if (error) throw error;
-      notice("Presentación de tu tienda actualizada");
-
+      if (isPro) {
+        await requirePro();
+        let logoUrl = store.logo_url || null;
+        let bannerUrl = store.banner_url || null;
+        for (const kind of ["logo", "banner"] as const) {
+          const file = form.get(kind) as File | null;
+          if (file?.size) {
+            const mediaKind = kind === "logo" ? "profiles" : "products";
+            const image = await uploadImage(file, mediaKind);
+            uploads.push({ image, kind: mediaKind });
+            if (kind === "logo") logoUrl = image.url;
+            else bannerUrl = image.url;
+          }
+        }
+        const { error: rpcError } = await getSupabase()!.rpc(
+          "update_my_store_pro_profile",
+          {
+            p_name: value("name") || store.name,
+            p_description: value("description") || store.description,
+            p_city: value("city") || store.city,
+            p_public_status: value("public_status"),
+            p_instagram_url: value("instagram"),
+            p_facebook_url: value("facebook"),
+            p_tiktok_url: value("tiktok"),
+            p_whatsapp_url: value("whatsapp"),
+            p_website_url: value("website"),
+            p_business_mode: value("address") ? "hybrid" : "virtual",
+            p_physical_address: value("address"),
+            p_latitude: value("address") ? location!.latitude : null,
+            p_longitude: value("address") ? location!.longitude : null,
+            p_primary_color:
+              value("primary_color") || store.brand_primary_color || "#6D4AFF",
+            p_accent_color:
+              value("accent_color") || store.brand_accent_color || "#EEE9FF",
+            p_emphasis_color:
+              value("emphasis_color") ||
+              store.brand_emphasis_color ||
+              "#6D4AFF",
+            p_banner_position_y: Number(
+              form.get("banner_position_y") ?? store.banner_position_y ?? 0,
+            ),
+            p_logo_position_x: Number(
+              form.get("logo_position_x") ?? store.logo_position_x ?? 0,
+            ),
+            p_logo_position_y: Number(
+              form.get("logo_position_y") ?? store.logo_position_y ?? 0,
+            ),
+            p_logo_url: logoUrl,
+            p_banner_url: bannerUrl,
+          },
+        );
+        if (rpcError) throw rpcError;
+      } else {
+        const { error: rpcError } = await getSupabase()!.rpc(
+          "update_my_store_profile",
+          {
+            p_description: value("description"),
+            p_public_status: value("public_status"),
+            p_instagram_url: value("instagram"),
+            p_facebook_url: value("facebook"),
+            p_tiktok_url: value("tiktok"),
+            p_whatsapp_url: value("whatsapp"),
+            p_website_url: value("website"),
+            p_business_mode: value("address") ? "hybrid" : "virtual",
+            p_physical_address: value("address"),
+            p_latitude: value("address") ? location!.latitude : null,
+            p_longitude: value("address") ? location!.longitude : null,
+          },
+        );
+        if (rpcError) throw rpcError;
+      }
+      saved = true;
+      const okMsg = "Presentación de tu tienda actualizada.";
+      setSaveMessage(okMsg);
+      notice(okMsg);
       await load();
     } catch {
-      notice(
-        "No se pudo guardar la presentación de tu tienda. Revisa los enlaces.",
-      );
+      if (!saved && uploads.length) {
+        await Promise.all(
+          uploads.map(({ image, kind }) =>
+            deleteImage(image, kind).catch(() => {}),
+          ),
+        );
+      }
+      const errMsg = isPro
+        ? "No se pudo guardar. Revisa los datos, enlaces y tu suscripción vigente."
+        : "No se pudo guardar la presentación de tu tienda. Revisa los enlaces.";
+      setSaveError(errMsg);
+      notice(errMsg);
     } finally {
       setBusy(false);
     }
   }
   return (
     <div className="seller-dashboard-page">
-      {!ready || loading ? (
+      {!ready || (loading && !store) ? (
         <p role="status" className="loading">
           Cargando tu tienda…
         </p>
@@ -136,13 +230,21 @@ export function SellerDashboard({
                     compradores.
                   </p>
                 </div>
-                <Link
-                  className="button outlined"
-                  href="/mi-tienda/vista-previa"
-                >
-                  <Eye size={17} />
-                  Vista previa de mi tienda
-                </Link>
+                <div className="seller-heading-actions">
+                  <Link
+                    className="button primary"
+                    href="/mi-tienda/productos/nuevo"
+                  >
+                    Crear producto
+                  </Link>
+                  <Link
+                    className="button outlined"
+                    href="/mi-tienda/vista-previa"
+                  >
+                    <Eye size={17} />
+                    Vista previa de mi tienda
+                  </Link>
+                </div>
               </header>
               <div className="seller-overview-stats">
                 {[
@@ -291,43 +393,80 @@ export function SellerDashboard({
                 <div>
                   <h1>Presentación de mi tienda</h1>
                   <p>
-                    Administra la información de tu negocio. Puedes consultar el
-                    resultado desde Vista previa.
+                    Administra la información, imagen y ubicaciones de tu
+                    negocio. Puedes revisar cómo se ve desde Vista previa.
                   </p>
                 </div>
-                <Link href="/mi-tienda/pro" className="button outlined">
-                  Personalización Pro <ArrowUpRight size={17} />
+                <Link
+                  href="/mi-tienda/vista-previa"
+                  className="button outlined"
+                >
+                  <Eye size={17} />
+                  Vista previa
                 </Link>
               </header>
-              <form className="content-card form-stack" onSubmit={saveStore}>
-                <h2>Presentación de tu tienda</h2>
-                <nav
-                  className="presentation-tabs"
-                  aria-label="Secciones de presentación"
-                >
-                  {[
-                    ["general", "General"],
-                    ["identity", "Identidad Pro"],
-                    ["location", "Ubicación"],
-                    ["contact", "Contacto"],
-                  ].map(([value, label]) => (
+              <nav
+                className="presentation-tabs"
+                aria-label="Secciones de presentación"
+              >
+                {(
+                  [
+                    ["general", "General", Store, false],
+                    ["identity", "Identidad visual", Palette, true],
+                    ["location", "Ubicación y recojo", MapPin, false],
+                    ["contact", "Contacto", MessageCircle, false],
+                  ] as const
+                ).map(([value, label, Icon, proOnly]) => {
+                  const active = presentationTab === value;
+                  return (
                     <button
                       type="button"
                       key={value}
-                      className={`button ${presentationTab === value ? "primary" : "outlined"}`}
-                      aria-pressed={presentationTab === value}
-                      onClick={() =>
-                        setPresentationTab(value as typeof presentationTab)
-                      }
+                      className={`presentation-tab-pill${active ? " is-active" : ""}`}
+                      aria-label={label}
+                      title={label}
+                      aria-pressed={active}
+                      onClick={() => setPresentationTab(value)}
                     >
-                      {label}
+                      <Icon size={17} aria-hidden="true" />
+                      {active && (
+                        <span className="presentation-tab-label">{label}</span>
+                      )}
+                      {proOnly &&
+                        (isPro ? (
+                          <Crown
+                            size={13}
+                            className="presentation-tab-badge"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Lock
+                            size={13}
+                            className="presentation-tab-badge"
+                            aria-hidden="true"
+                          />
+                        ))}
                     </button>
-                  ))}
-                </nav>
+                  );
+                })}
+              </nav>
+
+              <form className="content-card form-stack" onSubmit={saveStore}>
+                {saveError && (
+                  <p className="field-error" role="alert">
+                    {saveError}
+                  </p>
+                )}
+                {saveMessage && (
+                  <p className="form-status form-success" role="status">
+                    {saveMessage}
+                  </p>
+                )}
                 <div
                   hidden={presentationTab !== "general"}
                   className="presentation-tab-panel form-stack"
                 >
+                  <h2>Información general</h2>
                   <label>
                     Moneda del catálogo
                     <input
@@ -359,31 +498,71 @@ export function SellerDashboard({
                     />
                   </label>
                 </div>
+
                 <div
                   hidden={presentationTab !== "identity"}
-                  className="presentation-tab-panel content-card form-stack"
+                  className="presentation-tab-panel form-stack"
                 >
-                  <h3>Identidad comercial</h3>
-                  <p>
-                    Personaliza logo, banner, colores y encuadres desde las
-                    herramientas Pro.
-                  </p>
-                  <Link
-                    href="/mi-tienda/pro?tab=branding"
-                    className="button primary"
-                  >
-                    Abrir identidad Pro <ArrowUpRight size={17} />
-                  </Link>
+                  {proLoading && !isPro ? (
+                    <p role="status">Verificando tu suscripción…</p>
+                  ) : isPro ? (
+                    <ProIdentityPanel store={store} busy={busy} />
+                  ) : (
+                    <div className="pro-locked-panel pro-locked-inline">
+                      <div className="pro-locked-head">
+                        <span className="pro-locked-icon">
+                          <Palette size={22} aria-hidden="true" />
+                        </span>
+                        <div>
+                          <span className="pro-pill">
+                            <Lock size={11} aria-hidden="true" />
+                            Disponible en Pro
+                          </span>
+                          <h2>Personaliza la identidad visual de tu tienda</h2>
+                        </div>
+                      </div>
+                      <p>
+                        Con Vendame Pro desbloqueas las subsecciones de imagen
+                        de marca directamente aquí, igual que en la app móvil:
+                      </p>
+                      <ul className="pro-locked-list">
+                        <li>Logo y banner de portada con ajuste de encuadre</li>
+                        <li>
+                          Colores propios para encabezado, fondo y acentos de tu
+                          tienda
+                        </li>
+                        <li>Edición de nombre y ciudad visibles al público</li>
+                      </ul>
+                      <div className="pro-locked-actions">
+                        <Link
+                          href="/mi-tienda/suscripcion"
+                          className="button primary"
+                        >
+                          Activar Vendame Pro
+                        </Link>
+                        <Link href="/pro" className="button outlined">
+                          Conocer beneficios
+                        </Link>
+                      </div>
+                    </div>
+                  )}
                 </div>
+
                 <div
                   hidden={presentationTab !== "location"}
                   className="presentation-tab-panel form-stack"
                 >
+                  <h2>Ubicación principal</h2>
+                  <p className="field-hint">
+                    Si tienes tienda física o punto de entrega fijo, escribe tu
+                    dirección y marca el punto exacto en el mapa.
+                  </p>
                   <label>
                     Dirección física (opcional)
                     <input
                       name="address"
                       value={address}
+                      placeholder="Ej. Av. Ballivián 1234, Calacoto"
                       onChange={(event) => {
                         setAddress(event.target.value);
                         if (!event.target.value.trim()) setLocation(null);
@@ -391,7 +570,7 @@ export function SellerDashboard({
                       maxLength={250}
                     />
                   </label>
-                  {address.trim() && (
+                  {presentationTab === "location" && (
                     <StoreLocationPicker
                       country={String(user.user_metadata?.country_code || "BO")}
                       value={location}
@@ -399,10 +578,12 @@ export function SellerDashboard({
                     />
                   )}
                 </div>
+
                 <div
                   hidden={presentationTab !== "contact"}
                   className="presentation-tab-panel form-stack"
                 >
+                  <h2>Canales de contacto</h2>
                   {[
                     ["instagram", "Instagram", store.instagram_url],
                     ["facebook", "Facebook", store.facebook_url],
@@ -422,10 +603,57 @@ export function SellerDashboard({
                     </label>
                   ))}
                 </div>
-                <button className="button primary" disabled={busy}>
-                  {busy ? "Guardando…" : "Guardar presentación"}
-                </button>
+
+                {!(presentationTab === "identity" && !isPro) && (
+                  <div className="presentation-save-bar">
+                    <button className="button primary" disabled={busy}>
+                      {busy ? "Guardando…" : "Guardar cambios"}
+                    </button>
+                  </div>
+                )}
               </form>
+
+              {presentationTab === "location" && (
+                <div id="puntos-de-recojo" className="pro-subsection-block">
+                  {proLoading && !isPro ? (
+                    <section className="content-card">
+                      <p role="status">Verificando puntos de recojo…</p>
+                    </section>
+                  ) : isPro ? (
+                    <ProPickupPoints storeId={store.id} />
+                  ) : (
+                    <section className="content-card pro-locked-panel">
+                      <div className="pro-locked-head">
+                        <span className="pro-locked-icon">
+                          <MapPin size={22} aria-hidden="true" />
+                        </span>
+                        <div>
+                          <span className="pro-pill">
+                            <Lock size={11} aria-hidden="true" />
+                            Disponible en Pro
+                          </span>
+                          <h2>Puntos de recojo</h2>
+                        </div>
+                      </div>
+                      <p>
+                        Agrega hasta 10 ubicaciones con instrucciones para que
+                        tus compradores coordinen la entrega en tu ciudad.
+                      </p>
+                      <div className="pro-locked-actions">
+                        <Link
+                          href="/mi-tienda/suscripcion"
+                          className="button primary"
+                        >
+                          Activar Vendame Pro
+                        </Link>
+                        <Link href="/pro" className="button outlined">
+                          Conocer beneficios
+                        </Link>
+                      </div>
+                    </section>
+                  )}
+                </div>
+              )}
             </>
           )}
           {section === "products" && (
@@ -436,6 +664,12 @@ export function SellerDashboard({
                   <h1>Productos</h1>
                   <p>Publica, edita y consulta el estado de tus artículos.</p>
                 </div>
+                <Link
+                  className="button primary"
+                  href="/mi-tienda/productos/nuevo"
+                >
+                  Crear producto
+                </Link>
               </header>
               {editing === null && (!quota || quota.remaining <= 0) ? (
                 <section className="content-card form-stack">
@@ -461,6 +695,8 @@ export function SellerDashboard({
                   key={editing?.id || "new"}
                   storeId={store.id}
                   product={editing || undefined}
+                  variantLimit={quota?.variant_limit ?? (isPro ? 4 : 2)}
+                  isPro={isPro}
                   onCancel={() => {
                     setEditing(undefined);
                     if (startNew) router.push("/mi-tienda/productos");
@@ -473,6 +709,14 @@ export function SellerDashboard({
                 />
               ) : (
                 <>
+                  <StoreDiscountCard
+                    storeId={store.id}
+                    initialPercent={Number(store.store_discount_percent || 0)}
+                    initialKind={
+                      store.store_discount_kind === "offer" ? "offer" : "discount"
+                    }
+                    onSaved={() => void load()}
+                  />
                   <div className="section-title">
                     <div>
                       <h2>Mis productos</h2>

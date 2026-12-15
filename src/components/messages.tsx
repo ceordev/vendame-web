@@ -13,17 +13,27 @@ import {
   CheckCheck,
   ShieldCheck,
   TriangleAlert,
+  Headset,
+  Pin,
+  Ban,
+  Flag,
+  ShoppingBag,
+  MoreVertical,
+  RefreshCw,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { first, relationRows } from "@/lib/orders";
 import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
+import { proIsActive } from "@/lib/pro-access";
+import { storeBrandStyle } from "@/lib/brand-palette";
 import { useShop } from "./providers";
 import { OrderAction as ActionForm } from "./action-form";
 import { ResolutionResponse } from "./resolution-response";
 import { orderEventTitle } from "@/lib/order-events";
 import { ProtectedImage } from "./protected-image";
 import { OrderEventCard } from "./order-event-card";
-import { PrioritySupportPin } from "./priority-support-pin";
+import { ProSupport } from "./pro-support";
+import { UnreadBadge } from "./message-indicator";
 import {
   PurchaseCard,
   OfferCard,
@@ -40,6 +50,12 @@ type Thread = {
   recipient?: string;
   verified: boolean;
   preview: string;
+  primaryColor?: string;
+  accentColor?: string;
+  emphasisColor?: string;
+  logoUrl?: string;
+  logoPositionX?: number;
+  logoPositionY?: number;
 };
 type Message = {
   id: string;
@@ -61,14 +77,27 @@ type Message = {
   direct_purchase_requests: PurchaseRequest | PurchaseRequest[] | null;
   custom_offers: CustomOffer | CustomOffer[] | null;
 };
+const PRIORITY_SUPPORT_ID = "__priority_support__";
 const messageSelect = `id,sender_id,content,created_at,is_read,image_url,message_type,event_type,event_data,system_order_id,products!chat_messages_referenced_product_id_fkey(id,title,price,stores(currency_code)),direct_purchase_requests(id,currency_code,product_id,quantity,unit_price,shipping_amount,subtotal,total_amount,terms_version,buyer_accepted_version,status,order_id,delivery_method,local_delivery_mode,delivery_notes,products(title),direct_purchase_request_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal)),custom_offers(id,currency_code,product_id,quantity,unit_price,shipping_amount,total_amount,note,status,expires_at,accepted_order_id,products(title))`;
 export function Messages() {
   const workspace = usePathname().startsWith("/mi-tienda");
-  const { user, ready, notice, messageNotifications } = useShop();
+  const { user, hasStore, ready, notice, messageNotifications } = useShop();
   const params = useSearchParams();
   const requestedConversation = params.get("conversacion") || "";
+  const requestedSupport = workspace && params.get("soporte") === "1";
+  const [prioritySupportStoreId, setPrioritySupportStoreId] = useState<
+    string | null
+  >(null);
   const [threads, setThreads] = useState<Thread[]>([]);
-  const [active, setActive] = useState(params.get("conversacion") || "");
+  const [inboxTab, setInboxTab] = useState<"buyer" | "seller">("buyer");
+  useEffect(() => {
+    if (!hasStore && inboxTab === "seller") {
+      setInboxTab("buyer");
+    }
+  }, [hasStore, inboxTab]);
+  const [active, setActive] = useState(
+    requestedSupport ? PRIORITY_SUPPORT_ID : params.get("conversacion") || "",
+  );
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -77,12 +106,21 @@ export function Messages() {
   const [error, setError] = useState("");
   const [messageError, setMessageError] = useState("");
   const [blocked, setBlocked] = useState(false);
+  const [blockedByPeer, setBlockedByPeer] = useState(false);
+  const [hasPendingOrder, setHasPendingOrder] = useState(false);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const composeRef = useRef<HTMLTextAreaElement | null>(null);
+  useEffect(() => {
+    if (!text && composeRef.current) {
+      composeRef.current.style.height = "auto";
+    }
+  }, [text]);
   const [safetyState, setSafetyState] = useState<"loading" | "ready" | "error">(
     "loading",
   );
   const [mobile, setMobile] = useState<boolean | null>(null);
   const [conversationOpen, setConversationOpen] = useState(
-    !!requestedConversation,
+    !!requestedConversation || requestedSupport,
   );
   const [proposals, setProposals] = useState<
     Record<
@@ -122,8 +160,79 @@ export function Messages() {
   const bottom = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
+  const buyerThreads = user
+    ? threads.filter((t) => t.owner_id !== user.id)
+    : [];
+  const sellerThreads = user
+    ? threads.filter((t) => t.owner_id === user.id)
+    : [];
+  const displayedThreads = workspace
+    ? threads
+    : inboxTab === "seller"
+      ? sellerThreads
+      : buyerThreads;
+  useEffect(() => {
+    if (workspace || !requestedConversation || !threads.length) return;
+    const target = threads.find((t) => t.id === requestedConversation);
+    if (target && user) {
+      setInboxTab(target.owner_id === user.id ? "seller" : "buyer");
+    }
+  }, [workspace, requestedConversation, threads, user]);
+  useEffect(() => {
+    if (workspace || active === PRIORITY_SUPPORT_ID) return;
+    if (active && displayedThreads.some((t) => t.id === active)) return;
+    setActive(displayedThreads[0]?.id || "");
+  }, [workspace, inboxTab, displayedThreads, active]);
   const thread = threads.find((t) => t.id === active);
   const seller = thread?.owner_id === user?.id;
+  const chatBrandStyle =
+    !seller && thread && active !== PRIORITY_SUPPORT_ID
+      ? storeBrandStyle({
+          primaryColor: thread.primaryColor,
+          accentColor: thread.accentColor,
+          emphasisColor: thread.emphasisColor,
+        })
+      : {};
+  const hasChatBrand = Object.keys(chatBrandStyle).length > 0;
+  useEffect(() => {
+    let cancelled = false;
+    if (!workspace || !user) {
+      setPrioritySupportStoreId(null);
+      return;
+    }
+    void (async () => {
+      try {
+        const db = getSupabase()!;
+        const pro = await db.rpc("get_my_seller_pro_access");
+        if (cancelled) return;
+        if (pro.error || !proIsActive(pro.data)) {
+          setPrioritySupportStoreId(null);
+          return;
+        }
+        const own = await db
+          .from("stores")
+          .select("id")
+          .eq("owner_id", user.id)
+          .maybeSingle();
+        if (!cancelled) setPrioritySupportStoreId(own.data?.id || null);
+      } catch {
+        if (!cancelled) setPrioritySupportStoreId(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace, user]);
+  useEffect(() => {
+    if (prioritySupportStoreId && requestedSupport) {
+      setActive(PRIORITY_SUPPORT_ID);
+      setConversationOpen(true);
+    } else if (prioritySupportStoreId && !active && !threads.length) {
+      setActive(PRIORITY_SUPPORT_ID);
+    } else if (!prioritySupportStoreId && active === PRIORITY_SUPPORT_ID) {
+      setActive(threads[0]?.id || "");
+    }
+  }, [prioritySupportStoreId, requestedSupport, active, threads]);
   useEffect(() => {
     const query = window.matchMedia("(max-width: 700px)");
     const update = () => setMobile(query.matches);
@@ -258,7 +367,7 @@ export function Messages() {
         const { data, error: listError } = await db
           .from("conversations")
           .select(
-            "id,buyer_id,store_id,stores!conversations_store_id_fkey(id,owner_id,name,payment_recipient_name,payment_recipient_verified),profiles!conversations_buyer_id_fkey(full_name)",
+            "id,buyer_id,store_id,stores!conversations_store_id_fkey(id,owner_id,name,payment_recipient_name,payment_recipient_verified,logo_url,logo_position_x,logo_position_y,brand_primary_color,brand_accent_color,brand_emphasis_color),profiles!conversations_buyer_id_fkey(full_name)",
           )
           .in("id", ids);
         if (listError) throw listError;
@@ -276,6 +385,12 @@ export function Messages() {
               name: string;
               payment_recipient_name: string;
               payment_recipient_verified: boolean;
+              logo_url?: string;
+              logo_position_x?: number;
+              logo_position_y?: number;
+              brand_primary_color?: string;
+              brand_accent_color?: string;
+              brand_emphasis_color?: string;
             },
           );
           const buyer = first(row.profiles as unknown as { full_name: string });
@@ -295,6 +410,12 @@ export function Messages() {
             unread: summaries.find((s) => s.id === row.id)?.unread_count || 0,
             recipient: store?.payment_recipient_name,
             verified: store?.payment_recipient_verified === true,
+            primaryColor: store?.brand_primary_color,
+            accentColor: store?.brand_accent_color,
+            emphasisColor: store?.brand_emphasis_color,
+            logoUrl: store?.logo_url,
+            logoPositionX: Number(store?.logo_position_x || 0),
+            logoPositionY: Number(store?.logo_position_y || 0),
             preview: (() => {
               const last = summaries.find((s) => s.id === row.id)?.last_message;
               return last?.message_type === "system_event"
@@ -328,13 +449,15 @@ export function Messages() {
               : visible,
         );
         setActive((current) =>
-          background && current
+          current === PRIORITY_SUPPORT_ID
             ? current
-            : current && visible.some((t) => t.id === current)
+            : background && current
               ? current
-              : append
+              : current && visible.some((t) => t.id === current)
                 ? current
-                : visible[0]?.id || "",
+                : append
+                  ? current
+                  : visible[0]?.id || "",
         );
       } catch {
         if (
@@ -371,7 +494,13 @@ export function Messages() {
     }
   }, [requestedConversation]);
   useEffect(() => {
-    if (!active || !user || mobile === null || (mobile && !conversationOpen))
+    if (
+      !active ||
+      active === PRIORITY_SUPPORT_ID ||
+      !user ||
+      mobile === null ||
+      (mobile && !conversationOpen)
+    )
       return;
     const db = getSupabase()!;
     let cancelled = false;
@@ -379,6 +508,9 @@ export function Messages() {
     setMessages([]);
     setOlderBusy(false);
     setBlocked(false);
+    setBlockedByPeer(false);
+    setHasPendingOrder(false);
+    setActionsMenuOpen(false);
     setSafetyState("loading");
     setMessageError("");
     atBottom.current = true;
@@ -431,12 +563,19 @@ export function Messages() {
     }
     async function loadSafety() {
       try {
-        const { data, error } = await db.rpc("get_chat_user_block", {
-          p_conversation_id: active,
-        });
+        const [statusRes, pendingRes] = await Promise.all([
+          db.rpc("get_chat_block_status", { p_conversation_id: active }),
+          db.rpc("chat_has_pending_order", { p_conversation_id: active }),
+        ]);
         if (!cancelled) {
-          setBlocked(data === true);
-          setSafetyState(error ? "error" : "ready");
+          const payload = (statusRes.data || {}) as {
+            blocked_by_me?: boolean;
+            blocked_by_peer?: boolean;
+          };
+          setBlocked(payload.blocked_by_me === true);
+          setBlockedByPeer(payload.blocked_by_peer === true);
+          setHasPendingOrder(pendingRes.data === true);
+          setSafetyState(statusRes.error ? "error" : "ready");
         }
       } catch {
         if (!cancelled) setSafetyState("error");
@@ -499,7 +638,13 @@ export function Messages() {
     };
   }, [seller, thread?.store_id]);
   async function older() {
-    if (!active || !messages.length || olderBusy) return;
+    if (
+      !active ||
+      active === PRIORITY_SUPPORT_ID ||
+      !messages.length ||
+      olderBusy
+    )
+      return;
     setOlderBusy(true);
     const before = messages[0];
     const conversation = active;
@@ -546,6 +691,7 @@ export function Messages() {
     if (
       !user ||
       !active ||
+      active === PRIORITY_SUPPORT_ID ||
       busy ||
       blocked ||
       safetyState !== "ready" ||
@@ -583,19 +729,75 @@ export function Messages() {
     }
   }
   return (
-    <div className="container page-shell">
-      <div className="page-heading">
-        <h1>
-          {workspace ? "Conversaciones de tu tienda" : "Bandeja de mensajes"}
-        </h1>
-        <p>
-          {workspace
-            ? "Atiende a tus clientes, confirma acuerdos y da seguimiento a tus ventas."
-            : "Consulta tus conversaciones, acuerdos y el seguimiento de tus pedidos."}
-        </p>
+    <div
+      className={`container messages-viewport-shell${workspace ? " is-seller-workspace" : ""}`}
+    >
+      <div className="messages-compact-heading">
+        <div>
+          <div className="messages-title-row">
+            <h1>
+              {workspace ? "Conversaciones de tu tienda" : "Mensajes"}
+            </h1>
+            {workspace && (
+              <Tooltip label="Actualizar conversaciones">
+                <button
+                  type="button"
+                  className="seller-refresh-icon-btn"
+                  aria-label="Actualizar conversaciones"
+                  disabled={loading}
+                  onClick={() => {
+                    void loadThreads(true);
+                    void refreshMessages.current();
+                  }}
+                >
+                  <RefreshCw size={15} />
+                </button>
+              </Tooltip>
+            )}
+          </div>
+          <p>
+            {workspace
+              ? "Atiende a tus clientes, confirma acuerdos y da seguimiento a tus ventas."
+              : inboxTab === "seller"
+                ? "Conversaciones donde estás vendiendo."
+                : "Conversaciones con tiendas donde estás comprando."}
+          </p>
+        </div>
+        {!workspace && user && hasStore && (
+          <nav
+            className="messages-role-tabs"
+            aria-label="Separar mensajes por rol"
+          >
+            <button
+              type="button"
+              className={inboxTab === "buyer" ? "active" : ""}
+              aria-pressed={inboxTab === "buyer"}
+              onClick={() => {
+                setInboxTab("buyer");
+                setConversationOpen(false);
+              }}
+            >
+              <ShoppingBag size={15} aria-hidden="true" />
+              Compras
+              <UnreadBadge count={messageNotifications.counts.buyer} />
+            </button>
+            <button
+              type="button"
+              className={inboxTab === "seller" ? "active" : ""}
+              aria-pressed={inboxTab === "seller"}
+              onClick={() => {
+                setInboxTab("seller");
+                setConversationOpen(false);
+              }}
+            >
+              <Store size={15} aria-hidden="true" />
+              Ventas
+              <UnreadBadge count={messageNotifications.counts.seller} />
+            </button>
+          </nav>
+        )}
       </div>
-      {workspace && <PrioritySupportPin />}
-      {!ready || (loading && user && !threads.length) ? (
+      {!ready || (loading && user && !threads.length && !prioritySupportStoreId) ? (
         <p className="loading">Cargando conversaciones…</p>
       ) : !user ? (
         <div className="empty-state" data-empty-kind="messages">
@@ -616,26 +818,66 @@ export function Messages() {
             Reintentar
           </button>
         </div>
-      ) : !threads.length ? (
+      ) : !displayedThreads.length && !prioritySupportStoreId ? (
         <div className="empty-state" data-empty-kind="messages">
           <MessageCircle size={40} />
-          <h3>Todavía no tienes conversaciones</h3>
+          <h3>
+            {!workspace && inboxTab === "seller"
+              ? "Aún no tienes mensajes de venta"
+              : "Todavía no tienes conversaciones"}
+          </h3>
           <p>
-            {workspace
+            {workspace || inboxTab === "seller"
               ? "Aquí aparecerán los mensajes y las solicitudes de tus clientes. Comparte tu tienda para que puedan encontrarte."
               : "Abre una publicación y elige “Pregúntale al vendedor”."}
           </p>
           <Link
-            href={workspace ? "/mi-tienda/compartir" : "/explorar"}
+            href={
+              workspace || inboxTab === "seller"
+                ? "/mi-tienda/compartir"
+                : "/explorar"
+            }
             className="button primary"
           >
-            {workspace ? "Compartir mi tienda" : "Explorar productos"}
+            {workspace || inboxTab === "seller"
+              ? "Compartir mi tienda"
+              : "Explorar productos"}
           </Link>
         </div>
       ) : (
         <div className={`inbox ${conversationOpen ? "conversation-open" : ""}`}>
           <aside className="thread-list" aria-label="Conversaciones">
-            {threads.map((t) => (
+            {workspace && prioritySupportStoreId && (
+              <button
+                type="button"
+                className={`thread-pinned ${active === PRIORITY_SUPPORT_ID ? "selected" : ""}`}
+                aria-current={
+                  active === PRIORITY_SUPPORT_ID ? "true" : undefined
+                }
+                disabled={busy}
+                onClick={() => {
+                  setActive(PRIORITY_SUPPORT_ID);
+                  setConversationOpen(true);
+                  setText("");
+                  setFile(null);
+                }}
+              >
+                <span className="thread-pinned-icon" aria-hidden="true">
+                  <Headset size={19} />
+                </span>
+                <span className="thread-summary">
+                  <span className="thread-pinned-title">
+                    <strong>Soporte prioritario</strong>
+                    <span className="thread-pin-badge">
+                      <Pin size={10} aria-hidden="true" />
+                      Fijado
+                    </span>
+                  </span>
+                  <small>Equipo Vendame · Canal directo Pro</small>
+                </span>
+              </button>
+            )}
+            {displayedThreads.map((t) => (
               <button
                 key={t.id}
                 className={t.id === active ? "selected" : ""}
@@ -667,14 +909,43 @@ export function Messages() {
                 )}
               </button>
             ))}
+            {workspace && prioritySupportStoreId && !threads.length && (
+              <p className="thread-list-hint">
+                Cuando tus clientes te escriban, sus conversaciones aparecerán
+                aquí.
+              </p>
+            )}
             {moreThreads && (
               <button disabled={loading} onClick={() => void loadThreads(true)}>
                 Cargar más conversaciones
               </button>
             )}
           </aside>
-          <div className="chat-pane">
-            <header className="chat-header">
+          <div
+            className={`chat-pane${hasChatBrand ? " branded-chat-pane" : ""}`}
+            style={chatBrandStyle}
+          >
+            {active === PRIORITY_SUPPORT_ID && prioritySupportStoreId ? (
+              <>
+                <header className="chat-header">
+                  <button
+                    type="button"
+                    className="chat-back"
+                    aria-label="Volver a conversaciones"
+                    onClick={() => setConversationOpen(false)}
+                  >
+                    <ArrowLeft size={20} />
+                  </button>
+                  <div className="chat-participant">
+                    <strong>Soporte prioritario</strong>
+                    <small>Equipo Vendame · Atención directa Pro</small>
+                  </div>
+                </header>
+                <ProSupport storeId={prioritySupportStoreId} embedded />
+              </>
+            ) : (
+              <>
+                <header className="chat-header">
               <button
                 type="button"
                 className="chat-back"
@@ -684,55 +955,108 @@ export function Messages() {
                 <ArrowLeft size={20} />
               </button>
               <div className="chat-participant">
-                <strong>{thread?.name || "Conversación"}</strong>
-                <small>
-                  {seller
-                    ? "Comprador · Estás atendiendo como tienda"
-                    : "Vendedor · Estás comprando"}
-                </small>
+                {!seller && thread?.logoUrl && (
+                  <span className="chat-store-avatar" aria-hidden="true">
+                    <img
+                      src={thread.logoUrl}
+                      alt=""
+                      style={{
+                        objectPosition: `${50 + (thread.logoPositionX || 0) * 50}% ${50 + (thread.logoPositionY || 0) * 50}%`,
+                      }}
+                    />
+                  </span>
+                )}
+                <div>
+                  <strong>{thread?.name || "Conversación"}</strong>
+                  <small>
+                    {seller
+                      ? "Comprador · Estás atendiendo como tienda"
+                      : "Vendedor · Estás comprando"}
+                  </small>
+                </div>
               </div>
-              <div className="chat-security">
-                <ActionForm
-                  title={blocked ? "Desbloquear usuario" : "Bloquear usuario"}
-                  description="El bloqueo impide nuevos mensajes entre ambos. Los pedidos y reclamos continúan disponibles."
-                  confirmation={
-                    blocked
-                      ? "Quiero permitir mensajes nuevamente."
-                      : "Quiero bloquear los mensajes de esta persona."
-                  }
-                  onSubmit={async () => {
-                    const { error } = await getSupabase()!.rpc(
-                      "set_chat_user_block",
-                      { p_conversation_id: active, p_blocked: !blocked },
-                    );
-                    if (error)
-                      throw new Error("No se pudo actualizar el bloqueo.");
-                    setBlocked(!blocked);
-                  }}
-                />
-                <ActionForm
-                  title="Reportar usuario o mensajes"
-                  fields={[
-                    {
-                      name: "reason",
-                      label: "Describe el problema",
-                      type: "textarea",
-                      required: true,
-                    },
-                  ]}
-                  onSubmit={async (form) => {
-                    const { data, error } = await getSupabase()!.rpc(
-                      "report_chat_user",
+              <div className="chat-security-wrap">
+                <button
+                  type="button"
+                  className="chat-security-menu-btn"
+                  aria-label="Opciones de conversación"
+                  aria-expanded={actionsMenuOpen}
+                  onClick={() => setActionsMenuOpen((v) => !v)}
+                >
+                  <MoreVertical size={18} />
+                </button>
+                <div
+                  className={`chat-security${actionsMenuOpen ? " is-open" : ""}`}
+                >
+                  {!blocked && hasPendingOrder ? (
+                    <Tooltip label="No puedes bloquear mientras exista un pedido pendiente">
+                      <button
+                        type="button"
+                        className="workflow-trigger-compact is-disabled"
+                        disabled
+                        aria-disabled="true"
+                      >
+                        <Ban size={14} aria-hidden="true" />
+                        <span>Bloquear</span>
+                      </button>
+                    </Tooltip>
+                  ) : (
+                    <ActionForm
+                      title={
+                        blocked ? "Desbloquear usuario" : "Bloquear usuario"
+                      }
+                      triggerVariant="compact"
+                      triggerLabel={blocked ? "Desbloquear" : "Bloquear"}
+                      triggerIcon={<Ban size={14} aria-hidden="true" />}
+                      description="El bloqueo impide nuevos mensajes entre ambos. Los pedidos y reclamos continúan disponibles."
+                      confirmation={
+                        blocked
+                          ? "Quiero permitir mensajes nuevamente."
+                          : "Quiero bloquear los mensajes de esta persona."
+                      }
+                      onSubmit={async () => {
+                        const { error } = await getSupabase()!.rpc(
+                          "set_chat_user_block",
+                          { p_conversation_id: active, p_blocked: !blocked },
+                        );
+                        if (error)
+                          throw new Error(
+                            error.message ||
+                              "No se pudo actualizar el bloqueo.",
+                          );
+                        setBlocked(!blocked);
+                        setActionsMenuOpen(false);
+                      }}
+                    />
+                  )}
+                  <ActionForm
+                    title="Reportar usuario o mensajes"
+                    triggerVariant="compact"
+                    triggerLabel="Reportar"
+                    triggerIcon={<Flag size={14} aria-hidden="true" />}
+                    fields={[
                       {
-                        p_conversation_id: active,
-                        p_description: String(form.get("reason")),
+                        name: "reason",
+                        label: "Describe el problema",
+                        type: "textarea",
+                        required: true,
                       },
-                    );
-                    if (error)
-                      throw new Error("No se pudo registrar el reporte.");
-                    notice(`Reporte registrado. Referencia: ${data}`);
-                  }}
-                />
+                    ]}
+                    onSubmit={async (form) => {
+                      const { data, error } = await getSupabase()!.rpc(
+                        "report_chat_user",
+                        {
+                          p_conversation_id: active,
+                          p_description: String(form.get("reason")),
+                        },
+                      );
+                      if (error)
+                        throw new Error("No se pudo registrar el reporte.");
+                      notice(`Reporte registrado. Referencia: ${data}`);
+                      setActionsMenuOpen(false);
+                    }}
+                  />
+                </div>
               </div>
             </header>
             {!seller && thread?.buyer_id === user.id && thread.recipient && (
@@ -1013,10 +1337,28 @@ export function Messages() {
                 )}
               </p>
             ) : blocked ? (
-              <p className="form-status">
-                El usuario está bloqueado. Los pedidos y reclamos siguen
-                disponibles desde Compras o Ventas.
-              </p>
+              <div className="chat-restricted-banner" role="status">
+                <Ban size={17} aria-hidden="true" />
+                <div>
+                  <strong>Bloqueaste a este usuario</strong>
+                  <span>
+                    Los pedidos y reclamos siguen disponibles desde Compras o
+                    Ventas.
+                  </span>
+                </div>
+              </div>
+            ) : blockedByPeer ? (
+              <div className="chat-restricted-banner" role="status">
+                <Ban size={17} aria-hidden="true" />
+                <div>
+                  <strong>Chat restringido</strong>
+                  <span>
+                    No puedes enviar mensajes en esta conversación en este
+                    momento. Tus pedidos y reclamos siguen disponibles desde
+                    Compras o Ventas.
+                  </span>
+                </div>
+              </div>
             ) : (
               <form className="chat-compose" onSubmit={send}>
                 <label
@@ -1044,10 +1386,26 @@ export function Messages() {
                       </button>
                     </span>
                   )}
-                  <input
+                  <textarea
+                    ref={composeRef}
+                    className="chat-compose-input"
                     aria-label="Tu mensaje"
+                    rows={1}
                     value={text}
-                    onChange={(e) => setText(e.target.value)}
+                    onChange={(e) => {
+                      setText(e.target.value);
+                      const el = e.currentTarget;
+                      el.style.height = "auto";
+                      el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        if (!busy && (text.trim() || file)) {
+                          e.currentTarget.form?.requestSubmit();
+                        }
+                      }
+                    }}
                     placeholder="Escribe tu mensaje…"
                     maxLength={4000}
                     disabled={busy}
@@ -1063,6 +1421,8 @@ export function Messages() {
                   </button>
                 </Tooltip>
               </form>
+            )}
+              </>
             )}
           </div>
         </div>

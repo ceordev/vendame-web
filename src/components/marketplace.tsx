@@ -19,12 +19,13 @@ import {
   Store,
   ChevronRight,
   Search,
-  BadgeCheck,
+  Sparkles,
 } from "lucide-react";
 import { categories, cities, categoryLabel, type Catalog } from "@/lib/types";
 import { HomeCarousel } from "./home-carousel";
 import { ProductCard } from "./product-card";
-import { OwnStoreBadge } from "./own-store-badge";
+import { StoreCard } from "./store-card";
+import { useDeliveryLocation } from "./delivery-location";
 import { getSupabase } from "@/lib/supabase";
 import { useShop } from "./providers";
 const icons = [
@@ -46,6 +47,18 @@ const shortNames = [
   "Hogar y muebles",
   "Vehículos",
   "Artesanía y diseño",
+];
+const quickDiscovery: Array<{
+  label: string;
+  category?: string;
+  condition?: string;
+}> = [
+  { label: "Laptops y PC", category: "Laptops y PC" },
+  { label: "Celulares", category: "Celulares" },
+  { label: "Moda y calzado", category: "Moda y Calzado" },
+  { label: "Hogar", category: "Hogar y Muebles" },
+  { label: "Solo nuevos", condition: "Nuevo" },
+  { label: "Artesanía", category: "Artesanía y Hecho en Bolivia" },
 ];
 export function Marketplace(props: { catalog: Catalog; explore?: boolean }) {
   return (
@@ -69,6 +82,7 @@ function CatalogView({
 }) {
   const params = useSearchParams();
   const { user } = useShop();
+  const { location: delivery, setDeliveryLocation } = useDeliveryLocation();
   async function authHeaders() {
     const session = await getSupabase()?.auth.getSession();
     return session?.data.session
@@ -77,6 +91,13 @@ function CatalogView({
   }
   const [category, setCategory] = useState(params.get("category") || "Todos");
   const [city, setCity] = useState("Todas las ciudades");
+  useEffect(() => {
+    if (delivery.countryCode === "BO" && cities.includes(delivery.city)) {
+      setCity(delivery.city);
+    } else {
+      setCity("Todas las ciudades");
+    }
+  }, [delivery.countryCode, delivery.city]);
   const [condition, setCondition] = useState(
     params.get("condition") || "Todos",
   );
@@ -188,37 +209,6 @@ function CatalogView({
     <>
       <div className="container">
         {!explore && <HomeCarousel />}
-        {!explore && (
-          <div className="benefits">
-            <div>
-              <span className="benefit-icon">
-                <MapPin />
-              </span>
-              <p>
-                <strong>Descubre cerca de ti</strong>
-                <span>Encuentra tiendas y productos cerca de ti</span>
-              </p>
-            </div>
-            <div>
-              <span className="benefit-icon">
-                <MessageCircle />
-              </span>
-              <p>
-                <strong>Habla con quien vende</strong>
-                <span>Pregunta, conversa y acuerda tu compra</span>
-              </p>
-            </div>
-            <div>
-              <span className="benefit-icon">
-                <Store />
-              </span>
-              <p>
-                <strong>Apoya lo nuestro</strong>
-                <span>Tiendas y emprendimientos que crecen</span>
-              </p>
-            </div>
-          </div>
-        )}
         <section className="categories-section">
           <div className="section-title">
             <div>
@@ -229,10 +219,6 @@ function CatalogView({
                   : "¿Qué te gustaría descubrir?"}
               </h2>
             </div>
-            <Link href="/explorar" className="text-link">
-              Todas las categorías
-              <ChevronRight size={17} />
-            </Link>
           </div>
           <div className="category-list">
             {categories.map((cat, i) => {
@@ -296,42 +282,73 @@ function CatalogView({
             </button>
           </div>
           <div className="catalog-toolbar">
-            <div className="catalog-tabs">
-              <button
-                onClick={reset}
-                aria-pressed={condition === "Todos"}
-                className={condition === "Todos" ? "active" : ""}
-              >
-                Para descubrir
-              </button>
-              <button
-                onClick={() => setCondition("Nuevo")}
-                aria-pressed={condition === "Nuevo"}
-                className={condition === "Nuevo" ? "active" : ""}
-              >
-                Nuevos
-              </button>
-              <button
-                onClick={() => setCondition("Como nuevo")}
-                aria-pressed={condition === "Como nuevo"}
-                className={condition === "Como nuevo" ? "active" : ""}
-              >
-                Como nuevos
-              </button>
+            <div className="catalog-toolbar-controls">
+              <label className="quick-city-select">
+                <MapPin size={14} aria-hidden="true" />
+                <select
+                  aria-label="Filtrar por ciudad"
+                  value={city}
+                  onChange={(e) => {
+                    const nextCity = e.target.value;
+                    setCity(nextCity);
+                    setDeliveryLocation({
+                      countryCode: delivery.countryCode,
+                      city: nextCity,
+                    });
+                  }}
+                >
+                  {cities.map((c) => (
+                    <option key={c} value={c}>
+                      {c === cities[0] ? "Todo el país" : c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="sort-label">
+                Ordenar:{" "}
+                <select
+                  aria-label="Ordenar productos"
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value)}
+                >
+                  <option value="recent">Más recientes</option>
+                  <option value="low">Menor precio</option>
+                  <option value="high">Mayor precio</option>
+                </select>
+              </label>
             </div>
-            <label className="sort-label">
-              Ordenar por:{" "}
-              <select
-                aria-label="Ordenar productos"
-                value={sort}
-                onChange={(e) => setSort(e.target.value)}
-              >
-                <option value="recent">Más recientes</option>
-                <option value="low">Menor precio</option>
-                <option value="high">Mayor precio</option>
-              </select>
-            </label>
+            {hasFilters && (
+              <button type="button" className="text-link" onClick={reset}>
+                Limpiar filtros
+                <X size={14} />
+              </button>
+            )}
           </div>
+          {!explore && !query && category === "Todos" && condition === "Todos" && (
+            <div
+              className="discovery-chips"
+              aria-label="Accesos rápidos para explorar"
+            >
+              <span className="discovery-chips-label">
+                <Sparkles size={13} aria-hidden="true" />
+                Explora rápido:
+              </span>
+              {quickDiscovery.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  className="discovery-chip"
+                  onClick={() => {
+                    if (item.category) setCategory(item.category);
+                    if (item.condition) setCondition(item.condition);
+                    setLimit(12);
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
           {filters && (
             <div className="filter-panel">
               <label>
@@ -467,42 +484,42 @@ function CatalogView({
                     <ChevronRight size={16} />
                   </Link>
                 </div>
-                <div className="store-grid">
+                <div className="store-grid-rich">
                   {stores.map((s, i) => (
-                    <Link
-                      href={`/tienda/${s.id}`}
-                      key={s.id}
-                      className="store-card"
-                    >
-                      <span className={`store-avatar avatar-${i}`}>
-                        {s.logo ? (
-                          <img src={s.logo} alt="" />
-                        ) : (
-                          <Store size={28} />
-                        )}
-                      </span>
-                      <div>
-                        <h3>
-                          {s.name}
-                          {s.verified && <BadgeCheck size={16} />}
-                          <OwnStoreBadge ownerId={s.ownerId} />
-                        </h3>
-                        <p>
-                          <MapPin size={12} />
-                          {s.city}
-                        </p>
-                        <small>
-                          {s.reviews
-                            ? `${s.rating.toFixed(1)} · ${s.reviews} calificaciones`
-                            : "Conoce su catálogo"}
-                        </small>
-                      </div>
-                      <ChevronRight size={18} />
-                    </Link>
+                    <StoreCard key={s.id} store={s} index={i} />
                   ))}
                 </div>
               </section>
             )}
+            <div className="benefits benefits-trust">
+              <div>
+                <span className="benefit-icon">
+                  <MapPin />
+                </span>
+                <p>
+                  <strong>Descubre cerca de ti</strong>
+                  <span>Encuentra tiendas y productos en tu ciudad</span>
+                </p>
+              </div>
+              <div>
+                <span className="benefit-icon">
+                  <MessageCircle />
+                </span>
+                <p>
+                  <strong>Habla con quien vende</strong>
+                  <span>Pregunta, conversa y acuerda tu compra</span>
+                </p>
+              </div>
+              <div>
+                <span className="benefit-icon">
+                  <Store />
+                </span>
+                <p>
+                  <strong>Apoya lo nuestro</strong>
+                  <span>Tiendas y emprendimientos que crecen contigo</span>
+                </p>
+              </div>
+            </div>
             <section className="seller-banner">
               <div>
                 <span className="eyebrow muted">

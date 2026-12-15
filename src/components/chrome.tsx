@@ -1,22 +1,23 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Search,
-  MapPin,
   Heart,
   ShoppingBag,
   UserRound,
-  ChevronDown,
   Menu,
   X,
   Store,
+  Home,
+  MessageCircle,
 } from "lucide-react";
 import { useShop } from "./providers";
 import { AppDownload } from "./app-download";
 import { Tooltip } from "./tooltip";
 import { MessageIndicator } from "./message-indicator";
+import { DeliveryLocationPicker } from "./delivery-location";
 export function Brand({ onDark = false }: { onDark?: boolean }) {
   return (
     <span
@@ -30,11 +31,29 @@ export function Brand({ onDark = false }: { onDark?: boolean }) {
   );
 }
 export function Header() {
-  const { cart, favorites, user } = useShop();
+  const { cart, favorites, user, hasStore, messageNotifications } = useShop();
   const pathname = usePathname();
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [menu, setMenu] = useState(false);
+  const [appBannerDismissed, setAppBannerDismissed] = useState(true);
+  useEffect(() => {
+    try {
+      setAppBannerDismissed(
+        window.localStorage.getItem("vendame_mobile_app_banner_closed") === "1",
+      );
+    } catch {
+      setAppBannerDismissed(false);
+    }
+  }, []);
+  function dismissAppBanner() {
+    setAppBannerDismissed(true);
+    try {
+      window.localStorage.setItem("vendame_mobile_app_banner_closed", "1");
+    } catch {
+      // Ignore storage errors.
+    }
+  }
   if (pathname.startsWith("/mi-tienda"))
     return (
       <>
@@ -43,6 +62,16 @@ export function Header() {
         </a>
         <header className="seller-global-header">
           <div className="container">
+            <button
+              type="button"
+              className="seller-header-menu-btn"
+              aria-label="Abrir o cerrar menú de tienda"
+              onClick={() =>
+                window.dispatchEvent(new CustomEvent("vendame:toggle-seller-menu"))
+              }
+            >
+              <Menu size={20} />
+            </button>
             <Link href="/mi-tienda" aria-label="Panel de mi tienda">
               <Brand />
             </Link>
@@ -64,6 +93,13 @@ export function Header() {
     (!user && pathname.startsWith("/cuenta")) ||
     pathname.startsWith("/cuenta/recuperar") ||
     pathname.startsWith("/cuenta/verificar");
+  const focusedAccountView =
+    pathname === "/mensajes" ||
+    pathname.startsWith("/mensajes/") ||
+    pathname.startsWith("/cuenta") ||
+    pathname.startsWith("/compras") ||
+    pathname.startsWith("/favoritos") ||
+    pathname.startsWith("/carrito");
   if (accountFlow)
     return (
       <>
@@ -92,6 +128,30 @@ export function Header() {
       <a className="skip-link" href="#contenido">
         Saltar al contenido
       </a>
+      {!appBannerDismissed && !focusedAccountView && (
+        <div className="mobile-app-banner" role="region" aria-label="Descargar la app Véndame">
+          <button
+            type="button"
+            className="mobile-app-banner-close"
+            aria-label="Cerrar aviso de la app"
+            onClick={dismissAppBanner}
+          >
+            <X size={16} />
+          </button>
+          <img src="/brand/icon-192.png" alt="" width={34} height={34} />
+          <div className="mobile-app-banner-copy">
+            <strong>App Véndame</strong>
+            <span>Compra local y chatea más rápido</span>
+          </div>
+          <Link
+            href="/#descarga-app"
+            className="mobile-app-banner-cta"
+            onClick={dismissAppBanner}
+          >
+            Abrir app
+          </Link>
+        </div>
+      )}
       <header className="header">
         <div className="container header-main">
           <Link href="/" aria-label="Vendame, inicio">
@@ -149,12 +209,22 @@ export function Header() {
               <span>{user ? "Mi cuenta" : "Ingresa"}</span>
             </Link>
             <Link
-              href={user ? "/mi-tienda" : "/vender"}
+              href={hasStore ? "/mi-tienda" : "/vender"}
               className="button primary sell-button"
             >
               <Store size={17} />
-              {user ? "Mi tienda" : "Quiero vender"}
+              {hasStore ? "Mi tienda" : "Vender"}
             </Link>
+            <Tooltip label={hasStore ? "Ir a mi tienda" : "Empieza a vender en Véndame"}>
+              <Link
+                href={hasStore ? "/mi-tienda" : "/vender"}
+                className="mobile-store-shortcut"
+                aria-label={hasStore ? "Ir a mi tienda" : "Vender en Véndame"}
+              >
+                <Store size={19} />
+                <span>{hasStore ? "Mi tienda" : "Vender"}</span>
+              </Link>
+            </Tooltip>
             <Tooltip label={menu ? "Cerrar menú" : "Abrir menú"}>
               <button
                 className="mobile-menu icon-button"
@@ -167,66 +237,150 @@ export function Header() {
             </Tooltip>
           </div>
         </div>
-        <div className={`navigation ${menu ? "is-open" : ""}`}>
-          <div className="container navigation-inner">
-            <nav aria-label="Navegación principal">
-              <Link
-                onClick={() => setMenu(false)}
-                className={
-                  pathname === "/" || pathname === "/explorar" ? "active" : ""
-                }
-                href="/explorar"
-              >
-                <Menu size={16} />
-                Explorar categorías
-              </Link>
-              <Link
-                onClick={() => setMenu(false)}
-                href="/explorar?condition=Nuevo"
-              >
-                Lo nuevo
-              </Link>
-              <Link onClick={() => setMenu(false)} href="/tiendas">
-                Tiendas
-              </Link>
-              <Link onClick={() => setMenu(false)} href="/#descarga-app">
-                La app
-              </Link>
-              <Link onClick={() => setMenu(false)} href="/pro">
-                Vendame Pro
-              </Link>
-              {menu && (
-                <div className="mobile-extras">
-                  <Link onClick={() => setMenu(false)} href="/mensajes">
-                    Mis mensajes
-                  </Link>
-                  <Link onClick={() => setMenu(false)} href="/compras">
-                    Mis compras
-                  </Link>
-                  <Link
-                    onClick={() => setMenu(false)}
-                    href={user ? "/mi-tienda" : "/vender"}
-                  >
-                    {user ? "Mi tienda" : "Quiero vender"}
-                  </Link>
-                </div>
-              )}
-            </nav>
-            <Link href="/explorar?filters=1" className="location">
-              <MapPin size={16} />
-              Encuentra cerca de ti
-              <ChevronDown size={14} />
-            </Link>
+        {(!focusedAccountView || menu) && (
+          <div className={`navigation ${menu ? "is-open" : ""}`}>
+            <div className="container navigation-inner">
+              <nav aria-label="Navegación principal">
+                <Link
+                  onClick={() => setMenu(false)}
+                  className={`desktop-only-nav-link${pathname === "/" || pathname === "/explorar" ? " active" : ""}`}
+                  href="/explorar"
+                >
+                  <Menu size={16} />
+                  Explorar categorías
+                </Link>
+                <Link
+                  onClick={() => setMenu(false)}
+                  href="/explorar?condition=Nuevo"
+                >
+                  Lo nuevo
+                </Link>
+                <Link onClick={() => setMenu(false)} href="/tiendas">
+                  Tiendas
+                </Link>
+                <Link
+                  onClick={() => setMenu(false)}
+                  className="desktop-only-nav-link"
+                  href="/#descarga-app"
+                >
+                  La app
+                </Link>
+                <Link onClick={() => setMenu(false)} href="/pro">
+                  Vendame Pro
+                </Link>
+                {menu && (
+                  <div className="mobile-extras">
+                    <Link onClick={() => setMenu(false)} href="/compras">
+                      Mis compras
+                    </Link>
+                    <Link onClick={() => setMenu(false)} href="/como-funciona">
+                      Cómo funciona
+                    </Link>
+                    <Link
+                      onClick={() => setMenu(false)}
+                      href={hasStore ? "/mi-tienda" : "/vender"}
+                    >
+                      {hasStore ? "Mi tienda" : "Vender en Véndame"}
+                    </Link>
+                  </div>
+                )}
+              </nav>
+              <DeliveryLocationPicker />
+            </div>
           </div>
-        </div>
+        )}
+        {!focusedAccountView && (
+          <div className="mobile-delivery-strip">
+            <div className="container">
+              <DeliveryLocationPicker compact />
+            </div>
+          </div>
+        )}
       </header>
+      {cart.length > 0 &&
+        !pathname.startsWith("/carrito") &&
+        !pathname.startsWith("/mensajes") && (
+          <Link
+            href="/carrito"
+            className="mobile-cart-fab"
+            aria-label={`Ver mi carrito (${cart.reduce((n, i) => n + i.quantity, 0)} productos)`}
+          >
+            <ShoppingBag size={22} />
+            <b>
+              {cart.reduce((n, i) => n + i.quantity, 0) > 99
+                ? "99+"
+                : cart.reduce((n, i) => n + i.quantity, 0)}
+            </b>
+          </Link>
+        )}
+      <nav className="mobile-bottom-nav" aria-label="Navegación rápida móvil">
+        <Link
+          href="/"
+          className={pathname === "/" ? "is-active" : ""}
+          aria-current={pathname === "/" ? "page" : undefined}
+        >
+          <Home size={20} />
+          <span>Inicio</span>
+        </Link>
+        <Link
+          href="/tiendas"
+          className={
+            pathname === "/tiendas" || pathname.startsWith("/tienda/")
+              ? "is-active"
+              : ""
+          }
+          aria-current={pathname === "/tiendas" ? "page" : undefined}
+        >
+          <Store size={20} />
+          <span>Tiendas</span>
+        </Link>
+        <Link
+          href="/favoritos"
+          className={pathname.startsWith("/favoritos") ? "is-active" : ""}
+          aria-current={pathname.startsWith("/favoritos") ? "page" : undefined}
+        >
+          <span className="mobile-nav-icon-wrap">
+            <Heart size={20} />
+            {user && favorites.length > 0 && (
+              <b>{favorites.length > 99 ? "99+" : favorites.length}</b>
+            )}
+          </span>
+          <span>Favoritos</span>
+        </Link>
+        <Link
+          href="/mensajes"
+          className={pathname.startsWith("/mensajes") ? "is-active" : ""}
+          aria-current={pathname.startsWith("/mensajes") ? "page" : undefined}
+        >
+          <span className="mobile-nav-icon-wrap">
+            <MessageCircle size={20} />
+            {user && messageNotifications.counts.total > 0 && (
+              <b>
+                {messageNotifications.counts.total > 99
+                  ? "99+"
+                  : messageNotifications.counts.total}
+              </b>
+            )}
+          </span>
+          <span>Mensajes</span>
+        </Link>
+        <Link
+          href="/cuenta"
+          className={pathname.startsWith("/cuenta") ? "is-active" : ""}
+          aria-current={pathname.startsWith("/cuenta") ? "page" : undefined}
+        >
+          <UserRound size={20} />
+          <span>{user ? "Cuenta" : "Ingresa"}</span>
+        </Link>
+      </nav>
     </>
   );
 }
 export function Footer() {
   const pathname = usePathname();
   const { user } = useShop();
-  if (pathname.startsWith("/mi-tienda"))
+  if (pathname.startsWith("/mi-tienda")) {
+    if (pathname.startsWith("/mi-tienda/mensajes")) return null;
     return (
       <footer className="seller-global-footer">
         <span>Vendame · Tu espacio de venta</span>
@@ -234,11 +388,16 @@ export function Footer() {
         <Link href="/ayuda">Ayuda</Link>
       </footer>
     );
-  const accountFlow =
-    (!user && pathname.startsWith("/cuenta")) ||
-    pathname.startsWith("/cuenta/recuperar") ||
-    pathname.startsWith("/cuenta/verificar");
-  if (accountFlow)
+  }
+  if (pathname === "/mensajes" || pathname.startsWith("/mensajes/")) {
+    return null;
+  }
+  const focusedAccountFooter =
+    pathname.startsWith("/cuenta") ||
+    pathname.startsWith("/compras") ||
+    pathname.startsWith("/favoritos") ||
+    pathname.startsWith("/carrito");
+  if (focusedAccountFooter)
     return (
       <footer
         className="container auth-footer"

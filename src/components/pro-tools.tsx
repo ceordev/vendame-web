@@ -1,19 +1,76 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
+import {
+  ArrowUpRight,
+  ChartNoAxesCombined,
+  Crown,
+  Eye,
+  Headset,
+  Lock,
+  MapPin,
+  Package,
+  Palette,
+} from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { useShop } from "./providers";
 import { proIsActive, type ProAccess } from "@/lib/pro-access";
-import { ProStoreEditor } from "./pro-store-editor";
-import { ProAnalytics } from "./pro-analytics";
-import { ProPickupPoints } from "./pro-pickup-points";
-import { ProSupport } from "./pro-support";
 import { ProWorkspaceHero } from "./pro-workspace-hero";
+
+const shortcuts = [
+  {
+    href: "/mi-tienda/presentacion?tab=identity",
+    section: "En Presentación",
+    title: "Identidad visual",
+    description:
+      "Logo, banner, encuadres y colores propios integrados en la presentación de tu tienda.",
+    Icon: Palette,
+  },
+  {
+    href: "/mi-tienda/presentacion?tab=location#puntos-de-recojo",
+    section: "En Ubicación",
+    title: "Puntos de recojo",
+    description:
+      "Configura hasta 10 ubicaciones e instrucciones para coordinar entregas con tus clientes.",
+    Icon: MapPin,
+  },
+  {
+    href: "/mi-tienda/operaciones",
+    section: "En Operaciones",
+    title: "Analítica comercial",
+    description:
+      "Consulta el rendimiento de productos, clientes, logística y marketing por período.",
+    Icon: ChartNoAxesCombined,
+  },
+  {
+    href: "/mi-tienda/mensajes?soporte=1",
+    section: "En Conversaciones",
+    title: "Soporte prioritario",
+    description:
+      "Abre tu chat fijado con el equipo Vendame directamente desde tu bandeja de mensajes.",
+    Icon: Headset,
+  },
+  {
+    href: "/mi-tienda/productos",
+    section: "En Productos",
+    title: "Cupo ampliado",
+    description:
+      "Publica y gestiona más productos en tu catálogo con el límite extendido de tu plan Pro.",
+    Icon: Package,
+  },
+  {
+    href: "/mi-tienda/vista-previa",
+    section: "En Vista previa",
+    title: "Vista previa de marca",
+    description:
+      "Revisa cómo ven tus compradores tu logotipo, portada, colores y puntos de recojo.",
+    Icon: Eye,
+  },
+] as const;
 
 export function ProTools() {
   const workspace = usePathname().startsWith("/mi-tienda");
-  const searchParams = useSearchParams();
   const { user, ready } = useShop();
   const [access, setAccess] = useState<ProAccess | null>(null);
   const [store, setStore] = useState<{
@@ -24,7 +81,6 @@ export function ProTools() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const [tab, setTab] = useState(searchParams.get("tab") || "analytics");
   useEffect(() => {
     let cancelled = false;
     setAccess(null);
@@ -78,7 +134,7 @@ export function ProTools() {
       document.removeEventListener("visibilitychange", check);
     };
   }, [user, retry]);
-  // Expiration also unmounts the tools even while the page remains open.
+  // Expiration also clears active shortcuts even while the page remains open.
   useEffect(() => {
     if (!access?.ends_at) return;
     const delay = Math.min(
@@ -93,7 +149,7 @@ export function ProTools() {
       {!proIsActive(access) && (
         <ProWorkspaceHero
           title="Tu negocio, con más herramientas"
-          description="Conoce mejor tus ventas, dale identidad a tu tienda y organiza tus puntos de recojo. Tu cuenta conecta la web y Vendame Pro."
+          description="Al activar Pro, las funciones avanzadas se desbloquean directamente en Presentación, Ubicación, Operaciones y Conversaciones."
         >
           <Link
             className="button primary"
@@ -128,62 +184,89 @@ export function ProTools() {
         <section className="content-card form-stack">
           <h2>Estas herramientas requieren Pro activo</h2>
           <p>
-            Personaliza tu identidad comercial, consulta analítica, administra
-            puntos de recojo y conversa con soporte prioritario con una
-            suscripción vigente.
+            Cuando te suscribes a Vendame Pro, cada función se integra dentro de
+            las secciones de tu tienda y puedes saltar a ellas desde aquí:
           </p>
-          <Link
-            className="button primary"
-            href={workspace ? "/mi-tienda/suscripcion" : "/pro"}
-          >
-            Ver mi suscripción o contratar Pro
-          </Link>
-          <Link className="text-link" href="/mi-tienda">
-            Continuar con mi tienda
-          </Link>
+          <div className="pro-shortcuts-grid is-locked">
+            {shortcuts.slice(0, 4).map(({ title, section, description, Icon }) => (
+              <article className="pro-shortcut-card" key={title}>
+                <div className="pro-shortcut-top">
+                  <span className="pro-shortcut-icon" aria-hidden="true">
+                    <Icon size={20} />
+                  </span>
+                  <span className="pro-shortcut-badge">
+                    <Lock size={11} aria-hidden="true" />
+                    {section}
+                  </span>
+                </div>
+                <h3>{title}</h3>
+                <p>{description}</p>
+              </article>
+            ))}
+          </div>
+          <div className="pro-locked-actions">
+            <Link
+              className="button primary"
+              href={workspace ? "/mi-tienda/suscripcion" : "/pro"}
+            >
+              Ver mi suscripción o contratar Pro
+            </Link>
+            <Link className="text-link" href="/mi-tienda">
+              Continuar con mi tienda
+            </Link>
+          </div>
         </section>
       ) : (
         <>
           <div className="pro-membership">
-            <strong>{store.name} · Pro activo</strong>
-            <span>
-              Vigente hasta{" "}
-              {new Date(access!.ends_at!).toLocaleDateString("es")}
-            </span>
+            <div className="pro-membership-info">
+              <span className="pro-pill">
+                <Crown size={12} aria-hidden="true" />
+                Pro activo
+              </span>
+              <strong>{store.name}</strong>
+              <span>
+                Vigente hasta{" "}
+                {new Date(access!.ends_at!).toLocaleDateString("es")}
+                {access?.product_limit
+                  ? ` · Hasta ${access.product_limit} productos`
+                  : ""}
+              </span>
+            </div>
             <Link
+              className="button outlined"
               href={workspace ? "/mi-tienda/suscripcion" : "/pro/suscripcion"}
             >
               Gestionar suscripción
             </Link>
           </div>
-          <nav className="seller-nav" aria-label="Herramientas Pro">
-            {[
-              ["analytics", "Analítica"],
-              ["branding", "Identidad de tienda"],
-              ["pickup", "Puntos de recojo"],
-              ["support", "Soporte prioritario"],
-            ].map(([value, label]) => (
-              <button
-                key={value}
-                className={`button ${tab === value ? "primary" : "outlined"}`}
-                aria-pressed={tab === value}
-                onClick={() => setTab(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-          <div key={`${user.id}-${store.id}`}>
-            {tab === "analytics" ? (
-              <ProAnalytics currency={store.currency_code} />
-            ) : tab === "branding" ? (
-              <ProStoreEditor storeId={store.id} />
-            ) : tab === "pickup" ? (
-              <ProPickupPoints storeId={store.id} />
-            ) : (
-              <ProSupport storeId={store.id} />
-            )}
-          </div>
+
+          <section className="pro-shortcuts-section">
+            <header className="pro-shortcuts-header">
+              <h1>Accesos directos Pro</h1>
+              <p>
+                Tus funciones Pro ya están desbloqueadas dentro de cada sección
+                de tu tienda. Elige a dónde quieres ir:
+              </p>
+            </header>
+            <div className="pro-shortcuts-grid">
+              {shortcuts.map(({ href, section, title, description, Icon }) => (
+                <Link className="pro-shortcut-card" href={href} key={href}>
+                  <div className="pro-shortcut-top">
+                    <span className="pro-shortcut-icon" aria-hidden="true">
+                      <Icon size={20} />
+                    </span>
+                    <span className="pro-shortcut-badge">{section}</span>
+                  </div>
+                  <h2>{title}</h2>
+                  <p>{description}</p>
+                  <span className="pro-shortcut-cta">
+                    Ir ahora <ArrowUpRight size={15} aria-hidden="true" />
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
         </>
       )}
     </div>

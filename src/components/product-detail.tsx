@@ -15,8 +15,15 @@ import {
   ChevronRight,
   Share2,
   BadgeCheck,
+  Star,
 } from "lucide-react";
-import { money, categoryLabel, type Product } from "@/lib/types";
+import {
+  money,
+  categoryLabel,
+  getEffectiveDiscount,
+  type Product,
+} from "@/lib/types";
+import { storeBrandStyle } from "@/lib/brand-palette";
 import { ProductCard, ProductImage } from "./product-card";
 import { useShop } from "./providers";
 import { getSupabase } from "@/lib/supabase";
@@ -40,6 +47,8 @@ export function ProductDetail({
   const stock = variant?.stock ?? p.stock;
   const colors = variant?.colors.length ? variant.colors : p.colors;
   const isOwner = !!user && p.store.ownerId === user.id;
+  const brandStyle = storeBrandStyle(p.store);
+  const hasBrand = Object.keys(brandStyle).length > 0;
   async function add() {
     if (p.variants.length && !variant) {
       notice("Selecciona una variante para continuar.");
@@ -100,7 +109,10 @@ export function ProductDetail({
         <ChevronRight size={12} />
         <span>{p.title}</span>
       </div>
-      <div className="detail-grid">
+      <div
+        className={`detail-grid${hasBrand ? " branded-product-detail" : ""}`}
+        style={brandStyle}
+      >
         <div>
           <div className="detail-main-image">
             <ProductImage
@@ -126,9 +138,54 @@ export function ProductDetail({
         <div className="detail-copy">
           <span className="detail-condition">{p.condition}</span>
           <h1>{p.title}</h1>
-          <strong className="detail-price">
-            {money(variant?.price ?? p.price, p.store.currency)}
-          </strong>
+          {(() => {
+            const basePrice = variant?.price ?? p.price;
+            const discount = getEffectiveDiscount(p, basePrice);
+            const displayRating =
+              p.rating && p.rating > 0
+                ? p.rating
+                : p.store.rating > 0
+                  ? p.store.rating
+                  : 0;
+            const displaySold = p.soldCount && p.soldCount > 0 ? p.soldCount : 0;
+            return (
+              <div className="detail-price-wrap">
+                <div className="detail-price-row">
+                  <strong
+                    className={`detail-price${discount?.kind === "offer" ? " is-offer" : ""}`}
+                  >
+                    {money(discount ? discount.finalPrice : basePrice, p.store.currency)}
+                  </strong>
+                  {discount && (
+                    <del className="detail-original-price">
+                      {money(discount.originalPrice, p.store.currency)}
+                    </del>
+                  )}
+                  {discount?.kind === "offer" && (
+                    <span className="product-offer-tag">
+                      -{discount.percent}% OFERTA
+                    </span>
+                  )}
+                </div>
+                {(displayRating > 0 || displaySold > 0) && (
+                  <div className="product-reputation-row detail-reputation">
+                    {displayRating > 0 && (
+                      <span className="product-rating-chip">
+                        <Star size={13} fill="currentColor" aria-hidden="true" />
+                        {displayRating.toFixed(1)}
+                      </span>
+                    )}
+                    {displaySold > 0 && (
+                      <span className="product-sold-count">
+                        {displaySold}{" "}
+                        {displaySold === 1 ? "vendido" : "vendidos"}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
           <p>{p.description}</p>
           <div className="detail-options">
             {p.variants.length > 0 && (
@@ -289,12 +346,27 @@ export function ProductDetail({
           </div>
           <div className="detail-store">
             <span className="store-avatar">
-              <Store size={23} />
+              {p.store.logo ? (
+                <img
+                  src={p.store.logo}
+                  alt=""
+                  style={{
+                    objectPosition: `${50 + (p.store.logoPositionX || 0) * 50}% ${50 + (p.store.logoPositionY || 0) * 50}%`,
+                  }}
+                />
+              ) : (
+                <Store size={23} />
+              )}
             </span>
             <div>
               <h3>
                 {p.store.name} {p.store.verified && <BadgeCheck size={14} />}
               </h3>
+              {p.store.legalByline && (
+                <small className="detail-store-byline">
+                  {p.store.legalByline}
+                </small>
+              )}
               <p>
                 <MapPin size={12} /> {p.store.city}
               </p>

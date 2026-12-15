@@ -1,17 +1,20 @@
-﻿import type { Product, Store } from "./types";
+import type { Product, Store } from "./types";
 export const storeSelect =
-  "id,owner_id,name,description,city,payment_recipient_verified,rating,total_reviews,currency_code,logo_url,banner_url,brand_primary_color,brand_accent_color,banner_position_y,logo_position_x,logo_position_y,public_status,business_mode,physical_address,latitude,longitude,instagram_url,facebook_url,tiktok_url,whatsapp_url,website_url";
-export const productSelect = `id,title,description,price,category,condition,stock,is_visible,moderation_status,is_unique_item,available_colors,shipping_cost,allows_national_shipping,stores!products_store_id_fkey(${storeSelect}),product_images(url,position,is_primary),product_variants(id,name,description,price,stock,available_colors,image_url,is_active,position)`;
+  "id,owner_id,name,category,description,city,payment_recipient_verified,rating,total_reviews,total_sales,currency_code,logo_url,banner_url,brand_primary_color,brand_accent_color,brand_emphasis_color,banner_position_y,logo_position_x,logo_position_y,public_status,business_mode,physical_address,latitude,longitude,instagram_url,facebook_url,tiktok_url,whatsapp_url,website_url,country_code,store_discount_percent,store_discount_kind";
+export const productSelect = `id,title,description,price,category,condition,stock,is_visible,moderation_status,is_unique_item,available_colors,tags,shipping_cost,allows_national_shipping,discount_percent,discount_kind,rating,total_reviews,total_sales,stores!products_store_id_fkey(${storeSelect}),product_images(url,position,is_primary),product_variants(id,name,description,price,stock,available_colors,image_url,is_active,position)`;
 export function mapStore(s: Record<string, unknown>): Store {
   return {
     id: String(s.id),
     ownerId: s.owner_id as string | undefined,
     name: String(s.public_display_name || s.name || "Tienda"),
+    legalByline: String(s.legal_byline || "").trim() || undefined,
+    category: String(s.category || "").trim() || undefined,
     city: String(s.city || ""),
     description: String(s.description || ""),
     verified: s.payment_recipient_verified === true,
     rating: Number(s.rating || 0),
     reviews: Number(s.total_reviews || 0),
+    totalSales: Number(s.total_sales || 0),
     currency: String(s.currency_code || "BOB"),
     logo: s.logo_url as string | undefined,
     banner: s.banner_url as string | undefined,
@@ -20,6 +23,9 @@ export function mapStore(s: Record<string, unknown>): Store {
       : undefined,
     accentColor: /^#[0-9a-f]{6}$/i.test(String(s.brand_accent_color))
       ? String(s.brand_accent_color)
+      : undefined,
+    emphasisColor: /^#[0-9a-f]{6}$/i.test(String(s.brand_emphasis_color))
+      ? String(s.brand_emphasis_color)
       : undefined,
     bannerPosition: Number(s.banner_position_y || 0),
     logoPositionX: Number(s.logo_position_x || 0),
@@ -38,6 +44,9 @@ export function mapStore(s: Record<string, unknown>): Store {
     tiktokUrl: String(s.tiktok_url || "").trim() || undefined,
     whatsappUrl: String(s.whatsapp_url || "").trim() || undefined,
     websiteUrl: String(s.website_url || "").trim() || undefined,
+    countryCode: String(s.country_code || "BO").toUpperCase(),
+    storeDiscountPercent: Math.max(0, Math.min(90, Number(s.store_discount_percent || 0))),
+    storeDiscountKind: s.store_discount_kind === "offer" ? "offer" : "discount",
   };
 }
 // Select only public storefront fields; never expose identity documents or payment details.
@@ -96,8 +105,14 @@ export function mapProduct(row: Record<string, unknown>): Product {
     moderation: String(row.moderation_status || "pending"),
     unique: row.is_unique_item === true,
     colors: (row.available_colors as string[]) || [],
+    tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
     shipping: row.allows_national_shipping === true,
     shippingCost: Number(row.shipping_cost || 0),
+    discountPercent: Math.max(0, Math.min(90, Number(row.discount_percent || 0))),
+    discountKind: row.discount_kind === "offer" ? "offer" : "discount",
+    rating: Number(row.rating || 0),
+    reviews: Number(row.total_reviews || 0),
+    soldCount: Number(row.total_sales || 0),
     images,
     variants,
     store,

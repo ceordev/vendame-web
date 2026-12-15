@@ -1,18 +1,26 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
+import {
+  LayoutDashboard,
+  Megaphone,
+  Package,
+  Truck,
+  Users,
+} from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { proIsActive, type ProAccess } from "@/lib/pro-access";
 import { useShop } from "./providers";
 import { ProAnalytics } from "./pro-analytics";
 
 const tabs = [
-  ["summary", "Resumen"],
-  ["products", "Productos"],
-  ["customers", "Clientes"],
-  ["logistics", "Logística"],
-  ["marketing", "Marketing"],
+  ["summary", "Resumen", LayoutDashboard],
+  ["products", "Productos", Package],
+  ["customers", "Clientes", Users],
+  ["logistics", "Logística", Truck],
+  ["marketing", "Marketing", Megaphone],
 ] as const;
 
 export function SellerOperations() {
@@ -85,17 +93,17 @@ export function SellerOperations() {
             Las analíticas detalladas de productos, clientes, logística y
             marketing forman parte de Vendame Pro.
           </p>
-          <a
+          <Link
             className="button primary"
             href={workspace ? "/mi-tienda/suscripcion" : "/pro"}
           >
             Ver mi suscripción
-          </a>
+          </Link>
         </section>
       ) : (
         <>
           <nav className="operations-tabs" aria-label="Análisis de operaciones">
-            {tabs.map(([value, label]) => (
+            {tabs.map(([value, label, Icon]) => (
               <button
                 key={value}
                 type="button"
@@ -103,6 +111,7 @@ export function SellerOperations() {
                 aria-pressed={tab === value}
                 onClick={() => setTab(value)}
               >
+                <Icon size={16} aria-hidden="true" />
                 {label}
               </button>
             ))}
