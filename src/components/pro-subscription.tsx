@@ -109,7 +109,13 @@ const paymentStatusMeta: Record<string, { label: string; tone: string }> = {
   failed: { label: "No completado", tone: "muted" },
 };
 
-export function ProSubscription({ planId }: { planId?: string } = {}) {
+export function ProSubscription({
+  planId,
+  initialBilling = "monthly",
+}: {
+  planId?: string;
+  initialBilling?: "monthly" | "annual";
+} = {}) {
   const workspace = usePathname().startsWith("/mi-tienda");
   const {
     offer: publicOffer,
@@ -127,7 +133,7 @@ export function ProSubscription({ planId }: { planId?: string } = {}) {
   const [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [billing, setBilling] = useState<"monthly" | "annual">("monthly");
+    [billing, setBilling] = useState<"monthly" | "annual">(initialBilling);
   const lock = useRef(false),
     generation = useRef(0);
 

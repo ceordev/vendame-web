@@ -62,6 +62,15 @@ export function ProLanding({
   const [contactPlanId, setContactPlanId] = useState(
     initialContactPlanId || "",
   );
+  const [billing, setBilling] = useState<"monthly" | "annual">("monthly");
+  const hasAnnualOption = Boolean(
+    offer?.plans.some(
+      (plan) =>
+        plan.annual_enabled &&
+        plan.interval_months === 1 &&
+        plan.annual_price !== null,
+    ),
+  );
   const contactPlan = offer?.plans.find(
     (plan) => plan.id === contactPlanId && plan.international_price !== null,
   );
@@ -204,7 +213,31 @@ export function ProLanding({
               Herramientas reales.
             </h2>
             <p>Elige entre las opciones disponibles para tu tienda.</p>
-            <ProMarketSelector />
+            <div className="pro-pricing-controls">
+              <ProMarketSelector />
+              {hasAnnualOption && (
+                <div
+                  className="billing-cycle-toggle"
+                  role="group"
+                  aria-label="Frecuencia de pago"
+                >
+                  <button
+                    type="button"
+                    className={billing === "monthly" ? "is-active" : ""}
+                    onClick={() => setBilling("monthly")}
+                  >
+                    Mensual
+                  </button>
+                  <button
+                    type="button"
+                    className={billing === "annual" ? "is-active" : ""}
+                    onClick={() => setBilling("annual")}
+                  >
+                    Anual · Ahorra 1 mes
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
           {loading ? (
             <p role="status">Consultando planes vigentes…</p>
@@ -222,94 +255,147 @@ export function ProLanding({
             </div>
           ) : (
             <div className="pro-pricing-grid">
-              {offer.plans.map((plan) => (
-                <article className="pro-plan-card" key={plan.id}>
-                  <span className="pro-plan-label">
-                    SUSCRIPCIÓN PARA TU TIENDA
-                  </span>
-                  <h3>{plan.name}</h3>
-                  {market === "BO" &&
-                    plan.base_price !== null &&
-                    plan.base_price > plan.price && (
+              {offer.plans.map((plan) => {
+                const isAnnual =
+                  billing === "annual" &&
+                  plan.annual_enabled &&
+                  plan.interval_months === 1 &&
+                  plan.annual_price !== null;
+                const displayPrice =
+                  market === "international"
+                    ? isAnnual
+                      ? plan.annual_international_price
+                      : plan.international_price
+                    : isAnnual
+                      ? plan.annual_price
+                      : plan.price;
+                const displayBase =
+                  market === "international"
+                    ? isAnnual
+                      ? plan.annual_international_base_price
+                      : plan.international_base_price
+                    : isAnnual
+                      ? plan.annual_base_price
+                      : plan.base_price;
+                const displayCurrency =
+                  market === "international" ? "USD" : plan.currency;
+                const hasStrike =
+                  displayPrice !== null &&
+                  displayBase !== null &&
+                  displayBase > displayPrice;
+                return (
+                  <article className="pro-plan-card" key={plan.id}>
+                    <span className="pro-plan-label">
+                      SUSCRIPCIÓN PARA TU TIENDA
+                    </span>
+                    <h3>{plan.name}</h3>
+                    {(plan.promo_label || isAnnual) && (
+                      <div className="pro-promo-badges">
+                        {plan.promo_label && (
+                          <span className="pro-promo-badge">
+                            {plan.promo_label}
+                            {!isAnnual && plan.promo_duration_months
+                              ? ` · por ${plan.promo_duration_months} meses`
+                              : ""}
+                          </span>
+                        )}
+                        {isAnnual && (
+                          <span className="pro-annual-save-badge">
+                            Ahorras 1 mes
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {hasStrike && (
                       <p className="pro-plan-discount">
-                        <s>{money(plan.base_price, plan.currency)}</s>
-                        <span>Precio promocional vigente</span>
+                        <s>{money(displayBase!, displayCurrency)}</s>
+                        <span>
+                          {isAnnual
+                            ? "Pagas 11 meses · recibes 12"
+                            : "Precio promocional vigente"}
+                        </span>
                       </p>
                     )}
-                  <p className="pro-plan-price">
-                    {market === "international"
-                      ? plan.international_price !== null
-                        ? money(plan.international_price, "USD")
-                        : "Consultar"
-                      : money(plan.price, plan.currency)}
+                    <p className="pro-plan-price">
+                      {displayPrice !== null
+                        ? money(displayPrice, displayCurrency)
+                        : "Consultar"}
+                      <small>
+                        /{" "}
+                        {isAnnual
+                          ? "año"
+                          : plan.interval_months === 1
+                            ? "mes"
+                            : `${plan.interval_months} meses`}
+                      </small>
+                    </p>
+                    <p>
+                      {isAnnual
+                        ? "Pago anual único: ahorras 1 mes completo."
+                        : "Un pago por período."}
+                    </p>
+                    <p>
+                      {market === "BO"
+                        ? "Precio para suscripciones en Bolivia."
+                        : "Precio para suscripciones fuera de Bolivia."}
+                    </p>
+                    <ul>
+                      {[
+                        `Hasta ${plan.product_limit} productos activos, ${plan.variant_limit} variantes y ${plan.image_limit} imágenes`,
+                        "Logo, banner, colores y presentación de tienda",
+                        "Analítica de ventas, clientes y entregas",
+                        "Ubicaciones y puntos de recojo",
+                        "Canal privado de soporte prioritario",
+                        "10 días de margen al renovar sin perder beneficios",
+                      ].map((text) => (
+                        <li key={text}>
+                          <Check size={17} />
+                          {text}
+                        </li>
+                      ))}
+                    </ul>
+                    {market === "international" ? (
+                      <button
+                        type="button"
+                        className="button primary"
+                        disabled={plan.international_price === null}
+                        onClick={() => {
+                          setContactPlanId(plan.id);
+                          requestAnimationFrame(() =>
+                            document
+                              .getElementById("contacto-ventas-pro")
+                              ?.scrollIntoView({
+                                block: "start",
+                                behavior: "smooth",
+                              }),
+                          );
+                        }}
+                      >
+                        Contactar con ventas <ArrowUpRight size={17} />
+                      </button>
+                    ) : plan.can_checkout ? (
+                      <Link
+                        className="button primary"
+                        href={`/pro/suscripcion?plan=${encodeURIComponent(plan.id)}${isAnnual ? "&billing=annual" : ""}`}
+                      >
+                        {isAnnual ? "Elegir plan anual" : "Elegir este plan"}{" "}
+                        <ArrowUpRight size={17} />
+                      </Link>
+                    ) : (
+                      <a
+                        className="button outlined"
+                        href="mailto:contact@vendame.app?subject=Consulta%20sobre%20planes%20Pro"
+                      >
+                        Consultar contratación
+                      </a>
+                    )}
                     <small>
-                      /{" "}
-                      {plan.interval_months === 1
-                        ? "mes"
-                        : `${plan.interval_months} meses`}
+                      Requiere una tienda habilitada. El precio final se confirma
+                      al generar tu solicitud de pago.
                     </small>
-                  </p>
-                  <p>Un pago por período.</p>
-                  <p>
-                    {market === "BO"
-                      ? "Precio para suscripciones en Bolivia."
-                      : "Precio para suscripciones fuera de Bolivia."}
-                  </p>
-                  <ul>
-                    {[
-                      `Hasta ${plan.product_limit} productos activos`,
-                      "Logo, banner, colores y presentación de tienda",
-                      "Analítica de ventas, clientes y entregas",
-                      "Ubicaciones y puntos de recojo",
-                      "Canal privado de soporte prioritario",
-                      "Acceso en la web y app de vendedores",
-                    ].map((text) => (
-                      <li key={text}>
-                        <Check size={17} />
-                        {text}
-                      </li>
-                    ))}
-                  </ul>
-                  {market === "international" ? (
-                    <button
-                      type="button"
-                      className="button primary"
-                      disabled={plan.international_price === null}
-                      onClick={() => {
-                        setContactPlanId(plan.id);
-                        requestAnimationFrame(() =>
-                          document
-                            .getElementById("contacto-ventas-pro")
-                            ?.scrollIntoView({
-                              block: "start",
-                              behavior: "smooth",
-                            }),
-                        );
-                      }}
-                    >
-                      Contactar con ventas <ArrowUpRight size={17} />
-                    </button>
-                  ) : plan.can_checkout ? (
-                    <Link
-                      className="button primary"
-                      href={`/pro/suscripcion?plan=${encodeURIComponent(plan.id)}`}
-                    >
-                      Elegir este plan <ArrowUpRight size={17} />
-                    </Link>
-                  ) : (
-                    <a
-                      className="button outlined"
-                      href="mailto:contact@vendame.app?subject=Consulta%20sobre%20planes%20Pro"
-                    >
-                      Consultar contratación
-                    </a>
-                  )}
-                  <small>
-                    Requiere una tienda habilitada. El precio final se confirma
-                    al generar tu solicitud de pago.
-                  </small>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           )}
           {market === "international" && contactPlan && (

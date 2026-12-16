@@ -6,7 +6,13 @@ export const metadata = {
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ plan?: string }>;
+  searchParams: Promise<{ plan?: string; billing?: string }>;
 }) {
-  return <ProSubscription planId={(await searchParams).plan} />;
+  const params = await searchParams;
+  return (
+    <ProSubscription
+      planId={params.plan}
+      initialBilling={params.billing === "annual" ? "annual" : "monthly"}
+    />
+  );
 }
