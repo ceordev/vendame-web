@@ -11,7 +11,7 @@ import type { User } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
 import { mapProduct, productSelect } from "@/lib/product-mapper";
 import type { CartItem, Product, Variant } from "@/lib/types";
-import { Check, X } from "lucide-react";
+import { CheckCircle2, AlertCircle, Info, X } from "lucide-react";
 import { useMessageNotifications } from "@/lib/use-message-notifications";
 import {
   clearSessionPolicy,
@@ -43,6 +43,26 @@ function saveGuest(items: CartItem[]) {
     /* Browser storage may be unavailable. */
   }
 }
+type ToastTone = "success" | "error" | "info";
+type ToastItem = { id: number; text: string; tone: ToastTone };
+function inferToastTone(text: string): ToastTone {
+  const normalized = text.toLowerCase();
+  if (
+    /no se pudo|no pudimos|error|fall[oó]|inv[aá]lid|necesitas|elige |marca la|alcanzaste|vuelve a intentar|no puedes|pertenece a tu tienda|no disponible|agotado|no tienes|no se encontr|solo est[aá] disponible/.test(
+      normalized,
+    )
+  ) {
+    return "error";
+  }
+  if (
+    /ya tienes|ya existe|comprueba|esperando|selecci[oó]n guardada pertenece/.test(
+      normalized,
+    )
+  ) {
+    return "info";
+  }
+  return "success";
+}
 type State = {
   user: User | null;
   hasStore: boolean;
@@ -52,7 +72,7 @@ type State = {
   cart: CartItem[];
   pendingGuest: CartItem[];
   favorites: string[];
-  notice: (message: string) => void;
+  notice: (message: string, tone?: ToastTone) => void;
   toggleFavorite: (p: Product) => Promise<void>;
   addCart: (
     p: Product,
@@ -106,10 +126,17 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const [cartError, setCartError] = useState("");
   const [pendingGuest, setPendingGuest] = useState<CartItem[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState<ToastItem | null>(null);
   const currentUser = useRef<string | null>(null);
   const mutating = useRef(false);
-  const notice = useCallback((text: string) => setToast(text), []);
+  const notice = useCallback((text: string, tone?: ToastTone) => {
+    const clean = text.trim();
+    if (!clean) {
+      setToast(null);
+      return;
+    }
+    setToast({ id: Date.now(), text: clean, tone: tone ?? inferToastTone(clean) });
+  }, []);
   useEffect(() => {
     if (!user?.email_confirmed_at) return;
     let active = true,
@@ -139,7 +166,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, [user?.id, user?.email_confirmed_at]);
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 6000);
+    const timer = setTimeout(
+      () => setToast(null),
+      toast.tone === "error" ? 6500 : 4800,
+    );
     return () => clearTimeout(timer);
   }, [toast]);
   const refreshCart = useCallback(async () => {
@@ -532,11 +562,29 @@ export function Providers({ children }: { children: React.ReactNode }) {
     >
       {children}
       {toast && (
-        <div className="toast" role="status">
-          <Check size={19} />
-          <span>{toast}</span>
-          <button aria-label="Cerrar aviso" onClick={() => setToast("")}>
-            <X size={18} />
+        <div
+          key={toast.id}
+          className={`toast is-${toast.tone}`}
+          role={toast.tone === "error" ? "alert" : "status"}
+          aria-live={toast.tone === "error" ? "assertive" : "polite"}
+        >
+          <span className="toast-icon" aria-hidden="true">
+            {toast.tone === "error" ? (
+              <AlertCircle size={18} />
+            ) : toast.tone === "info" ? (
+              <Info size={18} />
+            ) : (
+              <CheckCircle2 size={18} />
+            )}
+          </span>
+          <span className="toast-message">{toast.text}</span>
+          <button
+            type="button"
+            className="toast-close"
+            aria-label="Cerrar aviso"
+            onClick={() => setToast(null)}
+          >
+            <X size={16} />
           </button>
         </div>
       )}
