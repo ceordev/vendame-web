@@ -15,7 +15,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
-import { money } from "@/lib/types";
+import { andeanCountries, money } from "@/lib/types";
+import { storeBrandStyle } from "@/lib/brand-palette";
 import { Dialog } from "./dialog";
 import { useShop } from "./providers";
 
@@ -44,6 +45,10 @@ type StoreCheckoutOptions = {
   has_qr: boolean;
   has_bank_accounts: boolean;
   pickup_points: CheckoutPickupPoint[];
+  logo_url?: string | null;
+  brand_primary_color?: string | null;
+  brand_accent_color?: string | null;
+  brand_emphasis_color?: string | null;
 };
 
 export type CheckoutSummaryItem = {
@@ -351,12 +356,32 @@ export function CheckoutModal({
     ? options.accepted_payment_methods
     : ["qr", "bank_transfer", "cash"];
 
+  const brandStyle = options
+    ? storeBrandStyle({
+        primaryColor: options.brand_primary_color || undefined,
+        accentColor: options.brand_accent_color || undefined,
+        emphasisColor: options.brand_emphasis_color || undefined,
+      })
+    : {};
+  const hasBrand = Object.keys(brandStyle).length > 0;
+  const storeCountryName =
+    andeanCountries.find(
+      (c) => c.code === String(options?.country_code || "BO").toUpperCase(),
+    )?.name || options?.country_code || "Bolivia";
+  const scopeLabel =
+    options?.shipping_scope === "local"
+      ? "Envíos solo locales"
+      : options?.shipping_scope === "international"
+        ? "Envíos internacionales"
+        : "Envíos nacionales";
+
   return (
     <Dialog
       open={open}
       title="Confirmar datos de tu compra"
       busy={busy}
-      className="checkout-modal-dialog"
+      className={`checkout-modal-dialog${hasBrand ? " branded-checkout-dialog" : ""}`}
+      style={brandStyle}
       onClose={() => !busy && onClose()}
     >
       {loading ? (
@@ -374,9 +399,31 @@ export function CheckoutModal({
           <fieldset disabled={busy}>
             <div className="checkout-summary-box">
               <div className="checkout-summary-head">
-                <strong>{options.store_name}</strong>
-                <span>{money(subtotal, currency)}</span>
+                <div className="checkout-store-brand">
+                  {options.logo_url && (
+                    <img
+                      src={options.logo_url}
+                      alt=""
+                      className="checkout-store-logo"
+                    />
+                  )}
+                  <div>
+                    <strong>{options.store_name}</strong>
+                    <span className="checkout-store-location">
+                      <MapPin size={12} aria-hidden="true" />
+                      {options.city}, {storeCountryName} · {scopeLabel}
+                    </span>
+                  </div>
+                </div>
+                <span className="checkout-summary-total">
+                  {money(subtotal, currency)}
+                </span>
               </div>
+              {options.physical_address && (
+                <p className="checkout-store-address">
+                  Dirección de la tienda: {options.physical_address}
+                </p>
+              )}
               <ul className="checkout-summary-items">
                 {items.map((item, idx) => (
                   <li key={`${item.title}-${idx}`}>

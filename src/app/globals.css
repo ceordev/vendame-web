@@ -13404,3 +13404,70 @@ body:has(.seller-workspace) .seller-global-footer {
   gap: 12px;
   margin-top: 14px;
 }
+/* Store location & Pro branding inside Checkout modal (60-30-10 balanced) */
+.checkout-store-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.checkout-store-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  flex: none;
+}
+.checkout-store-location {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.checkout-summary-total {
+  font-weight: 800;
+  font-size: 17px;
+  color: var(--primary);
+  white-space: nowrap;
+}
+.checkout-store-address {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  padding-top: 6px;
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+}
+.branded-checkout-dialog .checkout-summary-box {
+  background: var(--store-accent-soft, #f6f2ff);
+  border-color: var(--store-primary-border, #dfd3f5);
+}
+.branded-checkout-dialog .checkout-summary-total,
+.branded-checkout-dialog .checkout-option-card > svg {
+  color: var(--store-emphasis-text, var(--store-primary, var(--primary)));
+}
+.branded-checkout-dialog .checkout-option-card.is-selected {
+  border-color: var(--store-primary, var(--primary));
+  background: var(--store-accent-soft, #f5f0ff);
+}
+.branded-checkout-dialog .button.primary {
+  background: var(--store-primary, var(--primary));
+  border-color: var(--store-primary, var(--primary));
+  color: var(--store-primary-ink, #ffffff);
+}
+.branded-checkout-dialog .button.primary:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+.form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}

@@ -1,5 +1,11 @@
 "use client";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { X } from "lucide-react";
 
 export function Dialog({
@@ -9,6 +15,7 @@ export function Dialog({
   children,
   busy = false,
   className = "",
+  style,
 }: {
   open: boolean;
   onClose: () => void;
@@ -16,6 +23,7 @@ export function Dialog({
   children: ReactNode;
   busy?: boolean;
   className?: string;
+  style?: CSSProperties;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -37,6 +45,7 @@ export function Dialog({
     <dialog
       ref={ref}
       className={`app-dialog ${className}`}
+      style={style}
       aria-labelledby={titleId}
       onClose={onClose}
       onCancel={(event) => {
