@@ -46,6 +46,7 @@ export type CustomOffer = {
   expires_at: string;
   accepted_order_id?: string;
   products: { title: string };
+  custom_offer_items?: RequestItem[];
 };
 export function PurchaseCard({
   request: r,
@@ -335,11 +336,46 @@ export function OfferCard({
                 : "Rechazada"}
       </span>
       <span className="eyebrow">OFERTA DEL VENDEDOR</span>
-      <h3>{first(offer.products)?.title || "Oferta de producto"}</h3>
-      <p>
-        {offer.quantity} unidades ·{" "}
-        {money(offer.unit_price, offer.currency_code)}
-      </p>
+      {offer.custom_offer_items && offer.custom_offer_items.length > 0 ? (
+        <>
+          <h3>
+            {offer.custom_offer_items.length === 1
+              ? offer.custom_offer_items[0].product_title_snapshot
+              : `Combo de ${offer.custom_offer_items.length} productos`}
+          </h3>
+          <ul className="offer-card-items">
+            {offer.custom_offer_items.map((item) => (
+              <li key={item.id}>
+                <span>
+                  <strong>{item.product_title_snapshot}</strong>
+                  {[item.variant_name_snapshot, item.variant_color_snapshot]
+                    .filter(Boolean)
+                    .join(" · ") && (
+                    <small>
+                      {" "}
+                      ·{" "}
+                      {[item.variant_name_snapshot, item.variant_color_snapshot]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  )}
+                </span>
+                <span>
+                  {item.quantity} × {money(item.unit_price, offer.currency_code)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <>
+          <h3>{first(offer.products)?.title || "Oferta de producto"}</h3>
+          <p>
+            {offer.quantity} unidades ·{" "}
+            {money(offer.unit_price, offer.currency_code)}
+          </p>
+        </>
+      )}
       <p>Entrega: {money(offer.shipping_amount, offer.currency_code)}</p>
       <strong>Total: {money(offer.total_amount, offer.currency_code)}</strong>
       <p>{offer.note}</p>

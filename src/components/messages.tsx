@@ -42,6 +42,10 @@ import {
   type PurchaseRequest,
   type CustomOffer,
 } from "./purchase-card";
+import {
+  CustomOfferModal,
+  type OfferInventoryProduct,
+} from "./custom-offer-modal";
 type Thread = {
   id: string;
   name: string;
@@ -80,7 +84,7 @@ type Message = {
   custom_offers: CustomOffer | CustomOffer[] | null;
 };
 const PRIORITY_SUPPORT_ID = "__priority_support__";
-const messageSelect = `id,sender_id,content,created_at,is_read,image_url,message_type,event_type,event_data,system_order_id,products!chat_messages_referenced_product_id_fkey(id,title,price,stores(currency_code)),direct_purchase_requests(id,currency_code,product_id,quantity,unit_price,shipping_amount,subtotal,total_amount,terms_version,buyer_accepted_version,status,order_id,delivery_method,local_delivery_mode,delivery_notes,products(title),direct_purchase_request_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal)),custom_offers(id,currency_code,product_id,quantity,unit_price,shipping_amount,total_amount,note,status,expires_at,accepted_order_id,products(title))`;
+const messageSelect = `id,sender_id,content,created_at,is_read,image_url,message_type,event_type,event_data,system_order_id,products!chat_messages_referenced_product_id_fkey(id,title,price,stores(currency_code)),direct_purchase_requests(id,currency_code,product_id,quantity,unit_price,shipping_amount,subtotal,total_amount,terms_version,buyer_accepted_version,status,order_id,delivery_method,local_delivery_mode,delivery_notes,products(title),direct_purchase_request_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal)),custom_offers(id,currency_code,product_id,quantity,unit_price,shipping_amount,total_amount,note,status,expires_at,accepted_order_id,products(title),custom_offer_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal))`;
 export function Messages() {
   const workspace = usePathname().startsWith("/mi-tienda");
   const { user, hasStore, ready, notice, messageNotifications } = useShop();
@@ -188,9 +192,7 @@ export function Messages() {
   );
   const [olderBusy, setOlderBusy] = useState(false);
   const refreshMessages = useRef<() => Promise<void>>(async () => {});
-  const [inventory, setInventory] = useState<{ id: string; title: string }[]>(
-    [],
-  );
+  const [inventory, setInventory] = useState<OfferInventoryProduct[]>([]);
   const [moreThreads, setMoreThreads] = useState(false);
   const threadCursor = useRef<{
     id: string;
@@ -673,14 +675,17 @@ export function Messages() {
     let cancelled = false;
     getSupabase()!
       .from("products")
-      .select("id,title")
+      .select(
+        "id,title,price,stock,available_colors,product_variants(id,name,price,stock,available_colors,is_active,position)",
+      )
       .eq("store_id", thread.store_id)
       .eq("is_visible", true)
       .eq("moderation_status", "approved")
       .order("title")
       .limit(1000)
       .then(({ data }) => {
-        if (!cancelled) setInventory(data || []);
+        if (!cancelled)
+          setInventory((data as unknown as OfferInventoryProduct[]) || []);
       });
     return () => {
       cancelled = true;
@@ -1302,77 +1307,13 @@ export function Messages() {
             {seller &&
               inventory.length > 0 &&
               !blocked &&
+              !blockedByPeer &&
               safetyState === "ready" && (
                 <div className="chat-offer">
-                  <ActionForm
-                    title="Crear una oferta"
-                    fields={[
-                      {
-                        name: "product",
-                        label: "Producto",
-                        type: "select",
-                        nativeSelect: true,
-                        options: inventory.map((p) => [p.id, p.title]),
-                        required: true,
-                      },
-                      {
-                        name: "quantity",
-                        label: "Cantidad",
-                        type: "number",
-                        value: 1,
-                        min: 1,
-                        max: 999,
-                        required: true,
-                      },
-                      {
-                        name: "price",
-                        label: "Precio unitario acordado",
-                        type: "number",
-                        min: 0.01,
-                        required: true,
-                      },
-                      {
-                        name: "shipping",
-                        label: "Importe de envío",
-                        type: "number",
-                        min: 0,
-                        value: 0,
-                        required: true,
-                      },
-                      {
-                        name: "note",
-                        label: "Condiciones de la oferta",
-                        type: "textarea",
-                      },
-                      {
-                        name: "hours",
-                        label: "Vigencia en horas",
-                        type: "number",
-                        min: 1,
-                        max: 168,
-                        value: 24,
-                        required: true,
-                      },
-                    ]}
-                    onSubmit={async (form) => {
-                      const { error } = await getSupabase()!.rpc(
-                        "create_custom_offer",
-                        {
-                          p_conversation_id: active,
-                          p_product_id: String(form.get("product")),
-                          p_quantity: Number(form.get("quantity")),
-                          p_unit_price: Number(form.get("price")),
-                          p_shipping_amount: Number(form.get("shipping")),
-                          p_note: String(form.get("note") || "") || null,
-                          p_valid_hours: Number(form.get("hours")),
-                        },
-                      );
-                      if (error)
-                        throw new Error(
-                          "No se pudo crear la oferta. Revisa el precio y el inventario.",
-                        );
-                      await updated();
-                    }}
+                  <CustomOfferModal
+                    conversationId={active}
+                    inventory={inventory}
+                    onCreated={updated}
                   />
                 </div>
               )}
@@ -1480,7 +1421,7 @@ export function Messages() {
                       el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
                     }}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                      if (e.key === "Enter" && !e.shiftKey) {
                         e.preventDefault();
                         if (!busy && (text.trim() || file)) {
                           e.currentTarget.form?.requestSubmit();

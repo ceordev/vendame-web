@@ -12155,6 +12155,99 @@ body:has(.seller-workspace) .seller-global-footer {
   margin-top: 6px;
   padding: 0 4px;
 }
+
+/* Multi-Product Custom Offer Builder Modal & OfferCard Items */
+.offer-launch-btn {
+  width: 100%;
+  justify-content: center;
+}
+.offer-builder-form {
+  display: grid;
+  gap: 14px;
+}
+.offer-builder-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.offer-builder-form input,
+.offer-builder-form select,
+.offer-builder-form textarea {
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 13.5px;
+  width: 100%;
+}
+.offer-items-list {
+  display: grid;
+  gap: 12px;
+  max-height: 46dvh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.offer-item-row {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+.offer-item-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.offer-item-options-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.offer-add-row-btn {
+  justify-content: center;
+}
+.offer-total-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f5f0ff;
+  border: 1px solid #dfd3f5;
+  font-size: 14px;
+}
+.offer-total-summary strong {
+  font-size: 18px;
+  color: var(--primary);
+}
+.offer-card-items {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+  display: grid;
+  gap: 6px;
+  font-size: 12.5px;
+}
+.offer-card-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+.offer-card-items small {
+  color: var(--muted);
+}
+@media (max-width: 560px) {
+  .offer-item-options-grid {
+    grid-template-columns: 1fr;
+  }
+}
 .regional-fallback-bar {
   display: flex;
   align-items: center;
