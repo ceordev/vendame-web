@@ -84,13 +84,14 @@ type Message = {
   custom_offers: CustomOffer | CustomOffer[] | null;
 };
 const PRIORITY_SUPPORT_ID = "__priority_support__";
-const messageSelect = `id,sender_id,content,created_at,is_read,image_url,message_type,event_type,event_data,system_order_id,products!chat_messages_referenced_product_id_fkey(id,title,price,stores(currency_code)),direct_purchase_requests(id,currency_code,product_id,quantity,unit_price,shipping_amount,subtotal,total_amount,terms_version,buyer_accepted_version,status,order_id,delivery_method,local_delivery_mode,delivery_notes,seller_confirmed_at,buyer_marked_paid_at,buyer_payment_method,buyer_payment_reference,cancelled_by_role,cancellation_reason_code,cancellation_reason_label,cancellation_note,cancelled_at,products(title),direct_purchase_request_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal)),custom_offers(id,currency_code,product_id,quantity,unit_price,shipping_amount,total_amount,note,status,expires_at,accepted_order_id,products(title),custom_offer_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal))`;
+const messageSelect = `id,sender_id,content,created_at,is_read,image_url,message_type,event_type,event_data,system_order_id,products!chat_messages_referenced_product_id_fkey(id,title,price,stores(currency_code)),direct_purchase_requests(id,currency_code,product_id,quantity,unit_price,shipping_amount,subtotal,total_amount,terms_version,buyer_accepted_version,status,order_id,delivery_method,local_delivery_mode,delivery_city,delivery_address,delivery_notes,preferred_payment_method,seller_confirmed_at,buyer_marked_paid_at,buyer_payment_method,buyer_payment_reference,buyer_payment_proof_url,cancelled_by_role,cancellation_reason_code,cancellation_reason_label,cancellation_note,cancelled_at,products(title),direct_purchase_request_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal)),custom_offers(id,currency_code,product_id,quantity,unit_price,shipping_amount,total_amount,note,status,expires_at,accepted_order_id,products(title),custom_offer_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal))`;
 export function Messages() {
   const workspace = usePathname().startsWith("/mi-tienda");
   const { user, hasStore, ready, notice, messageNotifications } = useShop();
   const params = useSearchParams();
   const requestedConversation = params.get("conversacion") || "";
   const requestedProductId = params.get("producto") || "";
+  const requestedPayId = params.get("pagar") || "";
   const requestedSupport = workspace && params.get("soporte") === "1";
   const [mentionedProduct, setMentionedProduct] = useState<{
     id: string;
@@ -1217,7 +1218,24 @@ export function Messages() {
                 </p>
               )}
               {messages.map((message) =>
-                message.message_type === "system_event" ? (
+                message.message_type === "system_event" &&
+                message.event_type?.startsWith("purchase_request_") ? (
+                  <div
+                    key={message.id}
+                    className={`chat-system-notice is-${message.event_type.replace("purchase_request_", "")}`}
+                    role="status"
+                  >
+                    <span>{message.content}</span>
+                    <small>
+                      {new Date(message.created_at).toLocaleString("es-BO", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        day: "numeric",
+                        month: "short",
+                      })}
+                    </small>
+                  </div>
+                ) : message.message_type === "system_event" ? (
                   <div
                     key={message.id}
                     className={`chat-event ${message.event_type?.startsWith("dispute_") ? "dispute-event" : ""}`}
@@ -1313,6 +1331,10 @@ export function Messages() {
                           seller={seller}
                           recipientName={thread?.recipient}
                           recipientVerified={thread?.verified}
+                          autoOpenPayment={
+                            Boolean(requestedPayId) &&
+                            requestedPayId === request.id
+                          }
                           onUpdated={updated}
                         />
                       ))}

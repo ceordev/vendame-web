@@ -12,6 +12,12 @@ import {
   TriangleAlert,
   CalendarClock,
   Check,
+  Zap,
+  Lock,
+  Truck,
+  Store,
+  Handshake,
+  MapPin,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { uploadImage } from "@/lib/media";
@@ -51,6 +57,9 @@ export function SellerPaymentSettings({
   const initialMethods = Array.isArray(store.accepted_payment_methods)
     ? (store.accepted_payment_methods as string[])
     : ["qr", "bank_transfer", "cash"];
+  const initialDelivery = Array.isArray(store.delivery_options)
+    ? (store.delivery_options as string[])
+    : ["carrier", "local_delivery", "store_pickup", "pickup"];
   const initialAccounts: StoreBankAccount[] = Array.isArray(
     store.payment_bank_accounts,
   )
@@ -58,6 +67,12 @@ export function SellerPaymentSettings({
     : [];
 
   const [methods, setMethods] = useState<string[]>(initialMethods);
+  const [deliveryOptions, setDeliveryOptions] =
+    useState<string[]>(initialDelivery);
+  const [directConfirm, setDirectConfirm] = useState<boolean>(
+    Boolean(store.direct_confirmation_enabled),
+  );
+  const [completedOrders, setCompletedOrders] = useState<number>(0);
   const [qrUrl, setQrUrl] = useState<string>(
     String(store.payment_qr_url || ""),
   );
@@ -83,6 +98,12 @@ export function SellerPaymentSettings({
         ? (store.accepted_payment_methods as string[])
         : ["qr", "bank_transfer", "cash"],
     );
+    setDeliveryOptions(
+      Array.isArray(store.delivery_options)
+        ? (store.delivery_options as string[])
+        : ["carrier", "local_delivery", "store_pickup", "pickup"],
+    );
+    setDirectConfirm(Boolean(store.direct_confirmation_enabled));
     setQrUrl(String(store.payment_qr_url || ""));
     setQrBankName(String(store.payment_qr_bank_name || ""));
     setQrExpiresDate(
@@ -104,7 +125,22 @@ export function SellerPaymentSettings({
     store.payment_qr_expires_at,
     store.payment_bank_accounts,
     store.accepted_payment_methods,
+    store.delivery_options,
+    store.direct_confirmation_enabled,
   ]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.resolve(
+      getSupabase()?.rpc("get_my_store_completed_orders_count"),
+    ).then((res) => {
+      if (cancelled || !res || res.error) return;
+      setCompletedOrders(Number(res.data || 0));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [store.id]);
 
   const qrExpiresMs = qrExpiresDate
     ? new Date(`${qrExpiresDate}T23:59:59`).getTime()
@@ -119,6 +155,16 @@ export function SellerPaymentSettings({
 
   function toggleMethod(code: string) {
     setMethods((prev) =>
+      prev.includes(code)
+        ? prev.length > 1
+          ? prev.filter((item) => item !== code)
+          : prev
+        : [...prev, code],
+    );
+  }
+
+  function toggleDeliveryOption(code: string) {
+    setDeliveryOptions((prev) =>
       prev.includes(code)
         ? prev.length > 1
           ? prev.filter((item) => item !== code)
@@ -220,6 +266,8 @@ export function SellerPaymentSettings({
             note: acc.note?.trim() || null,
           })),
           p_accepted_methods: methods,
+          p_direct_confirmation: completedOrders >= 10 ? directConfirm : false,
+          p_delivery_options: deliveryOptions,
         },
       );
 
@@ -554,6 +602,96 @@ export function SellerPaymentSettings({
             ))}
           </div>
         )}
+      </div>
+
+      <div className="payment-settings-card">
+        <h3>Modalidades de entrega que ofreces</h3>
+        <p className="field-hint">
+          El cliente elegirá entre estas opciones en el checkout. El pago en
+          efectivo o contra entrega solo se habilita para recojo, encuentro o
+          delivery local.
+        </p>
+        <div className="payment-method-chips">
+          {(
+            [
+              ["local_delivery", "Delivery local", MapPin],
+              ["store_pickup", "Recojo en tienda / punto", Store],
+              ["pickup", "Encuentro en persona", Handshake],
+              ["carrier", "Envío nacional / encomienda", Truck],
+            ] as const
+          ).map(([code, label, Icon]) => {
+            const active = deliveryOptions.includes(code);
+            return (
+              <button
+                key={code}
+                type="button"
+                className={`payment-method-chip${active ? " is-active" : ""}`}
+                aria-pressed={active}
+                onClick={() => toggleDeliveryOption(code)}
+              >
+                <Icon size={16} aria-hidden="true" />
+                <span>{label}</span>
+                {active && <Check size={14} aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="payment-settings-card direct-confirm-card">
+        <div className="payment-settings-card-head">
+          <div>
+            <h3>
+              <Zap size={18} aria-hidden="true" />
+              Confirmación directa automática
+            </h3>
+            <p className="field-hint">
+              Si gestionas tu stock solo en Véndame, al activar esta opción el
+              cliente verá tu QR o cuentas bancarias de inmediato al terminar el
+              checkout, sin esperar tu confirmación manual. El pedido se crea
+              cuando verificas el comprobante y pulsas «Confirmar pago
+              recibido».
+            </p>
+          </div>
+          <span
+            className={`qr-status-pill ${completedOrders >= 10 ? "valid" : "warning"}`}
+          >
+            {completedOrders >= 10 ? (
+              <>
+                <Check size={13} aria-hidden="true" />
+                Desbloqueado ({completedOrders} pedidos)
+              </>
+            ) : (
+              <>
+                <Lock size={13} aria-hidden="true" />
+                {completedOrders} / 10 pedidos completados
+              </>
+            )}
+          </span>
+        </div>
+
+        <div className="direct-confirm-progress" aria-hidden="true">
+          <div
+            className="direct-confirm-progress-bar"
+            style={{ width: `${Math.min(100, (completedOrders / 10) * 100)}%` }}
+          />
+        </div>
+
+        <label
+          className={`direct-confirm-toggle${completedOrders < 10 ? " is-locked" : ""}`}
+        >
+          <input
+            type="checkbox"
+            checked={completedOrders >= 10 && directConfirm}
+            disabled={completedOrders < 10 || saving}
+            onChange={(e) => setDirectConfirm(e.target.checked)}
+          />
+          <span>
+            {completedOrders >= 10
+              ? "Activar confirmación directa para nuevas compras"
+              : `Te faltan ${10 - completedOrders} pedidos completados para habilitar esta opción`}
+          </span>
+        </label>
       </div>
 
       <div className="payment-settings-actions">

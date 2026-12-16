@@ -32,6 +32,7 @@ import { useShop } from "./providers";
 import { getSupabase } from "@/lib/supabase";
 import { StoreSafety } from "./store-safety";
 import { ShippingZoneNotice } from "./shipping-zone-notice";
+import { CheckoutModal } from "./checkout-modal";
 export function ProductDetail({
   product: p,
   related,
@@ -49,6 +50,7 @@ export function ProductDetail({
   const [color, setColor] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const variant = p.variants.find((v) => v.id === variantId);
   const stock = variant?.stock ?? p.stock;
   const colors = variant?.colors.length ? variant.colors : p.colors;
@@ -93,39 +95,7 @@ export function ProductDetail({
       router.push(`/cuenta?next=${encodeURIComponent(`/producto/${p.id}`)}`);
       return;
     }
-    setBusy(true);
-    try {
-      const { data, error } = await getSupabase()!.rpc(
-        "create_direct_purchase_request_v3",
-        {
-          p_product_id: p.id,
-          p_variant_id: variant?.id || null,
-          p_color: color || null,
-          p_quantity: quantity,
-        },
-      );
-      if (error) throw error;
-      const payload = (data || {}) as {
-        conversation_id?: string;
-        created?: boolean;
-      };
-      notice(
-        payload.created
-          ? "Solicitud de compra enviada. Continúa en el chat con la tienda."
-          : "Ya tienes una solicitud activa. Continúa en el chat.",
-      );
-      if (payload.conversation_id) {
-        router.push(
-          `/mensajes?conversacion=${encodeURIComponent(payload.conversation_id)}`,
-        );
-      }
-    } catch {
-      notice(
-        "No se pudo iniciar la compra directa. Revisa el stock e intenta nuevamente.",
-      );
-    } finally {
-      setBusy(false);
-    }
+    setCheckoutOpen(true);
   }
   async function chat() {
     if (!ready || busy) return;
@@ -602,6 +572,29 @@ export function ProductDetail({
           </div>
         </section>
       )}
+      <CheckoutModal
+        open={checkoutOpen}
+        onClose={() => setCheckoutOpen(false)}
+        storeId={p.store.id}
+        currency={p.store.currency}
+        subtotal={(variant?.price ?? p.price) * quantity}
+        items={[
+          {
+            title: p.title,
+            variant: variant?.name || null,
+            color: color || null,
+            quantity,
+            subtotal: (variant?.price ?? p.price) * quantity,
+          },
+        ]}
+        mode="direct"
+        directPayload={{
+          productId: p.id,
+          variantId: variant?.id || null,
+          color: color || null,
+          quantity,
+        }}
+      />
     </div>
   );
 }

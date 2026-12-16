@@ -11,8 +11,11 @@ import {
   ShieldCheck,
   TriangleAlert,
   CheckCircle2,
+  Upload,
+  X,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
+import { uploadImage } from "@/lib/media";
 import { money } from "@/lib/types";
 import { Dialog } from "./dialog";
 import type { StoreBankAccount } from "./seller-payment-settings";
@@ -35,13 +38,15 @@ type PaymentDetails = {
 export function PurchasePaymentModal({
   requestId,
   alreadyMarkedPaid,
+  defaultOpen = false,
   onPaid,
 }: {
   requestId: string;
   alreadyMarkedPaid?: boolean;
+  defaultOpen?: boolean;
   onPaid: () => Promise<void>;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [loading, setLoading] = useState(false);
   const [details, setDetails] = useState<PaymentDetails | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -49,10 +54,15 @@ export function PurchasePaymentModal({
     "qr",
   );
   const [reference, setReference] = useState("");
+  const [proofFile, setProofFile] = useState<File | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (defaultOpen) setOpen(true);
+  }, [defaultOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -113,12 +123,18 @@ export function PurchasePaymentModal({
     setBusy(true);
     setSubmitError("");
     try {
+      let proofUrl: string | null = null;
+      if (proofFile) {
+        const uploaded = await uploadImage(proofFile, "chat");
+        proofUrl = uploaded.url;
+      }
       const { error } = await getSupabase()!.rpc(
         "mark_direct_purchase_request_paid",
         {
           p_request_id: requestId,
           p_payment_method: method,
           p_reference: reference.trim() || null,
+          p_proof_url: proofUrl,
         },
       );
       if (error) {
@@ -129,6 +145,7 @@ export function PurchasePaymentModal({
       setOpen(false);
       setConfirmed(false);
       setReference("");
+      setProofFile(null);
       await onPaid();
     } catch (err) {
       setSubmitError(
@@ -376,6 +393,44 @@ export function PurchasePaymentModal({
                 aria-busy={busy}
               >
                 <fieldset disabled={busy}>
+                  {method !== "cash" && (
+                    <div className="payment-proof-upload-box">
+                      <span className="payment-proof-label">
+                        Comprobante de pago (recomendado)
+                      </span>
+                      <p className="field-hint">
+                        Sube aquí la captura de tu transferencia o QR (o envíala
+                        en el chat) para que la tienda verifique tu pago más
+                        rápido.
+                      </p>
+                      {proofFile ? (
+                        <div className="payment-proof-selected">
+                          <span>{proofFile.name}</span>
+                          <button
+                            type="button"
+                            className="payment-copy-btn"
+                            onClick={() => setProofFile(null)}
+                          >
+                            <X size={13} aria-hidden="true" />
+                            Quitar
+                          </button>
+                        </div>
+                      ) : (
+                        <label className="button outlined small qr-upload-btn">
+                          <Upload size={14} aria-hidden="true" />
+                          Adjuntar comprobante
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            disabled={busy}
+                            onChange={(ev) =>
+                              setProofFile(ev.target.files?.[0] || null)
+                            }
+                          />
+                        </label>
+                      )}
+                    </div>
+                  )}
                   <label>
                     Referencia o nro. de operación (opcional)
                     <input

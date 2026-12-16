@@ -33,11 +33,15 @@ export type PurchaseRequest = {
   order_id?: string;
   delivery_method: string;
   local_delivery_mode: string;
+  delivery_city?: string | null;
+  delivery_address?: string | null;
   delivery_notes?: string;
+  preferred_payment_method?: string | null;
   seller_confirmed_at?: string | null;
   buyer_marked_paid_at?: string | null;
   buyer_payment_method?: string | null;
   buyer_payment_reference?: string | null;
+  buyer_payment_proof_url?: string | null;
   cancelled_by_role?: "buyer" | "seller" | null;
   cancellation_reason_code?: string | null;
   cancellation_reason_label?: string | null;
@@ -224,12 +228,14 @@ export function PurchaseCard({
   seller,
   recipientName,
   recipientVerified,
+  autoOpenPayment = false,
   onUpdated,
 }: {
   request: PurchaseRequest;
   seller: boolean;
   recipientName?: string;
   recipientVerified?: boolean;
+  autoOpenPayment?: boolean;
   onUpdated: () => Promise<void>;
 }) {
   const workspace = usePathname().startsWith("/mi-tienda");
@@ -244,7 +250,22 @@ export function PurchaseCard({
       cash: "Efectivo / contra entrega",
       other: "Pago coordinado en chat",
     } as Record<string, string>
-  )[r.buyer_payment_method || ""] || "Pago directo";
+  )[r.buyer_payment_method || r.preferred_payment_method || ""] || "Pago directo";
+  const preferredPaymentLabel = (
+    {
+      qr: "QR bancario",
+      bank_transfer: "Transferencia / depósito",
+      cash: "Efectivo / contra entrega",
+    } as Record<string, string>
+  )[r.preferred_payment_method || ""];
+  const deliveryLabel =
+    r.delivery_method === "carrier"
+      ? "Envío nacional / encomienda"
+      : r.delivery_method === "pickup"
+        ? "Encuentro en persona"
+        : r.local_delivery_mode === "store_pickup"
+          ? "Recojo en tienda / punto"
+          : "Delivery local a domicilio";
   async function rpc(name: string, params: Record<string, unknown>) {
     const { error } = await getSupabase()!.rpc(name, params);
     if (error)
@@ -381,19 +402,40 @@ export function PurchaseCard({
           una
         </p>
       )}
-      <p>Envío: {money(r.shipping_amount, r.currency_code)}</p>
-      <p>
-        {r.delivery_method === "carrier"
-          ? "Envío nacional"
-          : r.delivery_method === "pickup"
-            ? "Encuentro en persona"
-            : r.local_delivery_mode === "store_pickup"
-              ? "Recojo en tienda"
-              : "Entrega local"}
-      </p>
-      {r.delivery_notes && <p>{r.delivery_notes}</p>}
+      <div className="purchase-meta-grid">
+        <p>
+          <strong>Entrega:</strong> {deliveryLabel}
+          {r.delivery_city ? ` · ${r.delivery_city}` : ""}
+        </p>
+        {r.delivery_address && (
+          <p>
+            <strong>Dirección / punto:</strong> {r.delivery_address}
+          </p>
+        )}
+        {preferredPaymentLabel && (
+          <p>
+            <strong>Forma de pago:</strong> {preferredPaymentLabel}
+          </p>
+        )}
+        <p>
+          <strong>Envío:</strong>{" "}
+          {r.shipping_amount > 0
+            ? money(r.shipping_amount, r.currency_code)
+            : r.delivery_method === "carrier" ||
+                (r.delivery_method === "local_delivery" &&
+                  r.local_delivery_mode !== "store_pickup")
+              ? "A coordinar según ubicación (salvo envío incluido)"
+              : "Sin costo de envío"}
+        </p>
+        {r.delivery_notes && (
+          <p>
+            <strong>Indicaciones:</strong> {r.delivery_notes}
+          </p>
+        )}
+      </div>
       <strong className="request-total">
-        Total acordado: {money(r.total_amount, r.currency_code)}
+        Total productos{r.shipping_amount > 0 ? " + envío" : ""}:{" "}
+        {money(r.total_amount, r.currency_code)}
       </strong>
       {r.terms_version > 1 && (
         <p className="field-hint">
@@ -467,9 +509,13 @@ export function PurchaseCard({
             <div className="purchase-step-box">
               <p className="chat-next-step">
                 La tienda confirmó tu orden de compra. Ya puedes ver los datos
-                de cobro y realizar el pago.
+                de cobro, realizar el pago y subir tu comprobante.
               </p>
-              <PurchasePaymentModal requestId={r.id} onPaid={onUpdated} />
+              <PurchasePaymentModal
+                requestId={r.id}
+                defaultOpen={autoOpenPayment}
+                onPaid={onUpdated}
+              />
             </div>
           )}
           {!seller && active && accepted && sellerConfirmed && buyerPaid && (
@@ -479,6 +525,21 @@ export function PurchaseCard({
                 <strong>Avisaste que ya pagaste ({paymentMethodLabel})</strong>
                 {r.buyer_payment_reference && (
                   <span>Referencia: {r.buyer_payment_reference}</span>
+                )}
+                {r.buyer_payment_proof_url ? (
+                  <a
+                    href={r.buyer_payment_proof_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-link"
+                  >
+                    Ver comprobante adjunto
+                  </a>
+                ) : (
+                  <span>
+                    Si aún no lo hiciste, envía la captura de tu comprobante en
+                    el chat.
+                  </span>
                 )}
                 <span>
                   Esperando que la tienda verifique el pago y cree tu pedido.
@@ -526,6 +587,16 @@ export function PurchaseCard({
                     </strong>
                     {r.buyer_payment_reference && (
                       <span>Referencia: {r.buyer_payment_reference}</span>
+                    )}
+                    {r.buyer_payment_proof_url && (
+                      <a
+                        href={r.buyer_payment_proof_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-link"
+                      >
+                        Ver comprobante de pago adjunto
+                      </a>
                     )}
                     <span>
                       Verifica el ingreso en tu cuenta y confirma abajo para

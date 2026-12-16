@@ -5,9 +5,9 @@ import { ShoppingBag, Store, Trash2, MessageCircle } from "lucide-react";
 import { useShop } from "./providers";
 import { ProductImage } from "./product-card";
 import { money } from "@/lib/types";
-import { getSupabase } from "@/lib/supabase";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { CheckoutModal } from "./checkout-modal";
 export function Cart() {
   const {
     cart,
@@ -19,10 +19,11 @@ export function Cart() {
     clearCart,
     user,
     removeCart,
-    notice,
+    notice: _notice,
     refreshCart,
   } = useShop();
-  const [busy, setBusy] = useState(false);
+  const [busy] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const router = useRouter();
   const unavailable = cart.some((item) => item.unavailable);
   const currency = cart[0]?.product.store.currency || "BOB";
@@ -36,28 +37,7 @@ export function Cart() {
       router.push("/cuenta?next=/carrito");
       return;
     }
-    setBusy(true);
-    try {
-      const { data, error } = await getSupabase()!.rpc(
-        "create_cart_purchase_request",
-      );
-      if (error) throw error;
-      await refreshCart();
-      notice(
-        data.created
-          ? "Solicitud enviada. Continúa la conversación con tu vendedor."
-          : "Ya existe una solicitud. Continúa en el chat.",
-      );
-      router.push(
-        `/mensajes?conversacion=${encodeURIComponent(data.conversation_id)}`,
-      );
-    } catch {
-      notice(
-        "No se pudo enviar la solicitud. Revisa la disponibilidad y vuelve a intentarlo.",
-      );
-    } finally {
-      setBusy(false);
-    }
+    setCheckoutOpen(true);
   }
   return (
     <div className="container page-shell">
@@ -204,7 +184,7 @@ export function Cart() {
                 {busy
                   ? "Enviando…"
                   : user
-                    ? "Solicitar compra por chat"
+                    ? "Continuar al checkout"
                     : "Ingresar para continuar"}
               </button>
               <Link
@@ -227,6 +207,23 @@ export function Cart() {
               </details>
             </aside>
           </div>
+          <CheckoutModal
+            open={checkoutOpen}
+            onClose={() => setCheckoutOpen(false)}
+            storeId={cart[0].product.store.id}
+            currency={currency}
+            subtotal={total}
+            items={cart.map((item) => ({
+              title: item.product.title,
+              variant: item.variant?.name || null,
+              color: item.color || null,
+              quantity: item.quantity,
+              subtotal:
+                (item.variant?.price ?? item.product.price) * item.quantity,
+            }))}
+            mode="cart"
+            onCompleted={refreshCart}
+          />
         </>
       )}
     </div>
