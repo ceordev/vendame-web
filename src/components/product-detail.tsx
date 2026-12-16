@@ -1,8 +1,8 @@
 "use client";
 import { Tooltip } from "./tooltip";
 import Link from "next/link";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Heart,
   Minus,
@@ -45,16 +45,59 @@ export function ProductDetail({
   const { addCart, favorites, toggleFavorite, user, notice, ready, cartReady } =
     useShop();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const autoCheckoutHandled = useRef(false);
+  const initialVariantParam = searchParams.get("variant") || "";
+  const initialColorParam = searchParams.get("color") || "";
+  const initialQtyParam = Number(searchParams.get("qty") || "1");
+  const wantsCheckout = searchParams.get("checkout") === "1";
   const [image, setImage] = useState(0);
-  const [variantId, setVariantId] = useState("");
-  const [color, setColor] = useState("");
-  const [quantity, setQuantity] = useState(1);
+  const [variantId, setVariantId] = useState(() =>
+    p.variants.some((v) => v.id === initialVariantParam)
+      ? initialVariantParam
+      : "",
+  );
+  const [color, setColor] = useState(initialColorParam);
+  const [quantity, setQuantity] = useState(() =>
+    Number.isInteger(initialQtyParam) && initialQtyParam > 0
+      ? initialQtyParam
+      : 1,
+  );
   const [busy, setBusy] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const variant = p.variants.find((v) => v.id === variantId);
   const stock = variant?.stock ?? p.stock;
   const colors = variant?.colors.length ? variant.colors : p.colors;
   const isOwner = !!user && p.store.ownerId === user.id;
+  useEffect(() => {
+    if (
+      !wantsCheckout ||
+      autoCheckoutHandled.current ||
+      !ready ||
+      !user ||
+      isOwner ||
+      stock <= 0
+    ) {
+      return;
+    }
+    if (p.variants.length && !variant) return;
+    if (colors.length && !color) return;
+    autoCheckoutHandled.current = true;
+    setCheckoutOpen(true);
+    router.replace(`/producto/${p.id}`, { scroll: false });
+  }, [
+    wantsCheckout,
+    ready,
+    user,
+    isOwner,
+    stock,
+    p.id,
+    p.variants.length,
+    variant,
+    colors.length,
+    color,
+    router,
+  ]);
   const brandStyle = storeBrandStyle(p.store);
   const hasBrand = Object.keys(brandStyle).length > 0;
   async function add() {
@@ -92,7 +135,15 @@ export function ProductDetail({
       return;
     }
     if (!user) {
-      router.push(`/cuenta?next=${encodeURIComponent(`/producto/${p.id}`)}`);
+      const nextParams = new URLSearchParams({
+        checkout: "1",
+        qty: String(quantity),
+      });
+      if (variant?.id) nextParams.set("variant", variant.id);
+      if (color) nextParams.set("color", color);
+      router.push(
+        `/cuenta?next=${encodeURIComponent(`/producto/${p.id}?${nextParams.toString()}`)}`,
+      );
       return;
     }
     setCheckoutOpen(true);

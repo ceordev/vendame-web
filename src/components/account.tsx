@@ -1,6 +1,6 @@
 "use client";
 import { AuthStory } from "./auth-story";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useShop } from "./providers";
@@ -208,9 +208,30 @@ export function Account() {
       setBusy(false);
     }
   }
+  const rawNext = params.get("next") || "";
+  const safeNextPath = (() => {
+    if (!rawNext || !rawNext.startsWith("/") || rawNext.startsWith("//")) {
+      return "";
+    }
+    return rawNext === "/cuenta" ? "" : rawNext;
+  })();
+  useEffect(() => {
+    if (ready && user && safeNextPath) {
+      router.replace(safeNextPath);
+    }
+  }, [ready, user, safeNextPath, router]);
   if (!ready)
     return <div className="container loading">Cargando tu cuenta…</div>;
-  if (user) return <Profile />;
+  if (user) {
+    if (safeNextPath) {
+      return (
+        <div className="container loading">
+          Volviendo a tu compra…
+        </div>
+      );
+    }
+    return <Profile />;
+  }
   return (
     <div className="container">
       <div className="auth-layout">

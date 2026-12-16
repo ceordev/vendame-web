@@ -5,8 +5,8 @@ import { ShoppingBag, Store, Trash2, MessageCircle } from "lucide-react";
 import { useShop } from "./providers";
 import { ProductImage } from "./product-card";
 import { money } from "@/lib/types";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CheckoutModal } from "./checkout-modal";
 export function Cart() {
   const {
@@ -25,6 +25,41 @@ export function Cart() {
   const [busy] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const wantsCheckout = searchParams.get("checkout") === "1";
+  const autoRestoreAttempted = useRef(false);
+  const autoCheckoutHandled = useRef(false);
+  useEffect(() => {
+    if (
+      !ready ||
+      !cartReady ||
+      !user ||
+      autoRestoreAttempted.current ||
+      pendingGuest.length === 0 ||
+      cart.length > 0
+    ) {
+      return;
+    }
+    autoRestoreAttempted.current = true;
+    void restoreGuestCart();
+  }, [ready, cartReady, user, pendingGuest.length, cart.length, restoreGuestCart]);
+  useEffect(() => {
+    if (
+      !wantsCheckout ||
+      autoCheckoutHandled.current ||
+      !ready ||
+      !cartReady ||
+      !user ||
+      pendingGuest.length > 0 ||
+      cart.length === 0 ||
+      cart.some((item) => item.unavailable)
+    ) {
+      return;
+    }
+    autoCheckoutHandled.current = true;
+    setCheckoutOpen(true);
+    router.replace("/carrito", { scroll: false });
+  }, [wantsCheckout, ready, cartReady, user, pendingGuest.length, cart, router]);
   const unavailable = cart.some((item) => item.unavailable);
   const currency = cart[0]?.product.store.currency || "BOB";
   const total = cart.reduce(
@@ -34,7 +69,7 @@ export function Cart() {
   async function purchase() {
     if (unavailable || busy) return;
     if (!user) {
-      router.push("/cuenta?next=/carrito");
+      router.push(`/cuenta?next=${encodeURIComponent("/carrito?checkout=1")}`);
       return;
     }
     setCheckoutOpen(true);
