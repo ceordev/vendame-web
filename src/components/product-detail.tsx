@@ -17,6 +17,7 @@ import {
   BadgeCheck,
   Star,
   Wallet,
+  Zap,
 } from "lucide-react";
 import {
   money,
@@ -72,6 +73,60 @@ export function ProductDetail({
       setBusy(false);
     }
   }
+  async function buyDirect() {
+    if (!ready || busy || stock <= 0) return;
+    if (isOwner) {
+      notice(
+        "Este producto pertenece a tu tienda. Puedes gestionarlo desde tu panel.",
+      );
+      return;
+    }
+    if (p.variants.length && !variant) {
+      notice("Elige una variante antes de continuar.");
+      return;
+    }
+    if (colors.length && !color) {
+      notice("Elige un color disponible.");
+      return;
+    }
+    if (!user) {
+      router.push(`/cuenta?next=${encodeURIComponent(`/producto/${p.id}`)}`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const { data, error } = await getSupabase()!.rpc(
+        "create_direct_purchase_request_v3",
+        {
+          p_product_id: p.id,
+          p_variant_id: variant?.id || null,
+          p_color: color || null,
+          p_quantity: quantity,
+        },
+      );
+      if (error) throw error;
+      const payload = (data || {}) as {
+        conversation_id?: string;
+        created?: boolean;
+      };
+      notice(
+        payload.created
+          ? "Solicitud de compra enviada. Continúa en el chat con la tienda."
+          : "Ya tienes una solicitud activa. Continúa en el chat.",
+      );
+      if (payload.conversation_id) {
+        router.push(
+          `/mensajes?conversacion=${encodeURIComponent(payload.conversation_id)}`,
+        );
+      }
+    } catch {
+      notice(
+        "No se pudo iniciar la compra directa. Revisa el stock e intenta nuevamente.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   async function chat() {
     if (!ready || busy) return;
     if (isOwner) {
@@ -96,7 +151,9 @@ export function ProductDetail({
         },
       );
       if (error) throw error;
-      router.push(`/mensajes?conversacion=${encodeURIComponent(data)}`);
+      router.push(
+        `/mensajes?conversacion=${encodeURIComponent(data)}&producto=${encodeURIComponent(p.id)}`,
+      );
     } catch {
       notice("No se pudo abrir la conversación. Intenta nuevamente.");
     } finally {
@@ -285,80 +342,99 @@ export function ProductDetail({
             store={p.store}
             productAllowsNational={p.shipping}
           />
-          <div className="detail-actions">
+          <div className="detail-actions-stack">
             <button
-              className="button primary"
-              disabled={
-                !ready ||
-                !cartReady ||
-                busy ||
-                stock <= 0 ||
-                p.store.ownerId === user?.id
-              }
-              onClick={() => void add()}
+              type="button"
+              className="button primary detail-buy-now-btn"
+              disabled={!ready || busy || stock <= 0 || isOwner}
+              onClick={() => void buyDirect()}
             >
-              <ShoppingBag size={18} />
-              {busy ? "Un momento…" : "Añadir al carrito"}
+              <Zap size={18} />
+              {busy ? "Un momento…" : "Compra directa"}
             </button>
-            {user && (
-              <Tooltip
-                label={
-                  favorites.includes(p.id)
-                    ? "Quitar de mis favoritos"
-                    : "Guardar en mis favoritos"
-                }
-              >
-                <button
-                  className={`favorite-button ${favorites.includes(p.id) ? "saved" : ""}`}
-                  aria-label="Guardar producto en favoritos"
-                  aria-pressed={favorites.includes(p.id)}
-                  onClick={() => void toggleFavorite(p)}
-                >
-                  <Heart
-                    size={20}
-                    fill={favorites.includes(p.id) ? "currentColor" : "none"}
-                  />
-                </button>
-              </Tooltip>
-            )}
-            <Tooltip label="Compartir producto">
+            <div className="detail-actions detail-actions-row">
               <button
                 type="button"
                 className="button outlined"
-                aria-label="Compartir producto"
-                onClick={async () => {
-                  const url = window.location.href;
-                  const shareData = {
-                    title: p.title,
-                    text: `${p.title} (${money(variant?.price ?? p.price, p.store.currency)}) en Véndame`,
-                    url,
-                  };
-                  if (typeof navigator.share === "function") {
-                    try {
-                      await navigator.share(shareData);
-                      return;
-                    } catch (err) {
-                      if (
-                        err instanceof DOMException &&
-                        err.name === "AbortError"
-                      ) {
+                disabled={
+                  !ready ||
+                  !cartReady ||
+                  busy ||
+                  stock <= 0 ||
+                  p.store.ownerId === user?.id
+                }
+                onClick={() => void add()}
+              >
+                <ShoppingBag size={18} />
+                {busy ? "Un momento…" : "Añadir al carrito"}
+              </button>
+              {user && (
+                <Tooltip
+                  label={
+                    favorites.includes(p.id)
+                      ? "Quitar de mis favoritos"
+                      : "Guardar en mis favoritos"
+                  }
+                >
+                  <button
+                    type="button"
+                    className={`favorite-button ${favorites.includes(p.id) ? "saved" : ""}`}
+                    aria-label="Guardar producto en favoritos"
+                    aria-pressed={favorites.includes(p.id)}
+                    onClick={() => void toggleFavorite(p)}
+                  >
+                    <Heart
+                      size={20}
+                      fill={favorites.includes(p.id) ? "currentColor" : "none"}
+                    />
+                  </button>
+                </Tooltip>
+              )}
+              <Tooltip label="Compartir producto">
+                <button
+                  type="button"
+                  className="button outlined detail-share-btn"
+                  aria-label="Compartir producto"
+                  onClick={async () => {
+                    const url = window.location.href;
+                    const priceLabel = money(
+                      variant?.price ?? p.price,
+                      p.store.currency,
+                    );
+                    const inviteText = `Mira este producto en Véndame: ${p.title} (${priceLabel})`;
+                    if (typeof navigator.share === "function") {
+                      try {
+                        await navigator.share({
+                          title: `${p.title} · Véndame`,
+                          text: inviteText,
+                          url,
+                        });
                         return;
+                      } catch (err) {
+                        if (
+                          err instanceof DOMException &&
+                          err.name === "AbortError"
+                        ) {
+                          return;
+                        }
                       }
                     }
-                  }
-                  try {
-                    await navigator.clipboard.writeText(url);
-                    notice("Enlace del producto copiado");
-                  } catch {
-                    notice(
-                      "Puedes copiar el enlace desde la barra del navegador.",
-                    );
-                  }
-                }}
-              >
-                <Share2 size={18} />
-              </button>
-            </Tooltip>
+                    try {
+                      await navigator.clipboard.writeText(
+                        `${inviteText}\n${url}`,
+                      );
+                      notice("Texto y enlace del producto copiados");
+                    } catch {
+                      notice(
+                        "Puedes copiar el enlace desde la barra del navegador.",
+                      );
+                    }
+                  }}
+                >
+                  <Share2 size={18} />
+                </button>
+              </Tooltip>
+            </div>
           </div>
           {isOwner ? (
             <Link

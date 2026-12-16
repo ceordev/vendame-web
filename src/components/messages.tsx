@@ -20,8 +20,10 @@ import {
   ShoppingBag,
   MoreVertical,
   RefreshCw,
+  X,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
+import { money } from "@/lib/types";
 import { first, relationRows } from "@/lib/orders";
 import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
 import { proIsActive } from "@/lib/pro-access";
@@ -84,7 +86,54 @@ export function Messages() {
   const { user, hasStore, ready, notice, messageNotifications } = useShop();
   const params = useSearchParams();
   const requestedConversation = params.get("conversacion") || "";
+  const requestedProductId = params.get("producto") || "";
   const requestedSupport = workspace && params.get("soporte") === "1";
+  const [mentionedProduct, setMentionedProduct] = useState<{
+    id: string;
+    title: string;
+    price: number;
+    currency: string;
+    image?: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!requestedProductId || workspace) {
+      setMentionedProduct(null);
+      return;
+    }
+    let cancelled = false;
+    void Promise.resolve(
+      getSupabase()
+        ?.from("products")
+        .select(
+          "id,title,price,product_images(url,position),stores!products_store_id_fkey(currency_code)",
+        )
+        .eq("id", requestedProductId)
+        .maybeSingle(),
+    ).then((res) => {
+      if (cancelled || !res?.data) return;
+      const row = res.data as unknown as {
+        id: string;
+        title: string;
+        price: number;
+        product_images?: { url: string; position: number }[];
+        stores?: { currency_code?: string } | { currency_code?: string }[];
+      };
+      const storeRow = Array.isArray(row.stores) ? row.stores[0] : row.stores;
+      const imgs = [...(row.product_images || [])].sort(
+        (a, b) => a.position - b.position,
+      );
+      setMentionedProduct({
+        id: row.id,
+        title: row.title,
+        price: Number(row.price || 0),
+        currency: storeRow?.currency_code || "BOB",
+        image: imgs[0]?.url,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestedProductId, workspace]);
   const [prioritySupportStoreId, setPrioritySupportStoreId] = useState<
     string | null
   >(null);
@@ -710,12 +759,13 @@ export function Messages() {
           sender_id: user.id,
           content: text.trim() || null,
           image_url: image?.url || null,
-          referenced_product_id: null,
+          referenced_product_id: mentionedProduct?.id || null,
           is_read: false,
         });
       if (error) throw error;
       setText("");
       setFile(null);
+      setMentionedProduct(null);
       form.reset();
       atBottom.current = true;
       await updated();
@@ -1171,75 +1221,81 @@ export function Messages() {
                         );
                       })()}
                   </div>
-                ) : (
-                  <div
-                    key={message.id}
-                    className={`chat-bubble ${message.sender_id === user.id ? "mine" : ""} ${message.message_type === "system_event" ? "system-message" : ""}`}
-                  >
-                    {message.content &&
-                      !relationRows(message.direct_purchase_requests).length &&
-                      !relationRows(message.custom_offers).length && (
+                ) : (() => {
+                  const purchaseRequests = relationRows(
+                    message.direct_purchase_requests,
+                  );
+                  const customOffers = relationRows(message.custom_offers);
+                  const isStructuredCard =
+                    purchaseRequests.length > 0 || customOffers.length > 0;
+                  const refProd = first(message.products);
+                  return (
+                    <div
+                      key={message.id}
+                      className={`chat-bubble ${message.sender_id === user.id ? "mine" : ""} ${message.message_type === "system_event" ? "system-message" : ""} ${isStructuredCard ? "is-structured-card" : ""}`}
+                    >
+                      {!isStructuredCard && refProd && (
+                        <Link
+                          href={`/producto/${refProd.id}`}
+                          className="chat-product-reference"
+                        >
+                          <small>Producto mencionado</small>
+                          <strong>{refProd.title}</strong>
+                        </Link>
+                      )}
+                      {message.content && !isStructuredCard && (
                         <p>{message.content}</p>
                       )}
-                    {message.image_url && (
-                      <ProtectedImage
-                        url={message.image_url}
-                        alt="Imagen de la conversación"
-                      />
-                    )}
-                    {message.products && (
-                      <Link
-                        href={`/producto/${first(message.products)?.id}`}
-                        className="chat-product-reference"
-                      >
-                        {first(message.products)?.title}
-                      </Link>
-                    )}
-                    {relationRows(message.direct_purchase_requests).map(
-                      (request) => (
+                      {message.image_url && (
+                        <ProtectedImage
+                          url={message.image_url}
+                          alt="Imagen de la conversación"
+                        />
+                      )}
+                      {purchaseRequests.map((request) => (
                         <PurchaseCard
                           key={request.id}
                           request={request}
                           seller={seller}
                           onUpdated={updated}
                         />
-                      ),
-                    )}
-                    {relationRows(message.custom_offers).map((offer) => (
-                      <OfferCard
-                        key={offer.id}
-                        offer={offer}
-                        seller={seller}
-                        onUpdated={updated}
-                      />
-                    ))}
-                    {message.system_order_id && (
-                      <Link
-                        href={`${seller ? (workspace ? "/mi-tienda/ventas" : "/ventas") : "/compras"}/${message.system_order_id}`}
-                        className="text-link"
-                      >
-                        Consultar pedido
-                      </Link>
-                    )}
-                    <small>
-                      {new Date(message.created_at).toLocaleString("es-BO", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        day: "numeric",
-                        month: "short",
-                      })}
-                      {message.sender_id === user.id && (
-                        <span
-                          className={`chat-read ${message.is_read ? "read" : ""}`}
-                          aria-label={message.is_read ? "Leído" : "Enviado"}
+                      ))}
+                      {customOffers.map((offer) => (
+                        <OfferCard
+                          key={offer.id}
+                          offer={offer}
+                          seller={seller}
+                          onUpdated={updated}
+                        />
+                      ))}
+                      {message.system_order_id && (
+                        <Link
+                          href={`${seller ? (workspace ? "/mi-tienda/ventas" : "/ventas") : "/compras"}/${message.system_order_id}`}
+                          className="text-link"
                         >
-                          <CheckCheck size={14} aria-hidden="true" />
-                          {message.is_read ? "Leído" : "Enviado"}
-                        </span>
+                          Consultar pedido
+                        </Link>
                       )}
-                    </small>
-                  </div>
-                ),
+                      <small>
+                        {new Date(message.created_at).toLocaleString("es-BO", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          day: "numeric",
+                          month: "short",
+                        })}
+                        {message.sender_id === user.id && (
+                          <span
+                            className={`chat-read ${message.is_read ? "read" : ""}`}
+                            aria-label={message.is_read ? "Leído" : "Enviado"}
+                          >
+                            <CheckCheck size={14} aria-hidden="true" />
+                            {message.is_read ? "Leído" : "Enviado"}
+                          </span>
+                        )}
+                      </small>
+                    </div>
+                  );
+                })(),
               )}
               <div ref={bottom} />
             </div>
@@ -1374,6 +1430,31 @@ export function Messages() {
                   />
                 </label>
                 <div className="chat-compose-content">
+                  {mentionedProduct && (
+                    <div className="chat-reply-mention" role="status">
+                      {mentionedProduct.image && (
+                        <img src={mentionedProduct.image} alt="" />
+                      )}
+                      <div className="chat-reply-mention-copy">
+                        <small>Consultando sobre</small>
+                        <strong>{mentionedProduct.title}</strong>
+                        <span>
+                          {money(
+                            mentionedProduct.price,
+                            mentionedProduct.currency,
+                          )}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="chat-reply-mention-close"
+                        aria-label="Quitar producto mencionado"
+                        onClick={() => setMentionedProduct(null)}
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  )}
                   {file && (
                     <span className="field-hint">
                       {file.name}

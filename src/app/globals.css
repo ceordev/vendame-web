@@ -12021,17 +12021,139 @@ body:has(.seller-workspace) .seller-global-footer {
 .detail-grid > * {
   min-width: 0;
 }
-.detail-actions {
-  flex-wrap: wrap;
+.detail-actions-stack {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
 }
-@media (max-width: 640px) {
-  .detail-actions > .button:first-child {
-    flex: 1 1 100%;
-  }
-  .detail-actions .whatsapp-share-btn {
-    flex: 1 1 auto;
-    justify-content: center;
-  }
+.detail-buy-now-btn {
+  width: 100%;
+  min-height: 48px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.detail-actions-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-top: 0;
+}
+.detail-actions-row > .button:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 45px;
+}
+.detail-actions-row .favorite-button,
+.detail-actions-row .detail-share-btn {
+  flex: none;
+  width: 45px;
+  height: 45px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* WhatsApp-style product mention in chat composer & messages */
+.chat-reply-mention {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: #f6f2ff;
+  border: 1px solid #e2d5fb;
+  border-left: 3.5px solid var(--primary);
+}
+.chat-reply-mention img {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex: none;
+}
+.chat-reply-mention-copy {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 1px;
+}
+.chat-reply-mention-copy small {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--primary);
+}
+.chat-reply-mention-copy strong {
+  font-size: 12.5px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-reply-mention-copy span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.chat-reply-mention-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  flex: none;
+}
+.chat-reply-mention-close:hover {
+  background: rgba(94, 23, 235, 0.1);
+  color: var(--ink);
+}
+.chat-product-reference {
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+  margin-bottom: 6px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.14);
+  border-left: 3px solid rgba(255, 255, 255, 0.85);
+  text-decoration: none !important;
+}
+.chat-bubble:not(.mine) .chat-product-reference {
+  background: #f5f2fc;
+  border-left-color: var(--primary);
+  color: var(--ink);
+}
+.chat-product-reference small {
+  font-size: 10px !important;
+  opacity: 0.85;
+  margin: 0 !important;
+}
+.chat-product-reference strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Clean decorative card frame for purchase requests & custom offers in chat */
+.chat-bubble.is-structured-card {
+  background: transparent !important;
+  color: var(--ink) !important;
+  padding: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  max-width: min(420px, 92%);
+}
+.chat-bubble.is-structured-card .purchase-card,
+.chat-bubble.is-structured-card .offer-card {
+  border-radius: 16px;
+  border: 1px solid #e4ddf3;
+  box-shadow: 0 6px 22px rgba(94, 23, 235, 0.12), 0 2px 6px rgba(28, 32, 48, 0.05);
+}
+.chat-bubble.is-structured-card.mine > small,
+.chat-bubble.is-structured-card > small {
+  color: var(--muted) !important;
+  margin-top: 6px;
+  padding: 0 4px;
 }
 .regional-fallback-bar {
   display: flex;
