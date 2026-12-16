@@ -76,6 +76,7 @@ type Workspace = {
     used: number;
     remaining: number;
     variant_limit?: number;
+    image_limit?: number;
   } | null;
   proAccess: ProAccess | null;
   isPro: boolean;

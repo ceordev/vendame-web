@@ -98,7 +98,7 @@ export default function Page() {
                 <Check size={16} /> Hasta 6 productos activos en el catálogo
               </li>
               <li>
-                <Check size={16} /> Hasta 2 variantes por producto
+                <Check size={16} /> Hasta 2 variantes y 3 imágenes por producto
               </li>
               <li>
                 <Check size={16} /> Chat directo con compradores y enlace de tienda
@@ -140,10 +140,10 @@ export default function Page() {
                 </div>
                 <div className="vender-preview-row">
                   <span className="vender-preview-pill is-pro">
-                    <Package size={12} /> 100 productos
+                    <Package size={12} /> 35 productos
                   </span>
                   <span className="vender-preview-pill is-pro">
-                    4 variantes
+                    4 variantes · 5 fotos
                   </span>
                   <span className="vender-preview-pill is-pro">
                     <ChartNoAxesCombined size={12} /> Analítica
@@ -164,7 +164,7 @@ export default function Page() {
             </div>
             <ul className="vender-plan-list">
               <li>
-                <Check size={16} /> Hasta 100 productos activos y 4 variantes por producto
+                <Check size={16} /> Hasta 35 productos activos, 4 variantes y 5 imágenes por producto
               </li>
               <li>
                 <Check size={16} /> Identidad visual propia: logo, banner y colores de tienda
@@ -173,7 +173,7 @@ export default function Page() {
                 <Check size={16} /> Puntos de recojo en mapa y analítica de operaciones
               </li>
               <li>
-                <Check size={16} /> Canal directo de soporte prioritario
+                <Check size={16} /> Soporte prioritario y pago anual ahorrando 1 mes
               </li>
             </ul>
             <div className="vender-plan-actions">

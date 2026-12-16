@@ -824,6 +824,7 @@ export function SellerDashboard({
                   storeId={store.id}
                   product={editing || undefined}
                   variantLimit={quota?.variant_limit ?? (isPro ? 4 : 2)}
+                  imageLimit={quota?.image_limit ?? (isPro ? 5 : 3)}
                   isPro={isPro}
                   onCancel={() => {
                     setEditing(undefined);

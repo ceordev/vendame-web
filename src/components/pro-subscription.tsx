@@ -126,7 +126,8 @@ export function ProSubscription({ planId }: { planId?: string } = {}) {
     [overview, setOverview] = useState<SubscriptionOverview | null>(null);
   const [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [billing, setBilling] = useState<"monthly" | "annual">("monthly");
   const lock = useRef(false),
     generation = useRef(0);
 
@@ -457,24 +458,52 @@ export function ProSubscription({ planId }: { planId?: string } = {}) {
                           : effectivePlan.name}
                   </h2>
                   <p className="field-hint">
-                    {subState === "active"
-                      ? "Cada pago confirmado suma 1 mes completo conservando todos los días que ya tienes vigentes."
-                      : "Pago único en bolivianos por QR BNB. Se activa automáticamente al confirmarse."}
+                    {billing === "annual" && regionalPlan?.annual_enabled
+                      ? "Plan anual: pagas 11 meses al precio vigente (incluyendo promos activas) y recibes 12 meses completos."
+                      : subState === "active"
+                        ? "Cada pago confirmado suma 1 mes completo conservando todos los días que ya tienes vigentes."
+                        : "Pago único en bolivianos por QR BNB. Se activa automáticamente al confirmarse."}
                   </p>
                 </div>
-                {regionalPlan ? (
-                  <ProPlanPrices
-                    plan={{ ...regionalPlan, price: effectivePlan.price }}
-                    international={international}
-                  />
-                ) : (
-                  <p className="sub-renewal-price">
-                    {international
-                      ? "Consulta con ventas"
-                      : money(effectivePlan.price)}{" "}
-                    <small>/ mes</small>
-                  </p>
-                )}
+                <div className="sub-renewal-pricing">
+                  {regionalPlan?.annual_enabled &&
+                    regionalPlan.interval_months === 1 && (
+                      <div
+                        className="billing-cycle-toggle"
+                        role="group"
+                        aria-label="Frecuencia de pago"
+                      >
+                        <button
+                          type="button"
+                          className={billing === "monthly" ? "is-active" : ""}
+                          onClick={() => setBilling("monthly")}
+                        >
+                          Mensual
+                        </button>
+                        <button
+                          type="button"
+                          className={billing === "annual" ? "is-active" : ""}
+                          onClick={() => setBilling("annual")}
+                        >
+                          Anual · Ahorra 1 mes
+                        </button>
+                      </div>
+                    )}
+                  {regionalPlan ? (
+                    <ProPlanPrices
+                      plan={{ ...regionalPlan, price: effectivePlan.price }}
+                      international={international}
+                      billing={billing}
+                    />
+                  ) : (
+                    <p className="sub-renewal-price">
+                      {international
+                        ? "Consulta con ventas"
+                        : money(effectivePlan.price)}{" "}
+                      <small>/ mes</small>
+                    </p>
+                  )}
+                </div>
               </div>
 
               {!hasProHistory &&
@@ -484,8 +513,9 @@ export function ProSubscription({ planId }: { planId?: string } = {}) {
                   <>
                     <ul>
                       <li>
-                        Hasta {effectivePlan.product_limit} productos activos y
-                        4 variantes por producto
+                        Hasta {effectivePlan.product_limit} productos activos,{" "}
+                        {regionalPlan?.variant_limit ?? 4} variantes y{" "}
+                        {regionalPlan?.image_limit ?? 5} imágenes por producto
                       </li>
                       <li>Logo, banner, colores e identidad comercial</li>
                       <li>Ubicaciones y puntos de recojo</li>
@@ -577,12 +607,15 @@ export function ProSubscription({ planId }: { planId?: string } = {}) {
                         generar uno nuevo cuando gustes.
                       </p>
                     )}
-                  {international ? (
+                  {international ||
+                  (billing === "annual" && regionalPlan?.annual_enabled) ? (
                     <Link
                       className="button primary"
-                      href={`/pro?contact=${effectivePlan.id}`}
+                      href={`/pro?contact=${effectivePlan.id}&billing=${billing}`}
                     >
-                      Contactar con ventas
+                      {billing === "annual"
+                        ? "Solicitar plan anual (ahorra 1 mes)"
+                        : "Contactar con ventas"}
                     </Link>
                   ) : (
                     <button

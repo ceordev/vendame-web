@@ -15,6 +15,7 @@ export function ProductEditor({
   storeId,
   product,
   variantLimit,
+  imageLimit,
   isPro = false,
   onSaved,
   onCancel,
@@ -22,11 +23,13 @@ export function ProductEditor({
   storeId: string;
   product?: Product;
   variantLimit?: number;
+  imageLimit?: number;
   isPro?: boolean;
   onSaved: () => void;
   onCancel: () => void;
 }) {
   const maxVariants = Math.max(1, variantLimit ?? (isPro ? 4 : 2));
+  const maxImages = Math.max(1, imageLimit ?? (isPro ? 5 : 3));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [images, setImages] = useState(product?.images || []);
@@ -43,8 +46,11 @@ export function ProductEditor({
     setError("");
     const form = new FormData(event.currentTarget);
     const files = (form.getAll("images") as File[]).filter((file) => file.size);
-    if (images.length + files.length < 1 || images.length + files.length > 4) {
-      setError("El producto necesita entre 1 y 4 fotografías.");
+    if (
+      images.length + files.length < 1 ||
+      images.length + files.length > maxImages
+    ) {
+      setError(`El producto necesita entre 1 y ${maxImages} fotografías.`);
       return;
     }
     setBusy(true);
@@ -294,7 +300,7 @@ export function ProductEditor({
             Hasta 10 palabras clave para que encuentren tu producto aunque busquen sinónimos o marca.
           </p>
           <label>
-            Fotografías (hasta 4 en total)
+            Fotografías (hasta {maxImages} en total en tu plan)
             <input
               name="images"
               type="file"
@@ -302,6 +308,12 @@ export function ProductEditor({
               multiple
             />
           </label>
+          {!isPro && (
+            <p className="field-hint">
+              Plan Gratis incluye hasta {maxImages} fotos por producto. Con
+              Vendame Pro puedes subir hasta 5.
+            </p>
+          )}
           <div className="editor-images">
             {images.map((url) => (
               <div key={url}>
