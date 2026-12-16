@@ -2,12 +2,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShieldCheck, TriangleAlert, XCircle } from "lucide-react";
+import { CheckCircle2, ShieldCheck, TriangleAlert, XCircle } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { money } from "@/lib/types";
 import { first } from "@/lib/orders";
 import { OrderAction as ActionForm, type ActionField } from "./action-form";
 import { Dialog } from "./dialog";
+import { PurchasePaymentModal } from "./purchase-payment-modal";
 type RequestItem = {
   id: string;
   product_title_snapshot: string;
@@ -33,6 +34,10 @@ export type PurchaseRequest = {
   delivery_method: string;
   local_delivery_mode: string;
   delivery_notes?: string;
+  seller_confirmed_at?: string | null;
+  buyer_marked_paid_at?: string | null;
+  buyer_payment_method?: string | null;
+  buyer_payment_reference?: string | null;
   cancelled_by_role?: "buyer" | "seller" | null;
   cancellation_reason_code?: string | null;
   cancellation_reason_label?: string | null;
@@ -230,6 +235,16 @@ export function PurchaseCard({
   const workspace = usePathname().startsWith("/mi-tienda");
   const active = !["approved", "cancelled"].includes(r.status);
   const accepted = r.buyer_accepted_version === r.terms_version;
+  const sellerConfirmed = Boolean(r.seller_confirmed_at);
+  const buyerPaid = Boolean(r.buyer_marked_paid_at);
+  const paymentMethodLabel = (
+    {
+      qr: "QR bancario",
+      bank_transfer: "Transferencia o depósito",
+      cash: "Efectivo / contra entrega",
+      other: "Pago coordinado en chat",
+    } as Record<string, string>
+  )[r.buyer_payment_method || ""] || "Pago directo";
   async function rpc(name: string, params: Record<string, unknown>) {
     const { error } = await getSupabase()!.rpc(name, params);
     if (error)
@@ -318,17 +333,23 @@ export function PurchaseCard({
   return (
     <section className="purchase-card">
       <span
-        className={`chat-status ${r.status === "approved" ? "success" : r.status === "cancelled" ? "muted" : "pending"}`}
+        className={`chat-status ${r.status === "approved" || (active && buyerPaid) ? "success" : r.status === "cancelled" ? "muted" : "pending"}`}
       >
-        {(
-          {
-            pending_buyer: "Pendiente del comprador",
-            pending_seller: "Pendiente del vendedor",
-            buyer_accepted: "Condiciones aceptadas",
-            approved: "Pago confirmado",
-            cancelled: "Cerrada",
-          } as Record<string, string>
-        )[r.status] || "Solicitud en revisión"}
+        {r.status === "approved"
+          ? "Pago confirmado"
+          : r.status === "cancelled"
+            ? "Cerrada"
+            : active && accepted && buyerPaid
+              ? "Pago enviado · Por confirmar"
+              : active && accepted && sellerConfirmed
+                ? "Confirmada · Lista para pagar"
+                : (
+                    {
+                      pending_buyer: "Pendiente del comprador",
+                      pending_seller: "Pendiente de la tienda",
+                      buyer_accepted: "Condiciones aceptadas",
+                    } as Record<string, string>
+                  )[r.status] || "Solicitud en revisión"}
       </span>
       <span className="eyebrow">
         SOLICITUD DE COMPRA · VERSIÓN {r.terms_version}
@@ -436,19 +457,83 @@ export function PurchaseCard({
               }
             />
           )}
-          {!seller && active && accepted && (
+          {!seller && active && accepted && !sellerConfirmed && (
             <p className="chat-next-step">
-              Esperando que la tienda confirme el pago directo para crear el
-              pedido.
+              Esperando que la tienda confirme disponibilidad de los productos
+              para habilitar el pago.
             </p>
+          )}
+          {!seller && active && accepted && sellerConfirmed && !buyerPaid && (
+            <div className="purchase-step-box">
+              <p className="chat-next-step">
+                La tienda confirmó tu orden de compra. Ya puedes ver los datos
+                de cobro y realizar el pago.
+              </p>
+              <PurchasePaymentModal requestId={r.id} onPaid={onUpdated} />
+            </div>
+          )}
+          {!seller && active && accepted && sellerConfirmed && buyerPaid && (
+            <div className="purchase-paid-banner" role="status">
+              <CheckCircle2 size={17} aria-hidden="true" />
+              <div>
+                <strong>Avisaste que ya pagaste ({paymentMethodLabel})</strong>
+                {r.buyer_payment_reference && (
+                  <span>Referencia: {r.buyer_payment_reference}</span>
+                )}
+                <span>
+                  Esperando que la tienda verifique el pago y cree tu pedido.
+                </span>
+              </div>
+              <PurchasePaymentModal
+                requestId={r.id}
+                alreadyMarkedPaid
+                onPaid={onUpdated}
+              />
+            </div>
           )}
           {seller && active && !accepted && (
             <p className="chat-next-step">
-              El comprador debe aceptar esta versión antes de confirmar el pago.
+              El comprador debe aceptar esta versión antes de confirmar la orden
+              y habilitar el pago.
             </p>
           )}
           {seller && active && (
             <>
+              {accepted && !sellerConfirmed && (
+                <ActionForm
+                  title="Confirmar orden de compra"
+                  description="Confirma que tienes disponibilidad de todos los productos y entregas. Esto habilitará al cliente el botón «Pagar» con tu QR y cuentas."
+                  confirmation="Confirmé stock y condiciones; habilito al cliente para realizar el pago."
+                  onSubmit={async () =>
+                    rpc("confirm_direct_purchase_request_availability", {
+                      p_request_id: r.id,
+                    })
+                  }
+                />
+              )}
+              {accepted && sellerConfirmed && !buyerPaid && (
+                <p className="chat-next-step">
+                  Orden confirmada. Esperando que el cliente realice el pago y
+                  pulse «Ya pagué».
+                </p>
+              )}
+              {accepted && sellerConfirmed && buyerPaid && (
+                <div className="purchase-paid-banner" role="status">
+                  <CheckCircle2 size={17} aria-hidden="true" />
+                  <div>
+                    <strong>
+                      El cliente indicó que ya pagó ({paymentMethodLabel})
+                    </strong>
+                    {r.buyer_payment_reference && (
+                      <span>Referencia: {r.buyer_payment_reference}</span>
+                    )}
+                    <span>
+                      Verifica el ingreso en tu cuenta y confirma abajo para
+                      crear el pedido.
+                    </span>
+                  </div>
+                </div>
+              )}
               <ActionForm
                 title="Ajustar condiciones"
                 description="Cualquier cambio requiere que el comprador vuelva a aceptar las condiciones."
@@ -480,9 +565,14 @@ export function PurchaseCard({
                 }}
               />
               {accepted &&
+                sellerConfirmed &&
                 ["pending_seller", "buyer_accepted"].includes(r.status) && (
                   <ActionForm
-                    title="Confirmar pago recibido y crear pedido"
+                    title={
+                      buyerPaid
+                        ? "Confirmar pago recibido y crear pedido"
+                        : "Confirmar pago manual (efectivo / directo)"
+                    }
                     description="Esta confirmación crea el pedido y descuenta el inventario. No envía ni recibe dinero mediante Vendame."
                     confirmation="Verifiqué que recibí el pago directo del comprador y confirmo el acuerdo."
                     onSubmit={async () =>

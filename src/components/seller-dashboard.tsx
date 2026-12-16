@@ -16,6 +16,7 @@ import {
   Lock,
   MapPin,
   Palette,
+  QrCode,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { andeanCountries, money, currencyName } from "@/lib/types";
@@ -31,6 +32,7 @@ import { StoreShare } from "./store-share";
 import { SellerOperationSummary } from "./seller-operation-summary";
 import { ProIdentityPanel } from "./pro-store-editor";
 import { ProPickupPoints } from "./pro-pickup-points";
+import { SellerPaymentSettings } from "./seller-payment-settings";
 import {
   StoreLocationPicker,
   type StoreLocation,
@@ -42,7 +44,7 @@ export function SellerDashboard({
 }: {
   section?: "overview" | "products" | "share" | "profile";
   startNew?: boolean;
-  initialTab?: "general" | "identity" | "location" | "contact";
+  initialTab?: "general" | "identity" | "location" | "contact" | "payments";
 }) {
   const { user, ready, notice } = useShop();
   const router = useRouter();
@@ -64,7 +66,7 @@ export function SellerDashboard({
   const [saveMessage, setSaveMessage] = useState("");
   const [saveError, setSaveError] = useState("");
   const [presentationTab, setPresentationTab] = useState<
-    "general" | "identity" | "location" | "contact"
+    "general" | "identity" | "location" | "contact" | "payments"
   >(initialTab);
   useEffect(() => {
     setPresentationTab(initialTab);
@@ -459,6 +461,7 @@ export function SellerDashboard({
                     ["general", "General", Store, false],
                     ["identity", "Identidad visual", Palette, true],
                     ["location", "Ubicación y recojo", MapPin, false],
+                    ["payments", "Cobros QR y cuentas", QrCode, false],
                     ["contact", "Contacto", MessageCircle, false],
                   ] as const
                 ).map(([value, label, Icon, proOnly]) => {
@@ -719,7 +722,17 @@ export function SellerDashboard({
                   ))}
                 </div>
 
-                {!(presentationTab === "identity" && !isPro) && (
+                <div
+                  hidden={presentationTab !== "payments"}
+                  className="presentation-tab-panel"
+                >
+                  {presentationTab === "payments" && (
+                    <SellerPaymentSettings store={store} onSaved={load} />
+                  )}
+                </div>
+
+                {!(presentationTab === "identity" && !isPro) &&
+                  presentationTab !== "payments" && (
                   <div className="presentation-save-bar">
                     <button className="button primary" disabled={busy}>
                       {busy ? "Guardando…" : "Guardar cambios"}

@@ -42,7 +42,13 @@ export type OwnStore = {
   physical_address?: string;
   latitude?: number;
   longitude?: number;
+  payment_recipient_name?: string;
   payment_recipient_verified?: boolean;
+  payment_qr_url?: string | null;
+  payment_qr_bank_name?: string | null;
+  payment_qr_expires_at?: string | null;
+  payment_bank_accounts?: unknown;
+  accepted_payment_methods?: string[];
   instagram_url?: string;
   facebook_url?: string;
   tiktok_url?: string;
@@ -129,7 +135,9 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
       const [result, proResult] = await Promise.all([
         db
           .from("stores")
-          .select(`${storeSelect},status`)
+          .select(
+            `${storeSelect},status,payment_recipient_name,payment_qr_url,payment_qr_bank_name,payment_qr_expires_at,payment_bank_accounts,accepted_payment_methods`,
+          )
           .eq("owner_id", user.id)
           .maybeSingle(),
         db.rpc("get_my_seller_pro_access"),

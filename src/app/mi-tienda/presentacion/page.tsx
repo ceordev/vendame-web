@@ -1,11 +1,17 @@
 import { SellerDashboard } from "@/components/seller-dashboard";
 export const metadata = { title: "Presentación de mi tienda" };
-type PresentationTab = "general" | "identity" | "location" | "contact";
+type PresentationTab =
+  | "general"
+  | "identity"
+  | "location"
+  | "contact"
+  | "payments";
 const validTabs = new Set<PresentationTab>([
   "general",
   "identity",
   "location",
   "contact",
+  "payments",
 ]);
 export default async function Page({
   searchParams,
