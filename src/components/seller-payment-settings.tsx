@@ -230,20 +230,29 @@ export function SellerPaymentSettings({
     setAccounts((prev) => prev.filter((_, i) => i !== index));
   }
 
+  const qrEnabled = methods.includes("qr");
+  const bankEnabled = methods.includes("bank_transfer");
+
   async function savePaymentSettings() {
     if (saving || uploadingQr) return;
     setError("");
     setSuccess("");
 
-    for (let i = 0; i < accounts.length; i += 1) {
-      const acc = accounts[i];
-      if (!acc.bank_name.trim() || !acc.account_number.trim()) {
-        setError(
-          `Completa el banco y el número de cuenta en la cuenta bancaria #${i + 1}.`,
-        );
-        return;
+    if (bankEnabled) {
+      for (let i = 0; i < accounts.length; i += 1) {
+        const acc = accounts[i];
+        if (!acc.bank_name.trim() || !acc.account_number.trim()) {
+          setError(
+            `Completa el banco y el número de cuenta en la cuenta bancaria #${i + 1}.`,
+          );
+          return;
+        }
       }
     }
+
+    const validAccounts = accounts.filter(
+      (acc) => acc.bank_name.trim() && acc.account_number.trim(),
+    );
 
     setSaving(true);
     try {
@@ -257,7 +266,7 @@ export function SellerPaymentSettings({
           p_qr_url: qrUrl || null,
           p_qr_bank_name: qrUrl ? qrBankName.trim() || null : null,
           p_qr_expires_at: expiresIso,
-          p_bank_accounts: accounts.map((acc) => ({
+          p_bank_accounts: (bankEnabled ? accounts : validAccounts).map((acc) => ({
             id: acc.id,
             bank_name: acc.bank_name.trim(),
             account_type: acc.account_type.trim() || "Caja de ahorro",
@@ -367,6 +376,7 @@ export function SellerPaymentSettings({
         </div>
       </div>
 
+      {qrEnabled && (
       <div className="payment-settings-card">
         <div className="payment-settings-card-head">
           <div>
@@ -484,7 +494,9 @@ export function SellerPaymentSettings({
           </div>
         </div>
       </div>
+      )}
 
+      {bankEnabled && (
       <div className="payment-settings-card">
         <div className="payment-settings-card-head">
           <div>
@@ -603,6 +615,7 @@ export function SellerPaymentSettings({
           </div>
         )}
       </div>
+      )}
 
       <div className="payment-settings-card">
         <h3>Modalidades de entrega que ofreces</h3>

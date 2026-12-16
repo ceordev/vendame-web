@@ -87,9 +87,19 @@ export function PurchasePaymentModal({
         }
         const payload = res.data as unknown as PaymentDetails;
         setDetails(payload);
-        if (payload.qr_url) {
+        const allowQr = Boolean(
+          payload.qr_url &&
+            (!payload.accepted_payment_methods?.length ||
+              payload.accepted_payment_methods.includes("qr")),
+        );
+        const allowBanks = Boolean(
+          payload.bank_accounts?.length &&
+            (!payload.accepted_payment_methods?.length ||
+              payload.accepted_payment_methods.includes("bank_transfer")),
+        );
+        if (allowQr) {
           setMethod("qr");
-        } else if (payload.bank_accounts?.length) {
+        } else if (allowBanks) {
           setMethod("bank_transfer");
         } else if (payload.accepted_payment_methods?.includes("cash")) {
           setMethod("cash");
@@ -158,8 +168,16 @@ export function PurchasePaymentModal({
     }
   }
 
-  const hasQr = Boolean(details?.qr_url);
-  const hasBanks = Boolean(details?.bank_accounts?.length);
+  const hasQr = Boolean(
+    details?.qr_url &&
+      (!details?.accepted_payment_methods?.length ||
+        details.accepted_payment_methods.includes("qr")),
+  );
+  const hasBanks = Boolean(
+    details?.bank_accounts?.length &&
+      (!details?.accepted_payment_methods?.length ||
+        details.accepted_payment_methods.includes("bank_transfer")),
+  );
   const acceptsCash = Boolean(
     details?.accepted_payment_methods?.includes("cash"),
   );
