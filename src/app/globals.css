@@ -13003,3 +13003,28 @@ body:has(.seller-workspace) .seller-global-footer {
     grid-template-columns: 1fr;
   }
 }
+.chat-support-sender {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+  margin-bottom: 3px;
+}
+.pro-support-standalone {
+  display: grid;
+  gap: 14px;
+}
+.pro-support-standalone-head h2 {
+  margin: 0 0 4px;
+}
+.pro-support-standalone-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pro-support-standalone-pane {
+  height: 520px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}

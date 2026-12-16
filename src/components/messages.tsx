@@ -1034,8 +1034,13 @@ export function Messages() {
                     <ArrowLeft size={20} />
                   </button>
                   <div className="chat-participant">
-                    <strong>Soporte prioritario</strong>
-                    <small>Equipo Vendame · Atención directa Pro</small>
+                    <span className="thread-pinned-icon" aria-hidden="true">
+                      <Headset size={19} />
+                    </span>
+                    <div>
+                      <strong>Soporte prioritario</strong>
+                      <small>Equipo Vendame · Atención directa Pro</small>
+                    </div>
                   </div>
                 </header>
                 <ProSupport storeId={prioritySupportStoreId} embedded />

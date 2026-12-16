@@ -1,9 +1,13 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Paperclip, Send, X } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { requirePro } from "@/lib/pro-access";
+import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
 import { useShop } from "./providers";
 import { ProtectedImage } from "./protected-image";
+import { Tooltip } from "./tooltip";
+
 type Message = {
   id: string;
   sender_id: string;
@@ -11,6 +15,7 @@ type Message = {
   image_url?: string;
   created_at: string;
 };
+
 export function ProSupport({
   storeId,
   embedded = false,
@@ -22,9 +27,21 @@ export function ProSupport({
   const [messages, setMessages] = useState<Message[]>([]),
     [conversation, setConversation] = useState("");
   const [text, setText] = useState(""),
+    [file, setFile] = useState<File | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true);
+  const composeRef = useRef<HTMLTextAreaElement | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const atBottomRef = useRef(true);
+
+  useEffect(() => {
+    if (!text && composeRef.current) {
+      composeRef.current.style.height = "auto";
+    }
+  }, [text]);
+
   const load = useCallback(async () => {
     try {
       await requirePro();
@@ -56,6 +73,7 @@ export function ProSupport({
       setLoading(false);
     }
   }, [storeId]);
+
   useEffect(() => {
     void load();
     const refresh = () => {
@@ -64,31 +82,55 @@ export function ProSupport({
     const timer = setInterval(refresh, 15000);
     return () => clearInterval(timer);
   }, [load]);
-  return (
-    <section
-      className={
-        embedded
-          ? "pro-support-embedded"
-          : "content-card form-stack"
+
+  useEffect(() => {
+    if (atBottomRef.current) {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messages.length]);
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || (!text.trim() && !file) || !conversation || !user) return;
+    setBusy(true);
+    setError("");
+    let uploaded: UploadedImage | null = null;
+    try {
+      await requirePro();
+      if (file) {
+        uploaded = await uploadImage(file, "chat");
       }
-    >
-      {!embedded && (
-        <>
-          <h2>Soporte prioritario</h2>
-          <p>
-            Conversa con el equipo de Vendame desde tu tienda Pro. No compartas
-            contraseñas ni códigos de acceso.
-          </p>
-        </>
-      )}
-      {embedded && (
-        <p className="pro-support-safety-note">
-          Canal directo con el equipo de Vendame para tu tienda Pro. No
-          compartas contraseñas ni códigos de acceso.
-        </p>
-      )}
+      const result = await getSupabase()!
+        .from("support_messages")
+        .insert({
+          conversation_id: conversation,
+          sender_id: user.id,
+          content: text.trim() || null,
+          image_url: uploaded?.url || null,
+          read_by_seller: true,
+          read_by_support: false,
+        });
+      if (result.error) throw result.error;
+      setText("");
+      setFile(null);
+      atBottomRef.current = true;
+      await load();
+    } catch {
+      if (uploaded) {
+        void deleteImage(uploaded, "chat").catch(() => {});
+      }
+      setError(
+        "No se pudo enviar. Conservamos tu mensaje para reintentarlo.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const chatBody = (
+    <>
       {error && (
-        <p role="alert" className="field-error">
+        <div role="alert" className="form-status form-error">
           {error}
           <button
             type="button"
@@ -97,96 +139,137 @@ export function ProSupport({
           >
             Reintentar
           </button>
-        </p>
+        </div>
       )}
-      {loading ? (
-        <p role="status" className={embedded ? "loading" : undefined}>
-          Abriendo soporte…
-        </p>
-      ) : (
-        <div
-          className={
-            embedded
-              ? "pro-support-messages pro-support-messages-embedded"
-              : "pro-support-messages"
+      <div
+        className="chat-messages"
+        ref={scrollerRef}
+        aria-label="Mensajes de soporte"
+        onScroll={() => {
+          const el = scrollerRef.current;
+          if (el) {
+            atBottomRef.current =
+              el.scrollHeight - el.scrollTop - el.clientHeight < 100;
           }
-          aria-label="Mensajes de soporte"
-        >
-          {messages.length ? (
-            messages.map((m) => (
-              <article
+        }}
+      >
+        <div className="chat-system-notice" role="status">
+          <span>
+            Canal directo con el equipo de Vendame para tu tienda Pro. No
+            compartas contraseñas ni códigos de acceso.
+          </span>
+        </div>
+        {loading ? (
+          <p role="status" className="field-hint">
+            Abriendo soporte…
+          </p>
+        ) : messages.length ? (
+          messages.map((m) => {
+            const mine = m.sender_id === user?.id;
+            return (
+              <div
                 key={m.id}
-                className={`chat-bubble ${m.sender_id === user?.id ? "mine" : ""}`}
+                className={`chat-bubble ${mine ? "mine" : ""}`}
               >
-                <strong>
-                  {m.sender_id === user?.id ? "Tú" : "Equipo Vendame"}
-                </strong>
+                {!mine && (
+                  <small className="chat-support-sender">Equipo Vendame</small>
+                )}
                 {m.content && <p>{m.content}</p>}
                 {m.image_url && (
                   <ProtectedImage url={m.image_url} alt="Adjunto de soporte" />
                 )}
-                <small>{new Date(m.created_at).toLocaleString("es")}</small>
-              </article>
-            ))
-          ) : (
-            <p className="pro-support-empty">
-              Cuéntanos cómo podemos ayudarte.
-            </p>
-          )}
-        </div>
-      )}
-      <form
-        className={embedded ? "pro-support-composer" : "form-stack"}
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (busy || !text.trim() || !conversation || !user) return;
-          setBusy(true);
-          try {
-            await requirePro();
-            const result = await getSupabase()!
-              .from("support_messages")
-              .insert({
-                conversation_id: conversation,
-                sender_id: user.id,
-                content: text.trim(),
-                read_by_seller: true,
-                read_by_support: false,
-              });
-            if (result.error) throw result.error;
-            setText("");
-            await load();
-          } catch {
-            setError(
-              "No se pudo enviar. Conservamos tu mensaje para reintentarlo.",
+                <small>
+                  {new Date(m.created_at).toLocaleString("es-BO", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    day: "numeric",
+                    month: "short",
+                  })}
+                </small>
+              </div>
             );
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <label>
-          <span className={embedded ? "sr-only" : undefined}>
-            Mensaje a soporte
-          </span>
+          })
+        ) : (
+          <p className="field-hint">
+            Cuéntanos cómo podemos ayudarte con tu tienda Pro.
+          </p>
+        )}
+        <div ref={bottomRef} />
+      </div>
+      <form className="chat-compose" onSubmit={send}>
+        <label
+          className="attachment-label"
+          aria-label="Adjuntar fotografía"
+        >
+          <Paperclip size={20} />
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            disabled={busy || !conversation}
+            onChange={(e) => setFile(e.target.files?.[0] || null)}
+          />
+        </label>
+        <div className="chat-compose-content">
+          {file && (
+            <span className="field-hint">
+              {file.name}
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => setFile(null)}
+                aria-label="Quitar archivo"
+              >
+                <X size={13} aria-hidden="true" /> Quitar
+              </button>
+            </span>
+          )}
           <textarea
+            ref={composeRef}
+            className="chat-compose-input"
+            aria-label="Tu mensaje para soporte"
+            rows={1}
             value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={
-              embedded ? "Escribe tu mensaje para el equipo de Vendame…" : undefined
-            }
-            rows={embedded ? 2 : undefined}
-            required
+            onChange={(e) => {
+              setText(e.target.value);
+              const el = e.currentTarget;
+              el.style.height = "auto";
+              el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                if (!busy && conversation && (text.trim() || file)) {
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }
+            }}
+            placeholder="Escribe tu mensaje para soporte…"
             maxLength={2000}
             disabled={busy || !conversation}
           />
-        </label>
-        <button
-          className="button primary"
-          disabled={busy || !conversation || !text.trim()}
-        >
-          {busy ? "Enviando…" : "Enviar a soporte"}
-        </button>
+        </div>
+        <Tooltip label="Enviar mensaje">
+          <button
+            disabled={busy || !conversation || (!text.trim() && !file)}
+            className="button primary"
+            aria-label="Enviar mensaje"
+          >
+            <Send size={18} />
+          </button>
+        </Tooltip>
       </form>
+    </>
+  );
+
+  if (embedded) return chatBody;
+
+  return (
+    <section className="content-card pro-support-standalone">
+      <div className="pro-support-standalone-head">
+        <h2>Soporte prioritario</h2>
+        <p>Conversa con el equipo de Vendame desde tu tienda Pro.</p>
+      </div>
+      <div className="chat-pane pro-support-standalone-pane">{chatBody}</div>
     </section>
   );
 }
