@@ -84,7 +84,7 @@ type Message = {
   custom_offers: CustomOffer | CustomOffer[] | null;
 };
 const PRIORITY_SUPPORT_ID = "__priority_support__";
-const messageSelect = `id,sender_id,content,created_at,is_read,image_url,message_type,event_type,event_data,system_order_id,products!chat_messages_referenced_product_id_fkey(id,title,price,stores(currency_code)),direct_purchase_requests(id,currency_code,product_id,quantity,unit_price,shipping_amount,subtotal,total_amount,terms_version,buyer_accepted_version,status,order_id,delivery_method,local_delivery_mode,delivery_notes,products(title),direct_purchase_request_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal)),custom_offers(id,currency_code,product_id,quantity,unit_price,shipping_amount,total_amount,note,status,expires_at,accepted_order_id,products(title),custom_offer_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal))`;
+const messageSelect = `id,sender_id,content,created_at,is_read,image_url,message_type,event_type,event_data,system_order_id,products!chat_messages_referenced_product_id_fkey(id,title,price,stores(currency_code)),direct_purchase_requests(id,currency_code,product_id,quantity,unit_price,shipping_amount,subtotal,total_amount,terms_version,buyer_accepted_version,status,order_id,delivery_method,local_delivery_mode,delivery_notes,cancelled_by_role,cancellation_reason_code,cancellation_reason_label,cancellation_note,cancelled_at,products(title),direct_purchase_request_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal)),custom_offers(id,currency_code,product_id,quantity,unit_price,shipping_amount,total_amount,note,status,expires_at,accepted_order_id,products(title),custom_offer_items(id,product_title_snapshot,variant_name_snapshot,variant_color_snapshot,quantity,unit_price,subtotal))`;
 export function Messages() {
   const workspace = usePathname().startsWith("/mi-tienda");
   const { user, hasStore, ready, notice, messageNotifications } = useShop();
@@ -162,6 +162,9 @@ export function Messages() {
   const [blockedByPeer, setBlockedByPeer] = useState(false);
   const [hasPendingOrder, setHasPendingOrder] = useState(false);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const [dismissedIdentityToken, setDismissedIdentityToken] = useState<
+    string | null
+  >(null);
   const composeRef = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
     if (!text && composeRef.current) {
@@ -236,6 +239,44 @@ export function Messages() {
   }, [workspace, inboxTab, displayedThreads, active]);
   const thread = threads.find((t) => t.id === active);
   const seller = thread?.owner_id === user?.id;
+  const latestPurchaseRequestId = (() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const reqs = relationRows(messages[i].direct_purchase_requests);
+      if (reqs.length > 0) return reqs[reqs.length - 1].id;
+    }
+    return "initial";
+  })();
+  useEffect(() => {
+    if (!active || active === PRIORITY_SUPPORT_ID) {
+      setDismissedIdentityToken(null);
+      return;
+    }
+    try {
+      const saved = window.localStorage.getItem(
+        `vendame_holder_banner_dismissed_${active}`,
+      );
+      setDismissedIdentityToken(saved);
+    } catch {
+      setDismissedIdentityToken(null);
+    }
+  }, [active, latestPurchaseRequestId]);
+  const showIdentityBanner =
+    !seller &&
+    thread?.buyer_id === user?.id &&
+    Boolean(thread?.recipient) &&
+    dismissedIdentityToken !== latestPurchaseRequestId;
+  function dismissIdentityBanner() {
+    if (!active) return;
+    setDismissedIdentityToken(latestPurchaseRequestId);
+    try {
+      window.localStorage.setItem(
+        `vendame_holder_banner_dismissed_${active}`,
+        latestPurchaseRequestId,
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }
   const chatBrandStyle =
     !seller && thread && active !== PRIORITY_SUPPORT_ID
       ? storeBrandStyle({
@@ -1114,7 +1155,7 @@ export function Messages() {
                 </div>
               </div>
             </header>
-            {!seller && thread?.buyer_id === user.id && thread.recipient && (
+            {showIdentityBanner && thread?.recipient && (
               <div
                 className={`payment-identity ${thread.verified ? "verified" : "unverified"}`}
               >
@@ -1133,6 +1174,14 @@ export function Messages() {
                   {thread.recipient}. Comprueba que coincida antes de pagar.
                   Vendame no recibe tu dinero.
                 </span>
+                <button
+                  type="button"
+                  className="payment-identity-close"
+                  aria-label="Cerrar aviso de titular verificado"
+                  onClick={dismissIdentityBanner}
+                >
+                  <X size={16} />
+                </button>
               </div>
             )}
             {messageError && (
@@ -1262,6 +1311,8 @@ export function Messages() {
                           key={request.id}
                           request={request}
                           seller={seller}
+                          recipientName={thread?.recipient}
+                          recipientVerified={thread?.verified}
                           onUpdated={updated}
                         />
                       ))}
@@ -1270,6 +1321,8 @@ export function Messages() {
                           key={offer.id}
                           offer={offer}
                           seller={seller}
+                          recipientName={thread?.recipient}
+                          recipientVerified={thread?.verified}
                           onUpdated={updated}
                         />
                       ))}

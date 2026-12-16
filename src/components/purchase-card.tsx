@@ -1,10 +1,13 @@
 "use client";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ShieldCheck, TriangleAlert, XCircle } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { money } from "@/lib/types";
 import { first } from "@/lib/orders";
 import { OrderAction as ActionForm, type ActionField } from "./action-form";
+import { Dialog } from "./dialog";
 type RequestItem = {
   id: string;
   product_title_snapshot: string;
@@ -30,6 +33,11 @@ export type PurchaseRequest = {
   delivery_method: string;
   local_delivery_mode: string;
   delivery_notes?: string;
+  cancelled_by_role?: "buyer" | "seller" | null;
+  cancellation_reason_code?: string | null;
+  cancellation_reason_label?: string | null;
+  cancellation_note?: string | null;
+  cancelled_at?: string | null;
   products: { title: string };
   direct_purchase_request_items: RequestItem[];
 };
@@ -48,13 +56,175 @@ export type CustomOffer = {
   products: { title: string };
   custom_offer_items?: RequestItem[];
 };
+const BUYER_CLOSE_REASONS: [string, string][] = [
+  ["seller_changed_price", "Vendedor modificó el precio"],
+  ["found_another_product", "Encontré otro producto"],
+  ["want_to_add_items", "Quiero agregar artículos"],
+  ["other", "Otro"],
+];
+
+const SELLER_CLOSE_REASONS: [string, string][] = [
+  ["out_of_stock", "Fuera de stock"],
+  ["damaged_unit", "Unidad dañada"],
+  ["other", "Otro"],
+];
+
+function ClosePurchaseRequestButton({
+  requestId,
+  seller,
+  onUpdated,
+}: {
+  requestId: string;
+  seller: boolean;
+  onUpdated: () => Promise<void>;
+}) {
+  const options = seller ? SELLER_CLOSE_REASONS : BUYER_CLOSE_REASONS;
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState(options[0][0]);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    if (reason === "other" && note.trim().length < 3) {
+      setError("Indica brevemente el motivo del cierre.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const { error: rpcError } = await getSupabase()!.rpc(
+        "cancel_direct_purchase_request",
+        {
+          p_request_id: requestId,
+          p_reason_code: reason,
+          p_note: note.trim() || null,
+        },
+      );
+      if (rpcError) {
+        throw new Error(
+          rpcError.message || "No se pudo cerrar la orden de compra.",
+        );
+      }
+      setOpen(false);
+      setNote("");
+      setReason(options[0][0]);
+      await onUpdated();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo cerrar la orden de compra.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="purchase-close-trigger"
+        onClick={() => {
+          setError("");
+          setOpen(true);
+        }}
+      >
+        <XCircle size={15} aria-hidden="true" />
+        Cerrar orden de compra
+      </button>
+      <Dialog
+        open={open}
+        title="Cerrar orden de compra"
+        busy={busy}
+        onClose={() => !busy && setOpen(false)}
+      >
+        <p className="field-hint">
+          Selecciona el motivo del cierre. Esta información quedará visible en
+          la orden de compra para ambas partes.
+        </p>
+        <form className="form-stack" onSubmit={handleSubmit} aria-busy={busy}>
+          <fieldset disabled={busy}>
+            <div
+              className="close-reason-list"
+              role="radiogroup"
+              aria-label="Motivo del cierre"
+            >
+              {options.map(([code, label]) => (
+                <label
+                  key={code}
+                  className={`close-reason-option${reason === code ? " is-selected" : ""}`}
+                >
+                  <input
+                    type="radio"
+                    name="close-reason"
+                    value={code}
+                    checked={reason === code}
+                    onChange={() => {
+                      setReason(code);
+                      setError("");
+                    }}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+            <label>
+              {reason === "other"
+                ? "Especifica el motivo"
+                : "Detalle adicional (opcional)"}
+              <textarea
+                rows={3}
+                maxLength={500}
+                required={reason === "other"}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder={
+                  reason === "other"
+                    ? "Describe brevemente por qué cierras esta orden…"
+                    : "Agrega contexto si lo consideras útil…"
+                }
+              />
+            </label>
+            {error && (
+              <p className="form-status form-error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="form-actions">
+              <button
+                type="button"
+                className="button outlined"
+                disabled={busy}
+                onClick={() => setOpen(false)}
+              >
+                Volver
+              </button>
+              <button type="submit" className="button danger" disabled={busy}>
+                {busy ? "Cerrando…" : "Confirmar cierre"}
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      </Dialog>
+    </>
+  );
+}
+
 export function PurchaseCard({
   request: r,
   seller,
+  recipientName,
+  recipientVerified,
   onUpdated,
 }: {
   request: PurchaseRequest;
   seller: boolean;
+  recipientName?: string;
+  recipientVerified?: boolean;
   onUpdated: () => Promise<void>;
 }) {
   const workspace = usePathname().startsWith("/mi-tienda");
@@ -156,7 +326,7 @@ export function PurchaseCard({
             pending_seller: "Pendiente del vendedor",
             buyer_accepted: "Condiciones aceptadas",
             approved: "Pago confirmado",
-            cancelled: "Cancelada",
+            cancelled: "Cerrada",
           } as Record<string, string>
         )[r.status] || "Solicitud en revisión"}
       </span>
@@ -218,9 +388,39 @@ export function PurchaseCard({
           Ver pedido confirmado
         </Link>
       ) : r.status === "cancelled" ? (
-        <p>Solicitud cancelada</p>
+        <div className="purchase-closed-summary" role="status">
+          <strong>
+            Cerrado por{" "}
+            {r.cancelled_by_role === "seller"
+              ? "el vendedor"
+              : r.cancelled_by_role === "buyer"
+                ? "el cliente"
+                : "una de las partes"}
+          </strong>
+          {r.cancellation_reason_label && (
+            <span>Motivo: {r.cancellation_reason_label}</span>
+          )}
+          {r.cancellation_note && (
+            <p className="purchase-closed-note">{r.cancellation_note}</p>
+          )}
+        </div>
       ) : (
         <>
+          {!seller && recipientName && (
+            <div
+              className={`purchase-recipient-notice ${recipientVerified ? "verified" : "unverified"}`}
+            >
+              {recipientVerified ? (
+                <ShieldCheck size={16} aria-hidden="true" />
+              ) : (
+                <TriangleAlert size={16} aria-hidden="true" />
+              )}
+              <span>
+                Pagar únicamente a favor de <strong>{recipientName}</strong>. No
+                pagues si te piden transferir a otro nombre.
+              </span>
+            </div>
+          )}
           <p className="field-hint">
             {accepted
               ? "El comprador aceptó esta versión del acuerdo."
@@ -294,6 +494,13 @@ export function PurchaseCard({
                 )}
             </>
           )}
+          {active && (
+            <ClosePurchaseRequestButton
+              requestId={r.id}
+              seller={seller}
+              onUpdated={onUpdated}
+            />
+          )}
         </>
       )}
     </section>
@@ -302,10 +509,14 @@ export function PurchaseCard({
 export function OfferCard({
   offer,
   seller,
+  recipientName,
+  recipientVerified,
   onUpdated,
 }: {
   offer: CustomOffer;
   seller: boolean;
+  recipientName?: string;
+  recipientVerified?: boolean;
   onUpdated: () => Promise<void>;
 }) {
   const workspace = usePathname().startsWith("/mi-tienda");
@@ -379,6 +590,21 @@ export function OfferCard({
       <p>Entrega: {money(offer.shipping_amount, offer.currency_code)}</p>
       <strong>Total: {money(offer.total_amount, offer.currency_code)}</strong>
       <p>{offer.note}</p>
+      {pending && !seller && recipientName && (
+        <div
+          className={`purchase-recipient-notice ${recipientVerified ? "verified" : "unverified"}`}
+        >
+          {recipientVerified ? (
+            <ShieldCheck size={16} aria-hidden="true" />
+          ) : (
+            <TriangleAlert size={16} aria-hidden="true" />
+          )}
+          <span>
+            Pagar únicamente a favor de <strong>{recipientName}</strong>. No
+            pagues si te piden transferir a otro nombre.
+          </span>
+        </div>
+      )}
       <p className="field-hint">
         {expired && offer.status === "pending"
           ? "Oferta vencida"
