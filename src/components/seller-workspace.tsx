@@ -142,13 +142,27 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
     [open, setOpen] = useState(false),
     [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
-    try {
-      if (window.localStorage.getItem("vendame_seller_sidebar_collapsed") === "1") {
+    const compactMedia = window.matchMedia(
+      "(min-width: 901px) and (max-width: 1200px)",
+    );
+    const applyResponsiveCollapse = () => {
+      if (compactMedia.matches) {
         setCollapsed(true);
+        return;
       }
-    } catch {
-      // ignore storage errors
-    }
+      try {
+        setCollapsed(
+          window.localStorage.getItem("vendame_seller_sidebar_collapsed") ===
+            "1",
+        );
+      } catch {
+        setCollapsed(false);
+      }
+    };
+    applyResponsiveCollapse();
+    compactMedia.addEventListener("change", applyResponsiveCollapse);
+    return () =>
+      compactMedia.removeEventListener("change", applyResponsiveCollapse);
   }, []);
   function toggleCollapsed() {
     setCollapsed((prev) => {
