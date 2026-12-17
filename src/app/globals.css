@@ -14715,11 +14715,17 @@ body:has(.seller-workspace) .seller-global-footer {
   color: var(--store-on-primary, #ffffff);
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--store-primary) 18%, #ffffff);
 }
-.branded-order-page .order-history-button:hover,
-.branded-order-page .order-documents-button:hover {
+.branded-order-page .button.outlined,
+.branded-order-dialog .button.outlined {
+  color: var(--store-ink-accent, var(--store-primary));
+  border-color: color-mix(in srgb, var(--store-primary) 42%, #dce1ec);
+  background: #ffffff;
+}
+.branded-order-page .button.outlined:hover:not(:disabled),
+.branded-order-dialog .button.outlined:hover:not(:disabled) {
   border-color: var(--store-primary);
   color: var(--store-ink-accent, var(--store-primary));
-  background: color-mix(in srgb, var(--store-primary) 7%, #ffffff);
+  background: color-mix(in srgb, var(--store-primary) 8%, #ffffff);
 }
 .branded-order-page .cart-summary {
   border-top: 4px solid var(--store-primary);
