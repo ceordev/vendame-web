@@ -8691,16 +8691,60 @@ a.pro-shortcut-card:hover {
   background-color: var(--store-primary);
   color: var(--store-on-primary);
 }
-.branded-product-detail .detail-price {
+.branded-product-detail .detail-price:not(.is-offer) {
   color: var(--store-ink-accent);
 }
 .branded-product-detail .detail-thumbs button.active {
   border-color: var(--store-primary);
 }
-.branded-product-detail .detail-actions .button.primary {
+.branded-product-detail .button.primary {
   background-color: var(--store-primary);
   border-color: var(--store-primary);
   color: var(--store-on-primary);
+}
+.branded-product-detail .button.primary:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+.branded-product-detail .button.outlined {
+  color: var(--store-ink-accent, var(--store-primary));
+  border-color: color-mix(in srgb, var(--store-primary) 42%, #dce1ec);
+  background-color: #ffffff;
+}
+.branded-product-detail .button.outlined:hover:not(:disabled) {
+  border-color: var(--store-primary);
+  color: var(--store-ink-accent, var(--store-primary));
+  background-color: color-mix(in srgb, var(--store-primary) 8%, #ffffff);
+}
+.branded-product-detail .favorite-button {
+  color: var(--store-ink-accent, var(--store-primary));
+  border-color: color-mix(in srgb, var(--store-primary) 35%, #dce1ec);
+}
+.branded-product-detail .favorite-button:hover,
+.branded-product-detail .favorite-button.saved {
+  border-color: var(--store-primary);
+  background-color: color-mix(in srgb, var(--store-primary) 12%, #ffffff);
+  color: var(--store-ink-accent, var(--store-primary));
+}
+.branded-product-detail .quantity-control button:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--store-primary) 12%, #ffffff);
+  color: var(--store-ink-accent, var(--store-primary));
+}
+.branded-product-detail .detail-options select:focus {
+  border-color: var(--store-primary);
+  outline-color: color-mix(in srgb, var(--store-primary) 28%, transparent);
+}
+.branded-product-detail .detail-payment-pill {
+  background-color: color-mix(in srgb, var(--store-primary) 10%, #ffffff);
+  border-color: color-mix(in srgb, var(--store-primary) 24%, #e5e7eb);
+  color: var(--store-ink-accent, var(--store-primary));
+}
+.branded-product-reviews .product-reviews-summary-pill {
+  background-color: color-mix(in srgb, var(--store-primary) 10%, #ffffff);
+  border-color: color-mix(in srgb, var(--store-primary) 28%, #e5e7eb);
+  color: var(--store-ink-accent, var(--store-primary));
+}
+.branded-product-reviews .product-review-verified {
+  color: var(--store-ink-accent, var(--store-primary));
 }
 .branded-product-detail .detail-copy .text-link {
   color: var(--store-ink-accent);

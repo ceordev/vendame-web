@@ -563,7 +563,8 @@ export function ProductDetail({
       </div>
 
       <section
-        className="product-reviews-section"
+        className={`product-reviews-section${hasBrand ? " branded-product-reviews" : ""}`}
+        style={brandStyle}
         aria-labelledby="product-reviews-heading"
       >
         <div className="section-title">
