@@ -7,7 +7,7 @@ import {
   Heart,
   Minus,
   Plus,
-  ShoppingBag,
+  ShoppingCart,
   Truck,
   MessageCircle,
   Store,
@@ -33,6 +33,7 @@ import { getSupabase } from "@/lib/supabase";
 import { StoreSafety } from "./store-safety";
 import { ShippingZoneNotice } from "./shipping-zone-notice";
 import { CheckoutModal } from "./checkout-modal";
+import { Dialog } from "./dialog";
 export function ProductDetail({
   product: p,
   related,
@@ -42,8 +43,16 @@ export function ProductDetail({
   related: Product[];
   reviews?: ProductReviewItem[];
 }) {
-  const { addCart, favorites, toggleFavorite, user, notice, ready, cartReady } =
-    useShop();
+  const {
+    addCart,
+    cart,
+    favorites,
+    toggleFavorite,
+    user,
+    notice,
+    ready,
+    cartReady,
+  } = useShop();
   const router = useRouter();
   const searchParams = useSearchParams();
   const autoCheckoutHandled = useRef(false);
@@ -65,6 +74,7 @@ export function ProductDetail({
   );
   const [busy, setBusy] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [replaceCartOpen, setReplaceCartOpen] = useState(false);
   const variant = p.variants.find((v) => v.id === variantId);
   const stock = variant?.stock ?? p.stock;
   const colors = variant?.colors.length ? variant.colors : p.colors;
@@ -100,7 +110,7 @@ export function ProductDetail({
   ]);
   const brandStyle = storeBrandStyle(p.store);
   const hasBrand = Object.keys(brandStyle).length > 0;
-  async function add() {
+  async function add(replaceCart = false) {
     if (p.variants.length && !variant) {
       notice("Selecciona una variante para continuar.");
       return;
@@ -109,9 +119,27 @@ export function ProductDetail({
       notice("Selecciona un color para continuar.");
       return;
     }
+    if (
+      !replaceCart &&
+      cart.length > 0 &&
+      cart[0].product.store.id !== p.store.id
+    ) {
+      setReplaceCartOpen(true);
+      return;
+    }
     setBusy(true);
     try {
-      await addCart(p, quantity, variant, color || undefined);
+      const added = await addCart(
+        p,
+        quantity,
+        variant,
+        color || undefined,
+        replaceCart,
+      );
+      if (added) {
+        setReplaceCartOpen(false);
+        router.push(`/tienda/${p.store.id}`);
+      }
     } catch {
       notice("No se pudo agregar el producto. Revisa tu conexión.");
     } finally {
@@ -386,7 +414,7 @@ export function ProductDetail({
                 }
                 onClick={() => void add()}
               >
-                <ShoppingBag size={18} />
+                <ShoppingCart size={18} />
                 {busy ? "Un momento…" : "Añadir al carrito"}
               </button>
               {user && (
@@ -623,6 +651,41 @@ export function ProductDetail({
           </div>
         </section>
       )}
+      <Dialog
+        open={replaceCartOpen}
+        title="Cambiar de tienda en tu carrito"
+        busy={busy}
+        className={hasBrand ? "branded-checkout-dialog" : ""}
+        style={brandStyle}
+        onClose={() => !busy && setReplaceCartOpen(false)}
+      >
+        <p className="field-hint" style={{ marginTop: 0 }}>
+          Tu carrito actual tiene productos de{" "}
+          <strong>{cart[0]?.product.store.name || "otra tienda"}</strong>. En
+          Véndame cada carrito agrupa productos de un solo vendedor.
+        </p>
+        <p style={{ margin: "10px 0 0", fontSize: 13.5 }}>
+          ¿Quieres vaciar tu carrito anterior y agregar{" "}
+          <strong>{p.title}</strong> de <strong>{p.store.name}</strong>?
+        </p>
+        <div className="form-actions">
+          <Link
+            href="/carrito"
+            className="button outlined"
+            onClick={() => setReplaceCartOpen(false)}
+          >
+            Ir a mi carrito actual
+          </Link>
+          <button
+            type="button"
+            className="button primary"
+            disabled={busy}
+            onClick={() => void add(true)}
+          >
+            {busy ? "Actualizando…" : "Reemplazar carrito y agregar"}
+          </button>
+        </div>
+      </Dialog>
       <CheckoutModal
         open={checkoutOpen}
         onClose={() => setCheckoutOpen(false)}

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
+import { CheckCircle2, Truck } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import {
   orderDetailSelect,
@@ -234,6 +235,200 @@ export function OrderDetail({ id }: { id: string }) {
       </div>
       <div className="cart-layout">
         <div className="order-main">
+          {seller &&
+            ["payment_received", "processing", "shipped"].includes(
+              order.status,
+            ) &&
+            !dispute && (
+              <section className="order-primary-action-card is-seller">
+                <div className="order-primary-action-head">
+                  <span className="order-primary-action-icon" aria-hidden="true">
+                    <Truck size={20} />
+                  </span>
+                  <div>
+                    <span className="eyebrow">SIGUIENTE PASO DEL PEDIDO</span>
+                    <h2>
+                      {order.status === "shipped"
+                        ? carrierDelivery || localHome
+                          ? "Actualiza los datos de seguimiento"
+                          : "Actualiza el lugar y horario"
+                        : carrierDelivery
+                          ? "Registra el envío del pedido"
+                          : localHome
+                            ? "Registra la entrega a domicilio"
+                            : "Marca el pedido como listo"}
+                    </h2>
+                    <p>
+                      {carrierDelivery
+                        ? "Sube los datos del transportista, foto del paquete y guía para que el comprador siga su pedido."
+                        : localHome
+                          ? "Indica quién realiza la entrega y la fecha estimada para avisar al comprador."
+                          : "Comparte el punto y horario para que el comprador pueda recogerlo."}
+                    </p>
+                  </div>
+                </div>
+                <OrderAction
+                  title={
+                    order.status === "shipped"
+                      ? carrierDelivery || localHome
+                        ? "Actualizar seguimiento"
+                        : "Actualizar lugar y horario"
+                      : carrierDelivery
+                        ? "Registrar envío"
+                        : localHome
+                          ? "Registrar entrega a domicilio"
+                          : "Marcar pedido listo"
+                  }
+                  description={
+                    carrierDelivery
+                      ? "Añade los datos del transportista, una foto del paquete y el recibo de envío para que el comprador pueda seguir su pedido."
+                      : localHome
+                        ? "Indica quién realiza la entrega y el horario estimado para recibir el pedido."
+                        : "Comparte el lugar y el horario para recoger los productos."
+                  }
+                  fields={[
+                    ...(carrierDelivery || localHome
+                      ? [
+                          {
+                            name: "carrier",
+                            label: localHome
+                              ? "Repartidor o servicio de entrega"
+                              : "Empresa de transporte",
+                            required: carrierDelivery || localHome,
+                            value: shipment?.carrier,
+                          },
+                        ]
+                      : []),
+                    ...(carrierDelivery
+                      ? [
+                          {
+                            name: "tracking",
+                            label: "Número de seguimiento",
+                            help: "Copia el código que aparece en el recibo del transportista para consultar el estado del envío.",
+                            required: order.delivery_method === "carrier",
+                            value: shipment?.tracking_number,
+                          },
+                        ]
+                      : []),
+                    {
+                      name: "estimate",
+                      label:
+                        order.delivery_method === "pickup"
+                          ? "Punto y horario del encuentro"
+                          : order.local_delivery_mode === "store_pickup"
+                            ? "Horario de recojo en tienda"
+                            : "Fecha o plazo estimado de entrega",
+                      type:
+                        carrierDelivery || localHome
+                          ? ("delivery_estimate" as const)
+                          : ("text" as const),
+                      required: true,
+                      minLength: 2,
+                      maxLength: 120,
+                      value: shipment?.estimated_delivery_text,
+                    },
+                    {
+                      name: "notes",
+                      label: "Indicaciones de entrega",
+                      type: "textarea",
+                      maxLength: 160,
+                      value: shipment?.delivery_notes,
+                    },
+                    ...(carrierDelivery || localHome
+                      ? [
+                          {
+                            name: "package",
+                            label: "Foto del paquete preparado",
+                            help: "Muestra los productos embalados y listos para entregar al transportista o repartidor.",
+                            type: "file" as const,
+                            previewUrl: shipment?.package_photo_url,
+                            required:
+                              carrierDelivery && !shipment?.package_photo_url,
+                          },
+                        ]
+                      : []),
+                    ...(carrierDelivery
+                      ? [
+                          {
+                            name: "label",
+                            label: "Comprobante del transportista",
+                            help: "Fotografía la guía o el recibo que te entregó la empresa de transporte. Debe poder leerse el número de seguimiento.",
+                            type: "file" as const,
+                            previewUrl: shipment?.label_photo_url,
+                            required:
+                              carrierDelivery && !shipment?.label_photo_url,
+                          },
+                        ]
+                      : []),
+                  ]}
+                  onSubmit={async (form) => {
+                    const files: UploadedImage[] = [];
+                    try {
+                      const packageFile = form.get("package") as File;
+                      const pack = packageFile?.size
+                        ? await uploadImage(packageFile, "proofs", order.id)
+                        : undefined;
+                      if (pack) files.push(pack);
+                      const labelFile = form.get("label") as File;
+                      const label = labelFile?.size
+                        ? await uploadImage(labelFile, "proofs", order.id)
+                        : undefined;
+                      if (label) files.push(label);
+                      await rpc("mark_order_dispatched_v2", {
+                        p_order_id: order.id,
+                        p_delivery_method: order.delivery_method,
+                        p_local_delivery_mode: order.local_delivery_mode,
+                        p_carrier:
+                          String(form.get("carrier") || "").trim() || null,
+                        p_tracking_number:
+                          String(form.get("tracking") || "").trim() || null,
+                        p_label_photo_url:
+                          label?.url || shipment?.label_photo_url || null,
+                        p_package_photo_url:
+                          pack?.url || shipment?.package_photo_url || null,
+                        p_estimated_delivery_text: String(
+                          form.get("estimate"),
+                        ).trim(),
+                        p_delivery_notes:
+                          String(form.get("notes") || "").trim() || null,
+                      });
+                    } catch (e) {
+                      await Promise.allSettled(
+                        files.map((image) => deleteImage(image, "proofs")),
+                      );
+                      throw e;
+                    }
+                  }}
+                />
+              </section>
+            )}
+          {buyer &&
+            ["shipped", "delivered"].includes(order.status) &&
+            !dispute && (
+              <section className="order-primary-action-card is-buyer">
+                <div className="order-primary-action-head">
+                  <span className="order-primary-action-icon" aria-hidden="true">
+                    <CheckCircle2 size={20} />
+                  </span>
+                  <div>
+                    <span className="eyebrow">¿YA RECIBISTE TU COMPRA?</span>
+                    <h2>Confirma la recepción del pedido</h2>
+                    <p>
+                      Una vez que recibas y revises tus productos, confirma aquí
+                      para finalizar el pedido y poder calificar la compra.
+                    </p>
+                  </div>
+                </div>
+                <OrderAction
+                  title="Confirmar recepción del pedido"
+                  description="Confirma solamente después de recibir e inspeccionar los productos."
+                  confirmation="Recibí el pedido y confirmo que puedo finalizar esta compra."
+                  onSubmit={async () => {
+                    await rpc("complete_delivered_order", { p_order_id: id });
+                  }}
+                />
+              </section>
+            )}
           <OrderHistory
             key={order.id}
             order={order}
@@ -292,151 +487,6 @@ export function OrderDetail({ id }: { id: string }) {
             })}
           </section>
           <OrderDelivery order={order} />
-          {seller &&
-            ["payment_received", "processing", "shipped"].includes(
-              order.status,
-            ) &&
-            !dispute && (
-              <OrderAction
-                title={
-                  order.status === "shipped"
-                    ? carrierDelivery || localHome
-                      ? "Actualizar seguimiento"
-                      : "Actualizar lugar y horario"
-                    : carrierDelivery
-                      ? "Registrar envío"
-                      : localHome
-                        ? "Registrar entrega a domicilio"
-                        : "Marcar pedido listo"
-                }
-                description={
-                  carrierDelivery
-                    ? "Añade los datos del transportista, una foto del paquete y el recibo de envío para que el comprador pueda seguir su pedido."
-                    : localHome
-                      ? "Indica quién realiza la entrega y el horario estimado para recibir el pedido."
-                      : "Comparte el lugar y el horario para recoger los productos."
-                }
-                fields={[
-                  ...(carrierDelivery || localHome
-                    ? [
-                        {
-                          name: "carrier",
-                          label: localHome
-                            ? "Repartidor o servicio de entrega"
-                            : "Empresa de transporte",
-                          required: carrierDelivery || localHome,
-                          value: shipment?.carrier,
-                        },
-                      ]
-                    : []),
-                  ...(carrierDelivery
-                    ? [
-                        {
-                          name: "tracking",
-                          label: "Número de seguimiento",
-                          help: "Copia el código que aparece en el recibo del transportista para consultar el estado del envío.",
-                          required: order.delivery_method === "carrier",
-                          value: shipment?.tracking_number,
-                        },
-                      ]
-                    : []),
-                  {
-                    name: "estimate",
-                    label:
-                      order.delivery_method === "pickup"
-                        ? "Punto y horario del encuentro"
-                        : order.local_delivery_mode === "store_pickup"
-                          ? "Horario de recojo en tienda"
-                          : "Fecha o plazo estimado de entrega",
-                    required: true,
-                    minLength: 2,
-                    maxLength: 120,
-                    value: shipment?.estimated_delivery_text,
-                  },
-                  {
-                    name: "notes",
-                    label: "Indicaciones de entrega",
-                    type: "textarea",
-                    maxLength: 160,
-                    value: shipment?.delivery_notes,
-                  },
-                  ...(carrierDelivery || localHome
-                    ? [
-                        {
-                          name: "package",
-                          label: "Foto del paquete preparado",
-                          help: "Muestra los productos embalados y listos para entregar al transportista o repartidor.",
-                          type: "file" as const,
-                          required:
-                            carrierDelivery && !shipment?.package_photo_url,
-                        },
-                      ]
-                    : []),
-                  ...(carrierDelivery
-                    ? [
-                        {
-                          name: "label",
-                          label: "Comprobante del transportista",
-                          help: "Fotografía la guía o el recibo que te entregó la empresa de transporte. Debe poder leerse el número de seguimiento.",
-                          type: "file" as const,
-                          required:
-                            carrierDelivery && !shipment?.label_photo_url,
-                        },
-                      ]
-                    : []),
-                ]}
-                onSubmit={async (form) => {
-                  const files: UploadedImage[] = [];
-                  try {
-                    const packageFile = form.get("package") as File;
-                    const pack = packageFile?.size
-                      ? await uploadImage(packageFile, "proofs", order.id)
-                      : undefined;
-                    if (pack) files.push(pack);
-                    const labelFile = form.get("label") as File;
-                    const label = labelFile?.size
-                      ? await uploadImage(labelFile, "proofs", order.id)
-                      : undefined;
-                    if (label) files.push(label);
-                    await rpc("mark_order_dispatched_v2", {
-                      p_order_id: order.id,
-                      p_delivery_method: order.delivery_method,
-                      p_local_delivery_mode: order.local_delivery_mode,
-                      p_carrier:
-                        String(form.get("carrier") || "").trim() || null,
-                      p_tracking_number:
-                        String(form.get("tracking") || "").trim() || null,
-                      p_label_photo_url:
-                        label?.url || shipment?.label_photo_url || null,
-                      p_package_photo_url:
-                        pack?.url || shipment?.package_photo_url || null,
-                      p_estimated_delivery_text: String(
-                        form.get("estimate"),
-                      ).trim(),
-                      p_delivery_notes:
-                        String(form.get("notes") || "").trim() || null,
-                    });
-                  } catch (e) {
-                    await Promise.allSettled(
-                      files.map((image) => deleteImage(image, "proofs")),
-                    );
-                    throw e;
-                  }
-                }}
-              />
-            )}
-          {buyer &&
-            ["shipped", "delivered"].includes(order.status) &&
-            !dispute && (
-              <OrderAction
-                title="Confirmar recepción del pedido"
-                description="Confirma solamente después de recibir e inspeccionar los productos."
-                confirmation="Recibí el pedido y confirmo que puedo finalizar esta compra."
-                onSubmit={async () => {
-                  await rpc("complete_delivered_order", { p_order_id: id });
-                }}
-              />
-            )}
           {!terminal &&
             !dispute &&
             ["payment_received", "processing", "shipped", "delivered"].includes(

@@ -22,6 +22,8 @@ import {
   Store,
   Crown,
   Wallet,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { useShop } from "./providers";
 import { UnreadBadge } from "./message-indicator";
@@ -68,6 +70,16 @@ export type OwnStore = {
   legal_byline?: string;
   [key: string]: unknown;
 };
+export type SellerAlerts = {
+  pendingShipment: number;
+  inTransit: number;
+  pendingRequests: number;
+  paidWaitingConfirm: number;
+  paidConversationId: string | null;
+  openDisputes: number;
+  firstDisputeOrderId: string | null;
+  ordersBadgeCount: number;
+};
 type Workspace = {
   store: OwnStore | null;
   products: Product[];
@@ -78,6 +90,7 @@ type Workspace = {
     variant_limit?: number;
     image_limit?: number;
   } | null;
+  alerts: SellerAlerts;
   proAccess: ProAccess | null;
   isPro: boolean;
   proLoading: boolean;
@@ -111,12 +124,46 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
   const [store, setStore] = useState<OwnStore | null>(null),
     [products, setProducts] = useState<Product[]>([]),
     [quota, setQuota] = useState<Workspace["quota"]>(null),
+    [alerts, setAlerts] = useState<SellerAlerts>({
+      pendingShipment: 0,
+      inTransit: 0,
+      pendingRequests: 0,
+      paidWaitingConfirm: 0,
+      paidConversationId: null,
+      openDisputes: 0,
+      firstDisputeOrderId: null,
+      ordersBadgeCount: 0,
+    }),
     [proAccess, setProAccess] = useState<ProAccess | null>(null),
     [proLoading, setProLoading] = useState(true),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [inventoryError, setInventoryError] = useState(""),
-    [open, setOpen] = useState(false);
+    [open, setOpen] = useState(false),
+    [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("vendame_seller_sidebar_collapsed") === "1") {
+        setCollapsed(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+  function toggleCollapsed() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(
+          "vendame_seller_sidebar_collapsed",
+          next ? "1" : "0",
+        );
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }
   const generation = useRef(0);
   const refresh = useCallback(async () => {
     const version = ++generation.current;
@@ -154,7 +201,14 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
       setQuota(null);
       if (result.data) {
         const ownStoreId = result.data.id;
-        const [inventory, cup, identities] = await Promise.all([
+        const [
+          inventory,
+          cup,
+          identities,
+          ordersSnap,
+          requestsSnap,
+          disputesSnap,
+        ] = await Promise.all([
           db
             .from("products")
             .select(productSelect)
@@ -165,8 +219,86 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
           db.rpc("get_public_store_identities", {
             p_store_ids: [ownStoreId],
           }),
+          db
+            .from("orders")
+            .select("id,status,updated_at")
+            .eq("store_id", ownStoreId)
+            .is("seller_hidden_at", null)
+            .in("status", [
+              "payment_received",
+              "processing",
+              "shipped",
+              "delivered",
+            ])
+            .limit(200),
+          db
+            .from("direct_purchase_requests")
+            .select("id,conversation_id,status,buyer_marked_paid_at")
+            .eq("store_id", ownStoreId)
+            .in("status", ["pending_seller", "pending_buyer", "buyer_accepted"])
+            .order("updated_at", { ascending: false })
+            .limit(100),
+          db
+            .from("disputes")
+            .select("id,order_id,status,orders!inner(store_id)")
+            .eq("orders.store_id", ownStoreId)
+            .in("status", ["chat_resolution", "escalated"])
+            .limit(50),
         ]);
         if (version !== generation.current) return;
+        const activeOrders = (ordersSnap.data || []) as {
+          id: string;
+          status: string;
+          updated_at?: string;
+        }[];
+        const activeReqs = (requestsSnap.data || []) as {
+          id: string;
+          conversation_id: string;
+          status: string;
+          buyer_marked_paid_at?: string | null;
+        }[];
+        const openDisputeRows = (disputesSnap.data || []) as {
+          id: string;
+          order_id: string;
+        }[];
+        let seenAtMs = 0;
+        try {
+          const rawSeen = window.localStorage.getItem(
+            "vendame_seller_orders_seen_at",
+          );
+          if (rawSeen) seenAtMs = Date.parse(rawSeen) || 0;
+        } catch {
+          // ignore storage errors
+        }
+        const pendingShipment = activeOrders.filter((o) =>
+          ["payment_received", "processing"].includes(o.status),
+        ).length;
+        const inTransit = activeOrders.filter((o) =>
+          ["shipped", "delivered"].includes(o.status),
+        ).length;
+        const recentlyChanged = seenAtMs
+          ? activeOrders.filter(
+              (o) => o.updated_at && Date.parse(o.updated_at) > seenAtMs,
+            ).length
+          : 0;
+        const paidReqs = activeReqs.filter(
+          (r) =>
+            ["pending_seller", "buyer_accepted"].includes(r.status) &&
+            Boolean(r.buyer_marked_paid_at),
+        );
+        setAlerts({
+          pendingShipment,
+          inTransit,
+          pendingRequests: activeReqs.length,
+          paidWaitingConfirm: paidReqs.length,
+          paidConversationId: paidReqs[0]?.conversation_id || null,
+          openDisputes: openDisputeRows.length,
+          firstDisputeOrderId: openDisputeRows[0]?.order_id || null,
+          ordersBadgeCount:
+            Math.max(pendingShipment, recentlyChanged) +
+            paidReqs.length +
+            openDisputeRows.length,
+        });
         const identity = Array.isArray(identities.data)
           ? identities.data.find(
               (row: { store_id?: string }) => row.store_id === ownStoreId,
@@ -224,16 +356,105 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
     const onToggle = () => setOpen((v) => !v);
+    const onSeen = () =>
+      setAlerts((prev) => ({
+        ...prev,
+        ordersBadgeCount: prev.pendingShipment + prev.paidWaitingConfirm,
+      }));
     window.addEventListener("vendame:toggle-seller-menu", onToggle);
-    return () =>
+    window.addEventListener("vendame:seller-orders-seen", onSeen);
+    return () => {
       window.removeEventListener("vendame:toggle-seller-menu", onToggle);
+      window.removeEventListener("vendame:seller-orders-seen", onSeen);
+    };
   }, []);
+  useEffect(() => {
+    if (!store?.id || !user?.id) return;
+    const pollAlerts = async () => {
+      if (document.visibilityState !== "visible") return;
+      const db = getSupabase();
+      if (!db) return;
+      const [ordersSnap, requestsSnap, disputesSnap] = await Promise.all([
+        db
+          .from("orders")
+          .select("id,status,updated_at")
+          .eq("store_id", store.id)
+          .is("seller_hidden_at", null)
+          .in("status", [
+            "payment_received",
+            "processing",
+            "shipped",
+            "delivered",
+          ])
+          .limit(200),
+        db
+          .from("direct_purchase_requests")
+          .select("id,conversation_id,status,buyer_marked_paid_at")
+          .eq("store_id", store.id)
+          .in("status", ["pending_seller", "pending_buyer", "buyer_accepted"])
+          .order("updated_at", { ascending: false })
+          .limit(100),
+        db
+          .from("disputes")
+          .select("id,order_id,status,orders!inner(store_id)")
+          .eq("orders.store_id", store.id)
+          .in("status", ["chat_resolution", "escalated"])
+          .limit(50),
+      ]);
+      if (ordersSnap.error || requestsSnap.error) return;
+      const activeOrders = (ordersSnap.data || []) as {
+        id: string;
+        status: string;
+        updated_at?: string;
+      }[];
+      const activeReqs = (requestsSnap.data || []) as {
+        id: string;
+        conversation_id: string;
+        status: string;
+        buyer_marked_paid_at?: string | null;
+      }[];
+      const openDisputeRows = (disputesSnap.data || []) as {
+        id: string;
+        order_id: string;
+      }[];
+      const pendingShipment = activeOrders.filter((o) =>
+        ["payment_received", "processing"].includes(o.status),
+      ).length;
+      const inTransit = activeOrders.filter((o) =>
+        ["shipped", "delivered"].includes(o.status),
+      ).length;
+      const paidReqs = activeReqs.filter(
+        (r) =>
+          ["pending_seller", "buyer_accepted"].includes(r.status) &&
+          Boolean(r.buyer_marked_paid_at),
+      );
+      setAlerts({
+        pendingShipment,
+        inTransit,
+        pendingRequests: activeReqs.length,
+        paidWaitingConfirm: paidReqs.length,
+        paidConversationId: paidReqs[0]?.conversation_id || null,
+        openDisputes: openDisputeRows.length,
+        firstDisputeOrderId: openDisputeRows[0]?.order_id || null,
+        ordersBadgeCount:
+          pendingShipment + paidReqs.length + openDisputeRows.length,
+      });
+    };
+    const timer = setInterval(() => void pollAlerts(), 20000);
+    const onVisible = () => void pollAlerts();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [store?.id, user?.id]);
   const own = store?.owner_id === user?.id ? store : null;
   const activePro = own ? proIsActive(proAccess) : false;
   const value = {
     store: own,
     products: own ? products : [],
     quota: own ? quota : null,
+    alerts,
     proAccess: own ? proAccess : null,
     isPro: activePro,
     proLoading: !ready || proLoading,
@@ -245,7 +466,9 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
   return (
     <Context.Provider value={value}>
       {own ? (
-        <div className="seller-workspace">
+        <div
+          className={`seller-workspace${collapsed ? " is-collapsed" : ""}`}
+        >
           {open && (
             <button
               type="button"
@@ -254,59 +477,92 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
               onClick={() => setOpen(false)}
             />
           )}
-          <aside
-            id="seller-sidebar"
-            className={`seller-sidebar ${open ? "is-open" : ""}`}
-          >
-            <div className="seller-identity">
-              <span>
-                <Store size={25} />
-              </span>
-              <div>
-                <div className="seller-identity-eyebrow">
-                  <small>MI ESPACIO DE VENTA</small>
-                  {activePro && (
-                    <span className="pro-pill">
-                      <Crown size={11} aria-hidden="true" />
-                      Pro
-                    </span>
-                  )}
+          <div className="seller-sidebar-shell">
+            <aside
+              id="seller-sidebar"
+              className={`seller-sidebar ${open ? "is-open" : ""}`}
+            >
+              <div className="seller-identity">
+                <span title={collapsed ? own.name : undefined}>
+                  <Store size={22} />
+                </span>
+                <div>
+                  <div className="seller-identity-eyebrow">
+                    <small>MI ESPACIO DE VENTA</small>
+                    {activePro && (
+                      <span className="pro-pill">
+                        <Crown size={11} aria-hidden="true" />
+                        Pro
+                      </span>
+                    )}
+                  </div>
+                  <strong>{own.name}</strong>
+                  <p>{own.city}</p>
+                  <p>Moneda del catálogo: {own.currency_code}</p>
                 </div>
-                <strong>{own.name}</strong>
-                <p>{own.city}</p>
-                <p>Moneda del catálogo: {own.currency_code}</p>
               </div>
-            </div>
-            <nav aria-label="Panel de tienda">
-              {navigation.map(([href, label, Icon]) => (
+              <nav aria-label="Panel de tienda">
+                {navigation.map(([href, label, Icon]) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    title={collapsed ? label : undefined}
+                    aria-current={
+                      (
+                        href === "/mi-tienda"
+                          ? pathname === href
+                          : pathname.startsWith(href)
+                      )
+                        ? "page"
+                        : undefined
+                    }
+                  >
+                    <Icon size={18} />
+                    <span className="seller-nav-label">{label}</span>
+                    {href === "/mi-tienda/ventas" && (
+                      <UnreadBadge count={alerts.ordersBadgeCount} />
+                    )}
+                    {href === "/mi-tienda/mensajes" && (
+                      <UnreadBadge count={messageNotifications.counts.seller} />
+                    )}
+                  </Link>
+                ))}
+              </nav>
+              <div className="seller-sidebar-bottom">
                 <Link
-                  key={href}
-                  href={href}
-                  aria-current={
-                    (
-                      href === "/mi-tienda"
-                        ? pathname === href
-                        : pathname.startsWith(href)
-                    )
-                      ? "page"
-                      : undefined
-                  }
+                  href="/explorar"
+                  title={collapsed ? "Cambiar a comprador" : undefined}
                 >
-                  <Icon size={18} />
-                  {label}
-                  {href === "/mi-tienda/mensajes" && (
-                    <UnreadBadge count={messageNotifications.counts.seller} />
-                  )}
+                  <ArrowUpRight size={17} />
+                  <span className="seller-nav-label">Cambiar a comprador</span>
                 </Link>
-              ))}
-            </nav>
-            <div className="seller-sidebar-bottom">
-              <Link href="/explorar">
-                <ArrowUpRight size={17} /> Cambiar a comprador
-              </Link>
-              <Link href="/cuenta">Mi cuenta personal</Link>
-            </div>
-          </aside>
+                <Link
+                  href="/cuenta"
+                  title={collapsed ? "Mi cuenta personal" : undefined}
+                  className="seller-nav-label"
+                >
+                  Mi cuenta personal
+                </Link>
+              </div>
+            </aside>
+            <button
+              type="button"
+              className="seller-sidebar-edge-tab"
+              aria-label={
+                collapsed
+                  ? "Expandir barra lateral"
+                  : "Contraer barra lateral"
+              }
+              title={collapsed ? "Expandir menú" : "Contraer menú"}
+              onClick={toggleCollapsed}
+            >
+              {collapsed ? (
+                <ChevronRight size={15} aria-hidden="true" />
+              ) : (
+                <ChevronLeft size={15} aria-hidden="true" />
+              )}
+            </button>
+          </div>
           <div className="seller-workspace-main">
             {own.status !== "active" && (
               <div className="seller-status-notice" role="status">

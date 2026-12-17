@@ -1,11 +1,11 @@
-import { getSupabase } from "./supabase";
+import { getFreshAccessToken } from "./supabase";
 export type MediaKind =
   "identity" | "products" | "profiles" | "proofs" | "claims" | "chat";
 export type UploadedImage = { path: string; url: string };
-async function authHeaders() {
-  const { data } = await getSupabase()!.auth.getSession();
-  if (!data.session) throw new Error("Inicia sesión para subir archivos.");
-  return { Authorization: `Bearer ${data.session.access_token}` };
+async function authHeaders(forceRefresh = false) {
+  const token = await getFreshAccessToken(forceRefresh);
+  if (!token) throw new Error("Inicia sesión para subir archivos.");
+  return { Authorization: `Bearer ${token}` };
 }
 export async function uploadImage(
   file: File,
@@ -51,25 +51,36 @@ export async function uploadImage(
       kind === "chat" ? 0.76 : 0.84,
     ),
   );
-  const headers: Record<string, string> = {
-    ...(await authHeaders()),
-    "Content-Type": "image/jpeg",
+  const sendUpload = async (forceRefresh = false) => {
+    const headers: Record<string, string> = {
+      ...(await authHeaders(forceRefresh)),
+      "Content-Type": "image/jpeg",
+    };
+    if (resourceId) headers["X-Resource-Id"] = resourceId;
+    return fetch(`/api/media/${kind}`, {
+      method: "POST",
+      headers,
+      body: image,
+    });
   };
-  if (resourceId) headers["X-Resource-Id"] = resourceId;
-  const response = await fetch(`/api/media/${kind}`, {
-    method: "POST",
-    headers,
-    body: image,
-  });
+  let response = await sendUpload(false);
+  if (response.status === 401) {
+    response = await sendUpload(true);
+  }
   const data = await response.json();
   if (!response.ok || !data.path || !data.url)
     throw new Error(data.error || "No se pudo subir la imagen.");
   return data;
 }
 export async function deleteImage(image: UploadedImage, kind: MediaKind) {
-  const response = await fetch(
-    `/api/media/${kind}?path=${encodeURIComponent(image.path)}`,
-    { method: "DELETE", headers: await authHeaders() },
-  );
+  const sendDelete = async (forceRefresh = false) =>
+    fetch(`/api/media/${kind}?path=${encodeURIComponent(image.path)}`, {
+      method: "DELETE",
+      headers: await authHeaders(forceRefresh),
+    });
+  let response = await sendDelete(false);
+  if (response.status === 401) {
+    response = await sendDelete(true);
+  }
   if (!response.ok) throw new Error("No se pudo quitar el archivo.");
 }

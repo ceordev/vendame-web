@@ -1,10 +1,20 @@
 "use client";
 import { Tooltip } from "./tooltip";
 import Link from "next/link";
-import { ShoppingBag, Store, Trash2, MessageCircle } from "lucide-react";
+import {
+  ShoppingCart,
+  Store,
+  Trash2,
+  MessageCircle,
+  Minus,
+  Plus,
+  MapPin,
+  ArrowRight,
+} from "lucide-react";
 import { useShop } from "./providers";
 import { ProductImage } from "./product-card";
 import { money } from "@/lib/types";
+import { storeBrandStyle } from "@/lib/brand-palette";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CheckoutModal } from "./checkout-modal";
@@ -19,10 +29,11 @@ export function Cart() {
     clearCart,
     user,
     removeCart,
-    notice: _notice,
+    updateCartQuantity,
     refreshCart,
   } = useShop();
   const [busy] = useState(false);
+  const [updatingKey, setUpdatingKey] = useState<string | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -61,11 +72,23 @@ export function Cart() {
     router.replace("/carrito", { scroll: false });
   }, [wantsCheckout, ready, cartReady, user, pendingGuest.length, cart, router]);
   const unavailable = cart.some((item) => item.unavailable);
-  const currency = cart[0]?.product.store.currency || "BOB";
+  const cartStore = cart[0]?.product.store;
+  const currency = cartStore?.currency || "BOB";
+  const brandStyle = cartStore ? storeBrandStyle(cartStore) : {};
+  const hasBrand = Object.keys(brandStyle).length > 0;
   const total = cart.reduce(
     (n, i) => n + (i.variant?.price ?? i.product.price) * i.quantity,
     0,
   );
+  async function changeQty(key: string, nextQty: number) {
+    if (updatingKey) return;
+    setUpdatingKey(key);
+    try {
+      await updateCartQuantity(key, nextQty);
+    } finally {
+      setUpdatingKey(null);
+    }
+  }
   async function purchase() {
     if (unavailable || busy) return;
     if (!user) {
@@ -75,7 +98,10 @@ export function Cart() {
     setCheckoutOpen(true);
   }
   return (
-    <div className="container page-shell">
+    <div
+      className={`container page-shell cart-page${hasBrand ? " branded-cart-page" : ""}`}
+      style={brandStyle}
+    >
       <div className="page-heading">
         <h1>Tu próximo hallazgo está aquí</h1>
         <p>
@@ -116,7 +142,7 @@ export function Cart() {
         <p className="loading">Cargando carrito…</p>
       ) : !cart.length ? (
         <div className="empty-state" data-empty-kind="orders">
-          <ShoppingBag size={42} />
+          <ShoppingCart size={42} />
           <h3>Tu carrito está esperando algo especial</h3>
           <p>
             Explora el marketplace y agrega tus próximos favoritos. Cada carrito
@@ -130,53 +156,125 @@ export function Cart() {
         <>
           <div className="cart-layout">
             <div className="cart-list">
-              <div className="cart-store-label">
-                <Store size={18} />
-                {cart[0].product.store.name}
-              </div>
-              {cart.map((item) => (
-                <article key={item.key} className="cart-row">
-                  <Link href={`/producto/${item.product.id}`}>
-                    <ProductImage
-                      src={item.variant?.image || item.product.images[0]}
-                      alt={item.product.title}
-                    />
-                  </Link>
-                  <div>
-                    <h3>
-                      <Link href={`/producto/${item.product.id}`}>
-                        {item.product.title}
-                      </Link>
-                    </h3>
-                    <p>
-                      {[
-                        item.variant?.name,
-                        item.color,
-                        `Cantidad: ${item.quantity}`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                    <strong>
-                      {item.unavailable
-                        ? "No disponible"
-                        : money(
-                            (item.variant?.price ?? item.product.price) *
-                              item.quantity,
-                            currency,
-                          )}
-                    </strong>
+              {cartStore && (
+                <div className="cart-store-hero">
+                  <div className="cart-store-hero-main">
+                    {cartStore.logo ? (
+                      <img
+                        src={cartStore.logo}
+                        alt=""
+                        className="cart-store-hero-logo"
+                      />
+                    ) : (
+                      <span className="cart-store-hero-icon" aria-hidden="true">
+                        <Store size={20} />
+                      </span>
+                    )}
+                    <div>
+                      <strong>{cartStore.name}</strong>
+                      {cartStore.city && (
+                        <small>
+                          <MapPin size={12} aria-hidden="true" />
+                          {cartStore.city}
+                        </small>
+                      )}
+                    </div>
                   </div>
-                  <Tooltip label="Eliminar del carrito">
-                    <button
-                      aria-label={`Eliminar ${item.product.title}`}
-                      onClick={() => void removeCart(item.key)}
-                    >
-                      <Trash2 size={18} />
-                    </button>
-                  </Tooltip>
-                </article>
-              ))}
+                  <Link
+                    href={`/tienda/${cartStore.id}`}
+                    className="cart-store-hero-link"
+                  >
+                    Seguir viendo <ArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                </div>
+              )}
+              {cart.map((item) => {
+                const maxStock = Math.max(
+                  1,
+                  item.variant?.stock ?? item.product.stock,
+                );
+                const isUpdating = updatingKey === item.key;
+                return (
+                  <article key={item.key} className="cart-row">
+                    <Link href={`/producto/${item.product.id}`}>
+                      <ProductImage
+                        src={item.variant?.image || item.product.images[0]}
+                        alt={item.product.title}
+                      />
+                    </Link>
+                    <div className="cart-row-body">
+                      <h3>
+                        <Link href={`/producto/${item.product.id}`}>
+                          {item.product.title}
+                        </Link>
+                      </h3>
+                      {[item.variant?.name, item.color].filter(Boolean).length >
+                        0 && (
+                        <p>
+                          {[item.variant?.name, item.color]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      )}
+                      <div className="cart-row-controls">
+                        <div
+                          className="cart-qty-stepper"
+                          aria-label={`Cantidad de ${item.product.title}`}
+                        >
+                          <button
+                            type="button"
+                            disabled={
+                              item.unavailable ||
+                              isUpdating ||
+                              item.quantity <= 1
+                            }
+                            aria-label="Restar una unidad"
+                            onClick={() =>
+                              void changeQty(item.key, item.quantity - 1)
+                            }
+                          >
+                            <Minus size={14} />
+                          </button>
+                          <span>{item.quantity}</span>
+                          <button
+                            type="button"
+                            disabled={
+                              item.unavailable ||
+                              isUpdating ||
+                              item.quantity >= maxStock
+                            }
+                            aria-label="Sumar una unidad"
+                            onClick={() =>
+                              void changeQty(item.key, item.quantity + 1)
+                            }
+                          >
+                            <Plus size={14} />
+                          </button>
+                        </div>
+                        <strong>
+                          {item.unavailable
+                            ? "No disponible"
+                            : money(
+                                (item.variant?.price ?? item.product.price) *
+                                  item.quantity,
+                                currency,
+                              )}
+                        </strong>
+                      </div>
+                    </div>
+                    <Tooltip label="Eliminar del carrito">
+                      <button
+                        type="button"
+                        className="cart-remove-btn"
+                        aria-label={`Eliminar ${item.product.title}`}
+                        onClick={() => void removeCart(item.key)}
+                      >
+                        <Trash2 size={18} />
+                      </button>
+                    </Tooltip>
+                  </article>
+                );
+              })}
             </div>
             <aside className="cart-summary">
               <h2>Resumen de tu solicitud</h2>

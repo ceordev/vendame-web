@@ -1,14 +1,22 @@
 "use client";
-import { useId, useState, type ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { ArrowRight, CalendarDays } from "lucide-react";
 import { Dialog } from "./dialog";
 import { ChoiceGroup } from "./choice-group";
 export type ActionField = {
   name: string;
   label: string;
-  type?: "text" | "textarea" | "number" | "file" | "checkbox" | "select";
+  type?:
+    | "text"
+    | "textarea"
+    | "number"
+    | "file"
+    | "checkbox"
+    | "select"
+    | "delivery_estimate";
   required?: boolean;
   value?: string | number;
+  previewUrl?: string | null;
   min?: number;
   max?: number;
   maxLength?: number;
@@ -19,6 +27,123 @@ export type ActionField = {
   onChange?: (value: string) => void;
   help?: string;
 };
+
+function formatDateForInput(d: Date) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function formatDateReadable(isoDate: string) {
+  const parsed = new Date(`${isoDate}T12:00:00`);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return new Intl.DateTimeFormat("es-BO", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(parsed);
+}
+
+function DeliveryEstimateField({
+  name,
+  label,
+  defaultValue,
+  required,
+  minLength,
+  maxLength,
+}: {
+  name: string;
+  label: string;
+  defaultValue?: string | number;
+  required?: boolean;
+  minLength?: number;
+  maxLength?: number;
+}) {
+  const [textValue, setTextValue] = useState(
+    defaultValue !== undefined ? String(defaultValue) : "",
+  );
+  const [dateValue, setDateValue] = useState("");
+  const [activeDays, setActiveDays] = useState<number | null>(null);
+  const todayIso = formatDateForInput(new Date());
+
+  function selectQuickDays(days: number) {
+    const target = new Date();
+    target.setDate(target.getDate() + days);
+    const iso = formatDateForInput(target);
+    const readable = formatDateReadable(iso);
+    const suffix =
+      days === 0
+        ? "Hoy"
+        : days === 1
+          ? "1 día"
+          : `${days} días`;
+    setDateValue(iso);
+    setActiveDays(days);
+    setTextValue(`${readable} (${suffix})`);
+  }
+
+  function handleDateChange(iso: string) {
+    setDateValue(iso);
+    setActiveDays(null);
+    if (!iso) return;
+    setTextValue(`Entrega estimada: ${formatDateReadable(iso)}`);
+  }
+
+  return (
+    <div className="estimate-field-wrap">
+      <span className="estimate-field-label">{label}</span>
+      <div className="estimate-quick-pills" role="group" aria-label="Plazos rápidos">
+        {(
+          [
+            [0, "Hoy"],
+            [1, "1 día"],
+            [2, "2 días"],
+            [3, "3 días"],
+            [5, "5 días"],
+          ] as const
+        ).map(([days, caption]) => (
+          <button
+            key={days}
+            type="button"
+            className={`estimate-quick-pill${activeDays === days ? " is-active" : ""}`}
+            onClick={() => selectQuickDays(days)}
+          >
+            {caption}
+          </button>
+        ))}
+      </div>
+      <div className="estimate-inputs-row">
+        <label className="estimate-date-picker">
+          <CalendarDays size={15} aria-hidden="true" />
+          <input
+            type="date"
+            aria-label="Seleccionar fecha estimada"
+            min={todayIso}
+            value={dateValue}
+            onChange={(e) => handleDateChange(e.target.value)}
+          />
+        </label>
+        <input
+          type="text"
+          name={name}
+          aria-label={label}
+          autoComplete="off"
+          data-form-type="other"
+          required={required}
+          minLength={minLength}
+          maxLength={maxLength}
+          value={textValue}
+          onChange={(e) => {
+            setTextValue(e.target.value);
+            setActiveDays(null);
+          }}
+          placeholder="Ej. 18 dic 2026 (2 días)"
+        />
+      </div>
+    </div>
+  );
+}
 type ActionFormProps = {
   title: string;
   description?: string;
@@ -47,7 +172,23 @@ export function ActionForm({
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [filePreviews, setFilePreviews] = useState<Record<string, string[]>>({});
   const fieldId = useId();
+  useEffect(() => {
+    return () => {
+      Object.values(filePreviews).forEach((urls) =>
+        urls.forEach((u) => URL.revokeObjectURL(u)),
+      );
+    };
+  }, [filePreviews]);
+  function clearPreviews() {
+    setFilePreviews((prev) => {
+      Object.values(prev).forEach((urls) =>
+        urls.forEach((u) => URL.revokeObjectURL(u)),
+      );
+      return {};
+    });
+  }
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -63,6 +204,7 @@ export function ActionForm({
           input.value = "";
         });
       setConfirmed(false);
+      clearPreviews();
       setOpen(false);
     } catch (e) {
       setError(
@@ -75,10 +217,25 @@ export function ActionForm({
     }
   }
   const form = (
-    <form className="form-stack" onSubmit={submit} aria-busy={busy}>
+    <form
+      className="form-stack"
+      autoComplete="off"
+      onSubmit={submit}
+      aria-busy={busy}
+    >
       <fieldset disabled={disabled || busy}>
         {fields.map((field, index) =>
-          presentation === "dialog" &&
+          field.type === "delivery_estimate" ? (
+            <DeliveryEstimateField
+              key={field.name}
+              name={field.name}
+              label={field.label}
+              defaultValue={field.value}
+              required={field.required}
+              minLength={field.minLength}
+              maxLength={field.maxLength}
+            />
+          ) : presentation === "dialog" &&
           field.type === "select" &&
           !field.nativeSelect ? (
             <ChoiceGroup
@@ -142,6 +299,8 @@ export function ActionForm({
                   }
                   name={field.name}
                   type={field.type || "text"}
+                  autoComplete="off"
+                  data-form-type="other"
                   defaultValue={field.type === "file" ? undefined : field.value}
                   min={field.min}
                   max={field.max}
@@ -155,21 +314,48 @@ export function ActionForm({
                       ? "image/jpeg,image/png,image/webp"
                       : undefined
                   }
-                  onChange={
-                    field.onChange
-                      ? (event) =>
-                          field.onChange!(
-                            field.type === "checkbox"
-                              ? event.target.checked
-                                ? "on"
-                                : ""
-                              : event.target.value,
-                          )
-                      : undefined
-                  }
+                  onChange={(event) => {
+                    if (field.type === "file") {
+                      const selected = Array.from(event.target.files || []);
+                      const nextUrls = selected.map((f) =>
+                        URL.createObjectURL(f),
+                      );
+                      setFilePreviews((prev) => {
+                        (prev[field.name] || []).forEach((u) =>
+                          URL.revokeObjectURL(u),
+                        );
+                        return { ...prev, [field.name]: nextUrls };
+                      });
+                    }
+                    if (field.onChange) {
+                      field.onChange(
+                        field.type === "checkbox"
+                          ? event.target.checked
+                            ? "on"
+                            : ""
+                          : event.target.value,
+                      );
+                    }
+                  }}
                 />
               )}{" "}
               {field.type === "checkbox" && field.label}
+              {field.type === "file" &&
+                ((filePreviews[field.name]?.length ?? 0) > 0 ||
+                  field.previewUrl) && (
+                  <div className="action-file-previews">
+                    {(filePreviews[field.name]?.length
+                      ? filePreviews[field.name]
+                      : field.previewUrl
+                        ? [field.previewUrl]
+                        : []
+                    ).map((src, i) => (
+                      <div className="action-file-preview-thumb" key={`${src}-${i}`}>
+                        <img src={src} alt={`Vista previa ${field.label}`} />
+                      </div>
+                    ))}
+                  </div>
+                )}
               {(field.help || field.type === "file") && (
                 <small className="field-help" id={`${fieldId}-${index}`}>
                   {[

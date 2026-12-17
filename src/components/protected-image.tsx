@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { getSupabase } from "@/lib/supabase";
+import { getFreshAccessToken } from "@/lib/supabase";
 export function ProtectedImage({
   url,
   alt,
@@ -20,15 +20,18 @@ export function ProtectedImage({
     const controller = new AbortController();
     (async () => {
       try {
-        const { data } = await getSupabase()!.auth.getSession();
-        if (!data.session) throw Error();
-        const response = await fetch(
-          `/api/media/file?url=${encodeURIComponent(url)}`,
-          {
-            headers: { Authorization: `Bearer ${data.session.access_token}` },
+        const loadWithToken = async (forceRefresh = false) => {
+          const token = await getFreshAccessToken(forceRefresh);
+          if (!token) throw Error();
+          return fetch(`/api/media/file?url=${encodeURIComponent(url)}`, {
+            headers: { Authorization: `Bearer ${token}` },
             signal: controller.signal,
-          },
-        );
+          });
+        };
+        let response = await loadWithToken(false);
+        if (response.status === 401) {
+          response = await loadWithToken(true);
+        }
         if (!response.ok) throw Error();
         objectUrl = URL.createObjectURL(await response.blob());
         if (active) setSrc(objectUrl);

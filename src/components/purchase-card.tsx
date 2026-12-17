@@ -2,7 +2,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CheckCircle2, ShieldCheck, TriangleAlert, XCircle } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ShieldCheck,
+  TriangleAlert,
+  XCircle,
+} from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { money } from "@/lib/types";
 import { first } from "@/lib/orders";
@@ -229,6 +236,7 @@ export function PurchaseCard({
   recipientName,
   recipientVerified,
   autoOpenPayment = false,
+  collapsed = false,
   onUpdated,
 }: {
   request: PurchaseRequest;
@@ -236,8 +244,10 @@ export function PurchaseCard({
   recipientName?: string;
   recipientVerified?: boolean;
   autoOpenPayment?: boolean;
+  collapsed?: boolean;
   onUpdated: () => Promise<void>;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const workspace = usePathname().startsWith("/mi-tienda");
   const active = !["approved", "cancelled"].includes(r.status);
   const accepted = r.buyer_accepted_version === r.terms_version;
@@ -351,8 +361,45 @@ export function PurchaseCard({
       value: r.delivery_notes,
     },
   );
+  if (collapsed && !expanded) {
+    const title =
+      items.length > 1
+        ? `Compra de ${items.length} productos`
+        : first(r.products)?.title || "Orden de compra";
+    return (
+      <section className="purchase-card-collapsed">
+        <div className="purchase-card-collapsed-copy">
+          <span className="eyebrow">ORDEN DE COMPRA · VERSIÓN ANTERIOR</span>
+          <strong>
+            {title} · {money(r.total_amount, r.currency_code)}
+          </strong>
+        </div>
+        <button
+          type="button"
+          className="purchase-card-collapsed-btn"
+          onClick={() => setExpanded(true)}
+        >
+          Ver detalle
+          <ChevronDown size={14} aria-hidden="true" />
+        </button>
+      </section>
+    );
+  }
   return (
     <section className="purchase-card">
+      {collapsed && expanded && (
+        <div className="purchase-card-collapse-bar">
+          <span>Historial de orden (versión actualizada abajo)</span>
+          <button
+            type="button"
+            className="purchase-card-collapsed-btn"
+            onClick={() => setExpanded(false)}
+          >
+            Contraer
+            <ChevronUp size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
       <span
         className={`chat-status ${r.status === "approved" || (active && buyerPaid) ? "success" : r.status === "cancelled" ? "muted" : "pending"}`}
       >

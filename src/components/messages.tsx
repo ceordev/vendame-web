@@ -240,6 +240,16 @@ export function Messages() {
   }, [workspace, inboxTab, displayedThreads, active]);
   const thread = threads.find((t) => t.id === active);
   const seller = thread?.owner_id === user?.id;
+  const latestMessageByRequestId = (() => {
+    const map = new Map<string, string>();
+    for (const msg of messages) {
+      const reqs = relationRows(msg.direct_purchase_requests);
+      for (const req of reqs) {
+        map.set(req.id, msg.id);
+      }
+    }
+    return map;
+  })();
   const latestPurchaseRequestId = (() => {
     for (let i = messages.length - 1; i >= 0; i -= 1) {
       const reqs = relationRows(messages[i].direct_purchase_requests);
@@ -1329,20 +1339,27 @@ export function Messages() {
                           alt="Imagen de la conversación"
                         />
                       )}
-                      {purchaseRequests.map((request) => (
-                        <PurchaseCard
-                          key={request.id}
-                          request={request}
-                          seller={seller}
-                          recipientName={thread?.recipient}
-                          recipientVerified={thread?.verified}
-                          autoOpenPayment={
-                            Boolean(requestedPayId) &&
-                            requestedPayId === request.id
-                          }
-                          onUpdated={updated}
-                        />
-                      ))}
+                      {purchaseRequests.map((request) => {
+                        const isLatestForRequest =
+                          latestMessageByRequestId.get(request.id) ===
+                          message.id;
+                        return (
+                          <PurchaseCard
+                            key={request.id}
+                            request={request}
+                            seller={seller}
+                            recipientName={thread?.recipient}
+                            recipientVerified={thread?.verified}
+                            collapsed={!isLatestForRequest}
+                            autoOpenPayment={
+                              isLatestForRequest &&
+                              Boolean(requestedPayId) &&
+                              requestedPayId === request.id
+                            }
+                            onUpdated={updated}
+                          />
+                        );
+                      })}
                       {customOffers.map((offer) => (
                         <OfferCard
                           key={offer.id}

@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Heart,
-  ShoppingBag,
+  ShoppingCart,
   UserRound,
   Menu,
   X,
@@ -80,6 +80,7 @@ export function Header() {
             <span className="seller-header-label">Mi tienda</span>
             <nav aria-label="Cuenta y cambio de vista">
               <Link href="/explorar">Ir a comprar</Link>
+              <ActivityBell seller />
               <MessageIndicator seller />
               <Tooltip label="Mi cuenta personal">
                 <Link href="/cuenta" aria-label="Mi cuenta personal">
@@ -187,7 +188,7 @@ export function Header() {
                 className="icon-link"
                 aria-label={`Carrito (${cart.reduce((n, i) => n + i.quantity, 0)})`}
               >
-                <ShoppingBag size={23} />
+                <ShoppingCart size={23} />
                 {cart.length > 0 && (
                   <b>{cart.reduce((n, i) => n + i.quantity, 0)}</b>
                 )}
@@ -291,13 +292,15 @@ export function Header() {
       </header>
       {cart.length > 0 &&
         !pathname.startsWith("/carrito") &&
-        !pathname.startsWith("/mensajes") && (
+        !pathname.startsWith("/mensajes") &&
+        !pathname.startsWith("/mi-tienda") && (
           <Link
             href="/carrito"
             className="mobile-cart-fab"
             aria-label={`Ver mi carrito (${cart.reduce((n, i) => n + i.quantity, 0)} productos)`}
           >
-            <ShoppingBag size={22} />
+            <ShoppingCart size={20} />
+            <span className="cart-fab-label">Ver carrito</span>
             <b>
               {cart.reduce((n, i) => n + i.quantity, 0) > 99
                 ? "99+"

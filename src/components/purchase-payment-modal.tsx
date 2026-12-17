@@ -17,6 +17,7 @@ import {
 import { getSupabase } from "@/lib/supabase";
 import { uploadImage } from "@/lib/media";
 import { money } from "@/lib/types";
+import { storeBrandStyle } from "@/lib/brand-palette";
 import { Dialog } from "./dialog";
 import type { StoreBankAccount } from "./seller-payment-settings";
 
@@ -33,6 +34,9 @@ type PaymentDetails = {
   qr_expires_at?: string | null;
   qr_expired?: boolean;
   bank_accounts: StoreBankAccount[];
+  brand_primary_color?: string | null;
+  brand_accent_color?: string | null;
+  brand_emphasis_color?: string | null;
 };
 
 export function PurchasePaymentModal({
@@ -181,6 +185,14 @@ export function PurchasePaymentModal({
   const acceptsCash = Boolean(
     details?.accepted_payment_methods?.includes("cash"),
   );
+  const brandStyle = details
+    ? storeBrandStyle({
+        primaryColor: details.brand_primary_color || undefined,
+        accentColor: details.brand_accent_color || undefined,
+        emphasisColor: details.brand_emphasis_color || undefined,
+      })
+    : {};
+  const hasBrand = Object.keys(brandStyle).length > 0;
 
   return (
     <>
@@ -201,7 +213,8 @@ export function PurchasePaymentModal({
         open={open}
         title="Pagar orden de compra"
         busy={busy}
-        className="payment-modal-dialog"
+        className={`payment-modal-dialog${hasBrand ? " branded-checkout-dialog" : ""}`}
+        style={brandStyle}
         onClose={() => !busy && setOpen(false)}
       >
         {loading ? (

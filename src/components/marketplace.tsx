@@ -30,7 +30,7 @@ import {
   countryNameByCode,
   evaluateShippingCoverage,
 } from "@/lib/shipping-coverage";
-import { getSupabase } from "@/lib/supabase";
+import { getFreshAccessToken } from "@/lib/supabase";
 import { useShop } from "./providers";
 const icons = [
   LayoutGrid,
@@ -88,10 +88,8 @@ function CatalogView({
   const { user } = useShop();
   const { location: delivery, setDeliveryLocation } = useDeliveryLocation();
   async function authHeaders() {
-    const session = await getSupabase()?.auth.getSession();
-    return session?.data.session
-      ? { Authorization: `Bearer ${session.data.session.access_token}` }
-      : undefined;
+    const token = await getFreshAccessToken();
+    return token ? { Authorization: `Bearer ${token}` } : undefined;
   }
   const [category, setCategory] = useState(params.get("category") || "Todos");
   const [city, setCity] = useState("Todas las ciudades");

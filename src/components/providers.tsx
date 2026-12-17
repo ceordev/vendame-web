@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import Link from "next/link";
 import type { User } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
 import { mapProduct, productSelect } from "@/lib/product-mapper";
@@ -44,7 +45,13 @@ function saveGuest(items: CartItem[]) {
   }
 }
 type ToastTone = "success" | "error" | "info";
-type ToastItem = { id: number; text: string; tone: ToastTone };
+type ToastAction = { label: string; href: string };
+type ToastItem = {
+  id: number;
+  text: string;
+  tone: ToastTone;
+  action?: ToastAction;
+};
 function inferToastTone(text: string): ToastTone {
   const normalized = text.toLowerCase();
   if (
@@ -72,15 +79,17 @@ type State = {
   cart: CartItem[];
   pendingGuest: CartItem[];
   favorites: string[];
-  notice: (message: string, tone?: ToastTone) => void;
+  notice: (message: string, tone?: ToastTone, action?: ToastAction) => void;
   toggleFavorite: (p: Product) => Promise<void>;
   addCart: (
     p: Product,
     quantity: number,
     variant?: Variant,
     color?: string,
+    replaceCart?: boolean,
   ) => Promise<boolean>;
   removeCart: (key: string) => Promise<void>;
+  updateCartQuantity: (key: string, quantity: number) => Promise<void>;
   clearCart: () => Promise<void>;
   restoreGuestCart: () => Promise<void>;
   refreshCart: () => Promise<void>;
@@ -129,14 +138,22 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const [toast, setToast] = useState<ToastItem | null>(null);
   const currentUser = useRef<string | null>(null);
   const mutating = useRef(false);
-  const notice = useCallback((text: string, tone?: ToastTone) => {
-    const clean = text.trim();
-    if (!clean) {
-      setToast(null);
-      return;
-    }
-    setToast({ id: Date.now(), text: clean, tone: tone ?? inferToastTone(clean) });
-  }, []);
+  const notice = useCallback(
+    (text: string, tone?: ToastTone, action?: ToastAction) => {
+      const clean = text.trim();
+      if (!clean) {
+        setToast(null);
+        return;
+      }
+      setToast({
+        id: Date.now(),
+        text: clean,
+        tone: tone ?? inferToastTone(clean),
+        action,
+      });
+    },
+    [],
+  );
   useEffect(() => {
     if (!user?.email_confirmed_at) return;
     let active = true,
@@ -398,6 +415,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     quantity: number,
     variant?: Variant,
     color?: string,
+    replaceCart = false,
   ) {
     if (mutating.current || !cartReady || cartError) {
       notice("Espera a que se cargue el carrito o vuelve a intentarlo.");
@@ -415,7 +433,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
       notice("No puedes comprar productos de tu propia tienda.");
       return false;
     }
-    if (cart.length && cart[0].product.store.id !== p.store.id) {
+    const differentStore =
+      cart.length > 0 && cart[0].product.store.id !== p.store.id;
+    if (differentStore && !replaceCart) {
       notice(
         "Tu carrito pertenece a otra tienda. Completa la solicitud o vacíalo antes de cambiar de vendedor.",
       );
@@ -424,6 +444,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
     mutating.current = true;
     try {
       if (user) {
+        if (differentStore && replaceCart) {
+          const { error: clearErr } = await getSupabase()!.rpc("clear_my_cart");
+          if (clearErr) throw clearErr;
+        }
         const { error } = await getSupabase()!.rpc("add_item_to_cart", {
           p_product_id: p.id,
           p_variant_id: variant?.id || null,
@@ -434,7 +458,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
         await refreshCart();
       } else {
         const key = [p.id, variant?.id, color].filter(Boolean).join(":");
-        const existing = cart.find((i) => i.key === key);
+        const baseCart = differentStore && replaceCart ? [] : cart;
+        const existing = baseCart.find((i) => i.key === key);
         if (
           (existing?.quantity || 0) + quantity >
           (variant?.stock ?? p.stock)
@@ -443,20 +468,52 @@ export function Providers({ children }: { children: React.ReactNode }) {
           return false;
         }
         const next = existing
-          ? cart.map((i) =>
+          ? baseCart.map((i) =>
               i.key === key ? { ...i, quantity: i.quantity + quantity } : i,
             )
-          : [...cart, { key, product: p, variant, color, quantity }];
+          : [...baseCart, { key, product: p, variant, color, quantity }];
         setCart(next);
         saveGuest(next);
       }
-      notice("Producto añadido al carrito");
+      notice("Producto añadido al carrito", "success", {
+        label: "Ver carrito",
+        href: "/carrito",
+      });
       return true;
     } catch {
       notice(
         "No se pudo añadir el producto. Revisa el stock, la disponibilidad o tu sesión.",
       );
       return false;
+    } finally {
+      mutating.current = false;
+    }
+  }
+  async function updateCartQuantity(key: string, quantity: number) {
+    if (mutating.current) return;
+    const item = cart.find((i) => i.key === key);
+    if (!item) return;
+    const maxStock = Math.max(1, item.variant?.stock ?? item.product.stock);
+    const nextQty = Math.max(1, Math.min(maxStock, Math.round(quantity)));
+    if (nextQty === item.quantity) return;
+    mutating.current = true;
+    try {
+      if (user) {
+        const { error } = await getSupabase()!
+          .from("cart_items")
+          .update({ quantity: nextQty })
+          .eq("id", key);
+        if (error) throw error;
+        await refreshCart();
+      } else {
+        const next = cart.map((i) =>
+          i.key === key ? { ...i, quantity: nextQty } : i,
+        );
+        setCart(next);
+        saveGuest(next);
+      }
+    } catch {
+      notice("No se pudo actualizar la cantidad. Revisa el stock disponible.");
     } finally {
       mutating.current = false;
     }
@@ -554,6 +611,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         toggleFavorite,
         addCart,
         removeCart,
+        updateCartQuantity,
         clearCart,
         restoreGuestCart,
         refreshCart,
@@ -577,7 +635,18 @@ export function Providers({ children }: { children: React.ReactNode }) {
               <CheckCircle2 size={18} />
             )}
           </span>
-          <span className="toast-message">{toast.text}</span>
+          <div className="toast-content">
+            <span className="toast-message">{toast.text}</span>
+            {toast.action && (
+              <Link
+                href={toast.action.href}
+                className="toast-action-link"
+                onClick={() => setToast(null)}
+              >
+                {toast.action.label} →
+              </Link>
+            )}
+          </div>
           <button
             type="button"
             className="toast-close"

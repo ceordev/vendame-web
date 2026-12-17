@@ -450,7 +450,7 @@ export function CheckoutModal({
               </div>
             )}
 
-            <div className="checkout-section">
+            <div className="checkout-section checkout-section-card">
               <h3>1. ¿Cómo prefieres recibir tu pedido?</h3>
               <div className="checkout-option-grid">
                 {availableDeliveryList.map(({ code, label, hint, Icon }) => (
@@ -552,7 +552,7 @@ export function CheckoutModal({
               />
             </label>
 
-            <div className="checkout-section">
+            <div className="checkout-section checkout-section-card">
               <h3>2. ¿Cómo realizarás el pago?</h3>
               <div className="checkout-option-grid">
                 {acceptedMethods.includes("qr") && (

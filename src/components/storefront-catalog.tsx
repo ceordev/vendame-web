@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import type { Product } from "@/lib/types";
-import { getSupabase } from "@/lib/supabase";
+import { getFreshAccessToken } from "@/lib/supabase";
 import { ProductCard } from "./product-card";
 
 const PREVIEW_CHUNK = 24;
@@ -71,8 +71,7 @@ export function StorefrontCatalog({
         if (sort !== "recent") params.set("sort", sort);
 
         const headers: Record<string, string> = {};
-        const session = await getSupabase()?.auth.getSession();
-        const token = session?.data?.session?.access_token;
+        const token = await getFreshAccessToken();
         if (token) headers.Authorization = `Bearer ${token}`;
 
         const response = await fetch(`/api/catalog?${params.toString()}`, {

@@ -17,6 +17,8 @@ import {
   MapPin,
   Palette,
   QrCode,
+  Truck,
+  TriangleAlert,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { andeanCountries, money, currencyName } from "@/lib/types";
@@ -52,6 +54,7 @@ export function SellerDashboard({
     store,
     products,
     quota,
+    alerts,
     isPro,
     proLoading,
     loading,
@@ -295,6 +298,74 @@ export function SellerDashboard({
                   </Link>
                 </div>
               </header>
+              <section
+                className="seller-quick-actions-section"
+                aria-label="Acciones rápidas"
+              >
+                <div className="seller-quick-actions-head">
+                  <h2>Acciones rápidas</h2>
+                  <p>Atiende primero lo que requiere tu confirmación o envío.</p>
+                </div>
+                <div className="seller-pending-strip">
+                  <Link
+                    href="/mi-tienda/ventas?tab=requests"
+                    className={`seller-pending-card${alerts.paidWaitingConfirm > 0 ? " is-paid" : alerts.pendingRequests > 0 ? " is-alert" : ""}`}
+                  >
+                    <span className="seller-pending-icon">
+                      <CheckCircle2 size={18} aria-hidden="true" />
+                    </span>
+                    <div>
+                      <small>Pagos y órdenes por confirmar</small>
+                      <strong>{alerts.pendingRequests}</strong>
+                      <span>
+                        {alerts.paidWaitingConfirm > 0
+                          ? `${alerts.paidWaitingConfirm} pago(s) enviado(s) por verificar`
+                          : alerts.pendingRequests > 0
+                            ? "Órdenes pendientes de confirmación"
+                            : "Sin pagos ni órdenes pendientes"}
+                      </span>
+                    </div>
+                  </Link>
+                  <Link
+                    href="/mi-tienda/ventas?tab=orders&filtro=pending_ship"
+                    className={`seller-pending-card${alerts.pendingShipment > 0 ? " is-alert" : ""}`}
+                  >
+                    <span className="seller-pending-icon">
+                      <Truck size={18} aria-hidden="true" />
+                    </span>
+                    <div>
+                      <small>Pedidos por enviar</small>
+                      <strong>{alerts.pendingShipment}</strong>
+                      <span>
+                        {alerts.pendingShipment > 0
+                          ? "Requieren registrar envío o entrega"
+                          : "Todos los envíos al día"}
+                      </span>
+                    </div>
+                  </Link>
+                  <Link
+                    href={
+                      alerts.firstDisputeOrderId
+                        ? `/mi-tienda/ventas/${alerts.firstDisputeOrderId}`
+                        : "/mi-tienda/ventas?tab=orders"
+                    }
+                    className={`seller-pending-card${alerts.openDisputes > 0 ? " is-danger" : ""}`}
+                  >
+                    <span className="seller-pending-icon">
+                      <TriangleAlert size={18} aria-hidden="true" />
+                    </span>
+                    <div>
+                      <small>Reclamos abiertos</small>
+                      <strong>{alerts.openDisputes}</strong>
+                      <span>
+                        {alerts.openDisputes > 0
+                          ? "Requieren atención o acuerdo"
+                          : "Sin reclamos activos"}
+                      </span>
+                    </div>
+                  </Link>
+                </div>
+              </section>
               <div className="seller-overview-stats">
                 {[
                   ["Productos en tu catálogo", products.length],
