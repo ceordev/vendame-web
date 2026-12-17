@@ -6,7 +6,6 @@ import {
   Clock3,
   RefreshCw,
   RotateCcw,
-  Truck,
   Wallet,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
@@ -81,7 +80,12 @@ export function SellerOperationSummary({ currency }: { currency: string }) {
 
   const data = summary!;
   const metrics = [
-    [Wallet, "Total de ventas", money(data.gross_sales, currency), "primary"],
+    [
+      Wallet,
+      "Total de ventas",
+      money(data.gross_sales, currency),
+      "tone-total",
+    ],
     [
       CheckCircle2,
       "Completadas",
@@ -90,12 +94,6 @@ export function SellerOperationSummary({ currency }: { currency: string }) {
     ],
     [Clock3, "En proceso", money(data.in_progress_sales, currency), "pending"],
     [RotateCcw, "Reembolsadas", money(data.refunded_sales, currency), "refund"],
-    [
-      Truck,
-      "Envíos cobrados",
-      money(data.shipping_collected, currency),
-      "shipping",
-    ],
   ] as const;
 
   return (

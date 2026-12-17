@@ -298,6 +298,7 @@ export function SellerDashboard({
                   </Link>
                 </div>
               </header>
+              <SellerOperationSummary currency={store.currency_code} />
               <section
                 className="seller-quick-actions-section"
                 aria-label="Acciones rápidas"
@@ -366,33 +367,60 @@ export function SellerDashboard({
                   </Link>
                 </div>
               </section>
-              <div className="seller-overview-stats">
-                {[
-                  ["Productos en tu catálogo", products.length],
-                  [
-                    "En revisión",
-                    products.filter(
-                      (product) => product.moderation === "pending",
-                    ).length,
-                  ],
-                  [
-                    "Sin existencias",
-                    products.filter((product) => product.stock === 0).length,
-                  ],
-                  [
-                    "Cupo disponible",
-                    quota
-                      ? `${quota.remaining} de ${quota.limit}`
-                      : "Por consultar",
-                  ],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <small>{label}</small>
-                    <strong>{inventoryError ? "—" : value}</strong>
+              {(() => {
+                const used = quota?.used ?? 0;
+                const limit = quota?.limit ?? 0;
+                const remaining = quota?.remaining ?? 0;
+                const pct =
+                  limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+                const donutTone =
+                  pct >= 100 ? "is-full" : pct >= 80 ? "is-warn" : "";
+                return (
+                  <div className="seller-overview-stats seller-overview-stats-3">
+                    <div>
+                      <small>Productos en tu catálogo</small>
+                      <strong>{inventoryError ? "—" : products.length}</strong>
+                    </div>
+                    <div>
+                      <small>Sin existencias</small>
+                      <strong>
+                        {inventoryError
+                          ? "—"
+                          : products.filter((product) => product.stock === 0)
+                              .length}
+                      </strong>
+                    </div>
+                    <div className="seller-quota-donut-card">
+                      <div
+                        className={`seller-quota-donut ${donutTone}`}
+                        style={
+                          {
+                            "--quota-pct": `${pct}%`,
+                          } as React.CSSProperties
+                        }
+                        aria-hidden="true"
+                      >
+                        <span>{quota ? `${pct}%` : "—"}</span>
+                      </div>
+                      <div className="seller-quota-donut-copy">
+                        <small>Cupo disponible</small>
+                        <strong>
+                          {inventoryError
+                            ? "—"
+                            : quota
+                              ? `${remaining} de ${limit}`
+                              : "Por consultar"}
+                        </strong>
+                        {quota && (
+                          <span className="seller-quota-sub">
+                            {used} publicados · {limit} máximo
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                ))}
-              </div>
-              <SellerOperationSummary currency={store.currency_code} />
+                );
+              })()}
               {!products.length && (
                 <section className="seller-start-card">
                   <span className="seller-start-symbol">
