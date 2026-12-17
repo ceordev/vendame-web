@@ -8746,6 +8746,35 @@ a.pro-shortcut-card:hover {
 .branded-product-reviews .product-review-verified {
   color: var(--store-ink-accent, var(--store-primary));
 }
+.branded-product-detail .workflow-trigger,
+.branded-storefront .workflow-trigger {
+  color: var(--store-ink-accent, var(--store-primary));
+}
+.branded-product-detail .workflow-trigger:hover,
+.branded-storefront .workflow-trigger:hover {
+  color: var(--store-ink-accent, var(--store-primary));
+  opacity: 0.82;
+}
+.branded-product-detail .app-dialog-heading,
+.branded-storefront .app-dialog-heading {
+  border-top: 4px solid var(--store-primary);
+}
+.branded-product-detail .app-dialog .button.primary,
+.branded-storefront .app-dialog .button.primary {
+  background-color: var(--store-primary);
+  border-color: var(--store-primary);
+  color: var(--store-on-primary);
+}
+.branded-product-detail .app-dialog .button.outlined,
+.branded-storefront .app-dialog .button.outlined {
+  color: var(--store-ink-accent, var(--store-primary));
+  border-color: color-mix(in srgb, var(--store-primary) 42%, #dce1ec);
+}
+.branded-product-detail .choice-option:has(input:checked),
+.branded-storefront .choice-option:has(input:checked) {
+  background: color-mix(in srgb, var(--store-primary) 10%, #ffffff);
+  border-color: var(--store-primary);
+}
 .branded-product-detail .detail-copy .text-link {
   color: var(--store-ink-accent);
 }
