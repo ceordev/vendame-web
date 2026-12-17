@@ -8035,11 +8035,17 @@ a.pro-shortcut-card:hover {
 }
 .branded-storefront .product-card,
 .branded-storefront .seller-preview-product {
-  background-color: var(--store-accent);
-  border: 1px solid var(--store-on-accent-border);
-  border-radius: 18px;
+  background-color: #ffffff;
+  border: 1px solid color-mix(in srgb, var(--store-primary) 16%, #e4e8f2);
+  border-radius: 16px;
   overflow: hidden;
-  color: var(--store-on-accent);
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
+}
+.branded-storefront .product-card:hover,
+.branded-storefront .seller-preview-product:hover {
+  border-color: color-mix(in srgb, var(--store-primary) 48%, #e4e8f2);
+  box-shadow: var(--shadow-card-hover);
 }
 .branded-storefront .product-card .product-photo {
   border-radius: 0;
@@ -8050,24 +8056,26 @@ a.pro-shortcut-card:hover {
 .branded-storefront .product-card h3,
 .branded-storefront .product-card .product-title,
 .branded-storefront .seller-preview-product h3 {
-  color: var(--store-on-accent);
+  color: var(--ink);
 }
 .branded-storefront .product-card .product-store,
 .branded-storefront .product-card .product-meta,
 .branded-storefront .product-card small,
 .branded-storefront .seller-preview-product small {
-  color: var(--store-on-accent-muted);
+  color: var(--muted);
 }
-.branded-storefront .product-card .product-price,
-.branded-storefront .seller-preview-product .product-price {
-  color: var(--store-emphasis);
+.branded-storefront .product-card .product-price:not(.is-offer),
+.branded-storefront .seller-preview-product .product-price:not(.is-offer) {
+  color: var(--store-ink-accent, var(--ink));
 }
 .branded-storefront .product-card .condition-label.is-new,
 .branded-storefront .product-card .own-product-badge {
   background-color: var(--store-primary);
   color: var(--store-on-primary);
 }
-.branded-storefront .product-card .product-store svg,
+.branded-storefront .product-card .product-store svg {
+  color: var(--store-ink-accent, var(--store-primary));
+}
 .branded-product-detail .detail-store h3 svg {
   color: var(--store-emphasis);
 }
