@@ -8755,13 +8755,28 @@ a.pro-shortcut-card:hover {
   color: var(--store-ink-accent, var(--store-primary));
 }
 .branded-product-detail .workflow-trigger,
-.branded-storefront .workflow-trigger {
+.branded-storefront .workflow-trigger,
+.branded-product-detail .workflow-action > summary,
+.branded-storefront .workflow-action > summary,
+.branded-order-page .workflow-action > summary {
   color: var(--store-ink-accent, var(--store-primary));
 }
 .branded-product-detail .workflow-trigger:hover,
-.branded-storefront .workflow-trigger:hover {
+.branded-storefront .workflow-trigger:hover,
+.branded-product-detail .workflow-action > summary:hover,
+.branded-storefront .workflow-action > summary:hover,
+.branded-order-page .workflow-action > summary:hover {
   color: var(--store-ink-accent, var(--store-primary));
   opacity: 0.82;
+}
+.branded-product-detail .workflow-action,
+.branded-storefront .workflow-action {
+  border-color: color-mix(in srgb, var(--store-primary) 24%, #e2e6f0);
+}
+.branded-storefront .workflow-action .button.primary {
+  background-color: var(--store-primary);
+  border-color: var(--store-primary);
+  color: var(--store-on-primary);
 }
 .branded-product-detail .app-dialog-heading,
 .branded-storefront .app-dialog-heading {
