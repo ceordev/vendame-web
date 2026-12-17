@@ -14524,3 +14524,309 @@ body:has(.seller-workspace) .seller-global-footer {
     grid-template-columns: 1fr;
   }
 }
+
+/* Layered Order Tracking Surface + Pro Store Branding */
+.order-detail-surface {
+  background: #f3f5fa;
+  min-height: calc(100dvh - 120px);
+  padding-bottom: 36px;
+}
+.order-detail-surface.is-workspace {
+  border-radius: 20px;
+  padding: 20px 22px 28px;
+  min-height: auto;
+}
+.order-detail-surface.is-workspace .order-detail-page {
+  padding-inline: 0;
+  padding-top: 0;
+}
+.order-detail-surface.branded-order-page {
+  background: color-mix(in srgb, var(--store-primary) 4.5%, #f3f5fa);
+}
+.order-detail-top {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.order-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.order-store-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+  border-radius: 18px;
+  border: 1px solid #e2e6f0;
+  background: linear-gradient(135deg, #ffffff 0%, #f7f4ff 100%);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.045);
+}
+.order-store-hero-main {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+}
+.order-store-hero-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: #ffffff;
+  flex: none;
+}
+.order-store-hero-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: #ede6ff;
+  color: var(--primary);
+  flex: none;
+}
+.order-store-hero-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.order-store-hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.order-store-hero-title-row h1 {
+  margin: 0;
+  font-size: clamp(20px, 2.4vw, 26px);
+  line-height: 1.2;
+}
+.order-store-hero-meta {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+.order-store-hero-meta strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+.order-store-hero-loc {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.order-store-hero-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--primary);
+  text-decoration: none;
+  padding: 8px 13px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #e2e6f0;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.order-store-hero-link:hover {
+  border-color: var(--primary);
+  background: #f8f5ff;
+}
+.order-detail-page .content-card,
+.order-detail-page .cart-summary,
+.order-detail-page .order-review,
+.order-detail-page .workflow-launch {
+  background: #ffffff;
+  border: 1px solid #e3e7f1;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.045);
+}
+.order-detail-page .cart-summary {
+  border-radius: 18px;
+}
+.order-detail-page .order-main {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.order-detail-page .order-section,
+.order-detail-page .order-history {
+  margin: 0;
+}
+.order-detail-page .order-line {
+  background: #f8f9fc;
+  border: 1px solid #eaedf5;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-top: 12px;
+}
+.order-detail-page .delivery-facts > div {
+  background: #f8f9fc;
+  border: 1px solid #eaedf5;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+/* Pro store branding across Order Tracking page */
+.branded-order-page .order-store-hero {
+  border-color: color-mix(in srgb, var(--store-primary) 34%, #e2e6f0);
+  border-left: 4px solid var(--store-primary);
+  background: linear-gradient(
+    135deg,
+    #ffffff 0%,
+    color-mix(in srgb, var(--store-primary) 12%, #ffffff) 100%
+  );
+}
+.branded-order-page .order-store-hero-icon {
+  background: color-mix(in srgb, var(--store-primary) 16%, #ffffff);
+  color: var(--store-ink-accent, var(--store-primary));
+}
+.branded-order-page .order-store-hero-link {
+  color: var(--store-ink-accent, var(--store-primary));
+  border-color: color-mix(in srgb, var(--store-primary) 28%, #e2e6f0);
+}
+.branded-order-page .order-store-hero-link:hover {
+  border-color: var(--store-primary);
+  background: color-mix(in srgb, var(--store-primary) 8%, #ffffff);
+}
+.branded-order-page .order-back-link,
+.branded-order-page .text-link,
+.branded-order-page .eyebrow {
+  color: var(--store-ink-accent, var(--store-primary));
+}
+.branded-order-page .order-status-pill {
+  background: color-mix(in srgb, var(--store-primary) 14%, #ffffff);
+  color: var(--store-ink-accent, var(--store-primary));
+}
+.branded-order-page .order-progress .is-current > .order-step-dot {
+  background: var(--store-primary);
+  color: var(--store-on-primary, #ffffff);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--store-primary) 18%, #ffffff);
+}
+.branded-order-page .order-history-button:hover,
+.branded-order-page .order-documents-button:hover {
+  border-color: var(--store-primary);
+  color: var(--store-ink-accent, var(--store-primary));
+  background: color-mix(in srgb, var(--store-primary) 7%, #ffffff);
+}
+.branded-order-page .cart-summary {
+  border-top: 4px solid var(--store-primary);
+}
+.branded-order-page .cart-summary .button.primary,
+.branded-order-page .app-dialog .button.primary {
+  background: var(--store-primary);
+  border-color: var(--store-primary);
+  color: var(--store-on-primary, #171717);
+}
+.branded-order-page .cart-summary .button.primary:hover:not(:disabled),
+.branded-order-page .app-dialog .button.primary:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+.branded-order-page .order-primary-action-card.is-seller {
+  border-color: color-mix(in srgb, var(--store-primary) 35%, #e2e6f0);
+  background: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    color-mix(in srgb, var(--store-primary) 7%, #ffffff) 100%
+  );
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--store-primary) 10%, transparent);
+}
+.branded-order-page .order-primary-action-card.is-seller .order-primary-action-icon {
+  background: color-mix(in srgb, var(--store-primary) 15%, #ffffff);
+  color: var(--store-ink-accent, var(--store-primary));
+}
+.branded-order-page .order-primary-action-card.is-seller .workflow-trigger {
+  background: var(--store-primary);
+  border-color: var(--store-primary);
+  color: var(--store-on-primary, #171717);
+}
+.branded-order-page .workflow-launch .workflow-trigger {
+  color: var(--store-ink-accent, var(--store-primary));
+}
+.branded-order-page .order-primary-action-card .workflow-launch .workflow-trigger {
+  color: var(--store-on-primary, #ffffff);
+}
+.branded-order-page .order-primary-action-card.is-buyer .workflow-launch .workflow-trigger {
+  color: #ffffff;
+}
+.branded-order-page .app-dialog-heading {
+  border-top: 4px solid var(--store-primary);
+}
+.branded-order-page .choice-option:has(input:checked),
+.branded-order-page .estimate-quick-pill.is-active {
+  background: color-mix(in srgb, var(--store-primary) 10%, #ffffff);
+  border-color: var(--store-primary);
+  color: var(--store-ink-accent, var(--store-primary));
+}
+
+/* Layered "Todos los movimientos" & "Comprobantes" dialogs + Pro branding */
+.order-history-dialog .app-dialog-body,
+.order-documents-dialog .app-dialog-body {
+  background: #f4f6fa;
+}
+.order-history-dialog .order-timeline {
+  border-left: 2px solid #d9c8eb;
+  margin-left: 8px;
+  gap: 16px;
+  padding-left: 18px;
+}
+.order-history-dialog .order-event-card {
+  position: relative;
+  padding: 14px 16px;
+  border: 1px solid #e3e7f1;
+  border-left: 3px solid var(--primary);
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+.order-history-dialog .order-event-card::before {
+  content: "";
+  position: absolute;
+  left: -27px;
+  top: 18px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 4px #f4f6fa;
+}
+.branded-order-dialog .app-dialog-heading {
+  border-top: 4px solid var(--store-primary);
+}
+.branded-order-dialog .app-dialog-body {
+  background: color-mix(in srgb, var(--store-primary) 4.5%, #f4f6fa);
+}
+.branded-order-dialog.order-history-dialog .order-timeline {
+  border-left-color: color-mix(in srgb, var(--store-primary) 38%, #d9dde8);
+}
+.branded-order-dialog.order-history-dialog .order-event-card {
+  border-left-color: var(--store-primary);
+}
+.branded-order-dialog.order-history-dialog .order-event-card::before {
+  background: var(--store-primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--store-primary) 4.5%, #f4f6fa);
+}
+.branded-order-dialog .order-event-heading > svg,
+.branded-order-dialog .text-link {
+  color: var(--store-ink-accent, var(--store-primary));
+}
+@media (max-width: 640px) {
+  .order-store-hero {
+    padding: 14px;
+  }
+  .order-detail-surface.is-workspace {
+    padding: 14px 12px 22px;
+  }
+}

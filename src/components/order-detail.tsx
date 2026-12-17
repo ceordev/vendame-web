@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { CheckCircle2, Truck } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, MapPin, Store, Truck } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
+import { storeBrandStyle } from "@/lib/brand-palette";
 import {
   orderDetailSelect,
   orderLabels,
@@ -215,24 +216,85 @@ export function OrderDetail({ id }: { id: string }) {
   const localHome =
     order.delivery_method === "local_delivery" &&
     order.local_delivery_mode !== "store_pickup";
+  const brandStyle = storeBrandStyle({
+    primaryColor: order.stores.brand_primary_color || undefined,
+    accentColor: order.stores.brand_accent_color || undefined,
+    emphasisColor: order.stores.brand_emphasis_color || undefined,
+  });
+  const hasBrand = Object.keys(brandStyle).length > 0;
   return (
-    <div key={order.id} className="container page-shell">
-      <div className="page-heading">
-        <Link
-          href={
-            workspace ? "/mi-tienda/ventas" : buyer ? "/compras" : "/ventas"
-          }
-          className="text-link"
-        >
-          {buyer ? "Mis compras" : "Mis ventas"}
-        </Link>
-        <h1>Pedido #{order.id.slice(0, 8)}</h1>
-        <p>
-          {orderLabels[order.status] || order.status} ·{" "}
-          {new Date(order.created_at).toLocaleDateString("es-BO")} ·{" "}
-          {order.stores.name}
-        </p>
-      </div>
+    <div
+      key={order.id}
+      className={`order-detail-surface${hasBrand ? " branded-order-page" : ""}${workspace ? " is-workspace" : ""}`}
+      style={brandStyle}
+    >
+      <div className="container page-shell order-detail-page">
+        <div className="order-detail-top">
+          <Link
+            href={
+              workspace ? "/mi-tienda/ventas" : buyer ? "/compras" : "/ventas"
+            }
+            className="text-link order-back-link"
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            {buyer ? "Mis compras" : "Mis ventas"}
+          </Link>
+          <div className="order-store-hero">
+            <div className="order-store-hero-main">
+              {order.stores.logo_url ? (
+                <img
+                  src={order.stores.logo_url}
+                  alt={order.stores.name}
+                  className="order-store-hero-logo"
+                  style={{
+                    objectPosition: `${order.stores.logo_position_x ?? 50}% ${order.stores.logo_position_y ?? 50}%`,
+                  }}
+                />
+              ) : (
+                <span className="order-store-hero-icon" aria-hidden="true">
+                  <Store size={20} />
+                </span>
+              )}
+              <div className="order-store-hero-copy">
+                <div className="order-store-hero-title-row">
+                  <h1>Pedido #{order.id.slice(0, 8)}</h1>
+                  <span className="order-status-pill">
+                    {orderLabels[order.status] || order.status}
+                  </span>
+                </div>
+                <p className="order-store-hero-meta">
+                  <strong>{order.stores.name}</strong>
+                  {order.stores.city && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="order-store-hero-loc">
+                        <MapPin size={13} aria-hidden="true" />
+                        {order.stores.city}
+                      </span>
+                    </>
+                  )}
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {new Date(order.created_at).toLocaleDateString("es-BO", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })}
+                  </span>
+                </p>
+              </div>
+            </div>
+            {buyer && (
+              <Link
+                href={`/tiendas/${order.stores.id}`}
+                className="order-store-hero-link"
+              >
+                Ver tienda
+                <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            )}
+          </div>
+        </div>
       <div className="cart-layout">
         <div className="order-main">
           {seller &&
@@ -437,6 +499,8 @@ export function OrderDetail({ id }: { id: string }) {
             more={moreHistory}
             onRetry={() => void loadHistory()}
             onMore={() => setHistoryLimit((value) => value + 60)}
+            brandStyle={brandStyle}
+            hasBrand={hasBrand}
           />
           <section className="content-card order-section">
             <h2>Productos acordados</h2>
@@ -766,6 +830,7 @@ export function OrderDetail({ id }: { id: string }) {
           }}
         />
       )}
+      </div>
     </div>
   );
 }

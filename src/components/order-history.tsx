@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { Check, History, Paperclip } from "lucide-react";
 import { getOrderSteps } from "@/lib/order-progress";
 import { first, orderLabels, type OrderData } from "@/lib/orders";
@@ -15,6 +15,8 @@ export function OrderHistory({
   more,
   onRetry,
   onMore,
+  brandStyle,
+  hasBrand = false,
 }: {
   order: OrderData;
   events: OrderEvent[];
@@ -22,6 +24,8 @@ export function OrderHistory({
   more: boolean;
   onRetry: () => void;
   onMore: () => void;
+  brandStyle?: CSSProperties;
+  hasBrand?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [documentsOpen, setDocumentsOpen] = useState(false);
@@ -106,6 +110,8 @@ export function OrderHistory({
         open={documentsOpen}
         onClose={() => setDocumentsOpen(false)}
         title="Comprobantes de envío"
+        className={`order-documents-dialog${hasBrand ? " branded-order-dialog" : ""}`}
+        style={brandStyle}
       >
         {documentsOpen && shipment && <ShippingDocuments shipment={shipment} />}
       </Dialog>
@@ -113,7 +119,8 @@ export function OrderHistory({
         open={open}
         onClose={() => setOpen(false)}
         title="Todos los movimientos del pedido"
-        className="order-history-dialog"
+        className={`order-history-dialog${hasBrand ? " branded-order-dialog" : ""}`}
+        style={brandStyle}
       >
         {error ? (
           <p role="alert">
