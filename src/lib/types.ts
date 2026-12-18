@@ -54,6 +54,7 @@ export type Variant = {
   stock: number;
   colors: string[];
   image?: string;
+  images?: string[];
   description?: string;
 };
 export type Product = {

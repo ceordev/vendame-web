@@ -8,6 +8,11 @@ import {
   Package,
   ArrowUpRight,
   Eye,
+  EyeOff,
+  MoreVertical,
+  Pencil,
+  Trash2,
+  X,
   Share2,
   MessageCircle,
   ShoppingBag,
@@ -29,6 +34,7 @@ import { useShop } from "./providers";
 import { useSellerWorkspace } from "./seller-workspace";
 import { ProductImage } from "./product-card";
 import { ProductEditor } from "./product-editor";
+import { Dialog } from "./dialog";
 import { StoreDiscountCard } from "./store-discount-card";
 import { SellerOnboarding } from "./seller-onboarding";
 import { StoreShare } from "./store-share";
@@ -68,6 +74,27 @@ export function SellerDashboard({
   >(startNew ? null : undefined);
   const [stockFilter, setStockFilter] = useState<"all" | "ok" | "low" | "out">("all");
   const [productQuery, setProductQuery] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [deleteTarget, setDeleteTarget] = useState<string[] | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  useEffect(() => {
+    if (!openMenuId) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest(".inventory-row-menu")) return;
+      setOpenMenuId(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMenuId(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openMenuId]);
   useEffect(() => {
     if (section !== "products" || typeof window === "undefined") return;
     const param = new URLSearchParams(window.location.search).get("stock");
@@ -100,6 +127,132 @@ export function SellerDashboard({
       return true;
     });
   }, [products, stockFilter, productQuery]);
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [stockFilter, productQuery]);
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      const valid = new Set(products.map((p) => p.id));
+      const next = new Set([...prev].filter((id) => valid.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [products]);
+  const allFilteredSelected =
+    filteredProducts.length > 0 &&
+    filteredProducts.every((p) => selectedIds.has(p.id));
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function toggleSelectAll() {
+    if (allFilteredSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filteredProducts.map((p) => p.id)));
+    }
+  }
+  async function toggleVisibility(ids: string[], visible: boolean) {
+    const sb = getSupabase();
+    if (!sb || !ids.length || actionBusy) return;
+    setActionBusy(true);
+    try {
+      const { error: err } = await sb
+        .from("products")
+        .update({ is_visible: visible })
+        .in("id", ids);
+      if (err) {
+        const msg = (err.message || "").toLowerCase();
+        if (
+          msg.includes("limit") ||
+          msg.includes("quota") ||
+          msg.includes("cupo") ||
+          msg.includes("plan") ||
+          msg.includes("máximo")
+        ) {
+          notice(
+            "Superas el cupo de publicaciones activas de tu plan. Pausa otro producto o revisa Vendame Pro.",
+            "error",
+          );
+        } else {
+          notice(
+            err.message || "No se pudo actualizar el estado del producto.",
+            "error",
+          );
+        }
+        return;
+      }
+      notice(
+        ids.length === 1
+          ? visible
+            ? "Producto publicado."
+            : "Producto pausado."
+          : visible
+            ? `${ids.length} productos publicados.`
+            : `${ids.length} productos pausados.`,
+        "success",
+      );
+      setSelectedIds(new Set());
+      await load();
+    } catch {
+      notice("No se pudo actualizar el estado del producto.", "error");
+    } finally {
+      setActionBusy(false);
+    }
+  }
+  async function confirmDeleteProducts(ids: string[]) {
+    const sb = getSupabase();
+    if (!sb || !ids.length || actionBusy) return;
+    setActionBusy(true);
+    let deleted = 0;
+    let blocked = 0;
+    let failed = 0;
+    try {
+      for (const id of ids) {
+        const { error: err } = await sb.from("products").delete().eq("id", id);
+        if (!err) {
+          deleted += 1;
+        } else if (err.code === "23503") {
+          blocked += 1;
+        } else {
+          failed += 1;
+        }
+      }
+      if (deleted > 0 && blocked === 0 && failed === 0) {
+        notice(
+          deleted === 1
+            ? "Producto eliminado."
+            : `${deleted} productos eliminados.`,
+          "success",
+        );
+      } else if (deleted === 0 && blocked > 0) {
+        notice(
+          blocked === 1
+            ? "No se puede eliminar porque tiene pedidos, órdenes u ofertas asociadas. Te recomendamos pausarlo."
+            : "No se pudieron eliminar porque tienen pedidos, órdenes u ofertas asociadas. Te recomendamos pausarlos.",
+          "error",
+        );
+      } else if (deleted > 0) {
+        notice(
+          `Se eliminaron ${deleted}. ${blocked + failed} no se pudieron eliminar (pueden tener pedidos u ofertas asociadas; puedes pausarlos).`,
+          "error",
+        );
+      } else {
+        notice("No se pudo eliminar el producto. Intenta nuevamente.", "error");
+      }
+      setDeleteTarget(null);
+      setSelectedIds(new Set());
+      await load();
+    } catch {
+      notice("No se pudo eliminar el producto. Intenta nuevamente.", "error");
+    } finally {
+      setActionBusy(false);
+    }
+  }
   const [busy, setBusy] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -565,7 +718,12 @@ export function SellerDashboard({
                   Abrir enlace público <ArrowUpRight size={17} />
                 </Link>
               </header>
-              <StoreShare storeId={store.id} name={store.name} />
+              <StoreShare
+                storeId={store.id}
+                name={store.name}
+                isPro={isPro}
+                logoUrl={store.logo_url}
+              />
             </>
           )}
           {section === "profile" && (
@@ -959,6 +1117,7 @@ export function SellerDashboard({
                   product={editing || undefined}
                   variantLimit={quota?.variant_limit ?? (isPro ? 4 : 2)}
                   imageLimit={quota?.image_limit ?? (isPro ? 5 : 3)}
+                  variantImageLimit={quota?.variant_image_limit ?? (isPro ? 2 : 1)}
                   isPro={isPro}
                   onCancel={() => {
                     setEditing(undefined);
@@ -1081,75 +1240,344 @@ export function SellerDashboard({
                           </button>
                         </div>
                       ) : (
-                        <div className="inventory-list">
-                          {filteredProducts.map((p) => {
-                            const hasVariants = Boolean(p.variants?.length);
-                            const qty = hasVariants
-                              ? p.variants!.reduce(
-                                  (sum, v) => sum + Number(v.stock || 0),
-                                  0,
-                                )
-                              : Number(p.stock || 0);
-                            const stockTone =
-                              qty <= 0 ? "out" : qty <= 3 ? "low" : "ok";
-                            const stockLabel =
-                              qty <= 0
-                                ? "Agotado"
-                                : qty <= 3
-                                  ? `Stock bajo · ${qty} ${qty === 1 ? "ud." : "uds."}`
-                                  : `En stock · ${qty} uds.`;
-                            return (
-                              <article
-                                className={`inventory-row is-stock-${stockTone}`}
-                                key={p.id}
+                        <>
+                          <div className="inventory-select-bar">
+                            <label className="inventory-select-all">
+                              <input
+                                type="checkbox"
+                                checked={allFilteredSelected}
+                                onChange={toggleSelectAll}
+                                disabled={actionBusy}
+                              />
+                              <span>
+                                {selectedIds.size > 0
+                                  ? `${selectedIds.size} ${selectedIds.size === 1 ? "seleccionado" : "seleccionados"}`
+                                  : `Seleccionar todos (${filteredProducts.length})`}
+                              </span>
+                            </label>
+                            {selectedIds.size > 0 && (
+                              <div
+                                className="inventory-bulk-bar"
+                                role="region"
+                                aria-label="Acciones en lote"
                               >
-                                <ProductImage src={p.images[0]} alt={p.title} />
-                                <div className="inventory-row-body">
-                                  <h3>{p.title}</h3>
-                                  <div className="inventory-row-meta">
-                                    <strong className="inventory-row-price">
-                                      {money(p.price, store.currency_code)}
-                                    </strong>
-                                    {hasVariants && (
-                                      <span className="inventory-row-variants">
-                                        · {p.variants!.length}{" "}
-                                        {p.variants!.length === 1
-                                          ? "variante"
-                                          : "variantes"}
+                                <div className="inventory-bulk-actions">
+                                  <button
+                                    type="button"
+                                    className="button outlined small"
+                                    disabled={actionBusy}
+                                    onClick={() =>
+                                      void toggleVisibility(
+                                        [...selectedIds],
+                                        true,
+                                      )
+                                    }
+                                  >
+                                    <Eye size={14} aria-hidden="true" />
+                                    Publicar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="button outlined small"
+                                    disabled={actionBusy}
+                                    onClick={() =>
+                                      void toggleVisibility(
+                                        [...selectedIds],
+                                        false,
+                                      )
+                                    }
+                                  >
+                                    <EyeOff size={14} aria-hidden="true" />
+                                    Pausar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="button outlined small is-danger"
+                                    disabled={actionBusy}
+                                    onClick={() =>
+                                      setDeleteTarget([...selectedIds])
+                                    }
+                                  >
+                                    <Trash2 size={14} aria-hidden="true" />
+                                    Eliminar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="text-link inventory-bulk-clear"
+                                    disabled={actionBusy}
+                                    onClick={() => setSelectedIds(new Set())}
+                                  >
+                                    <X size={14} aria-hidden="true" />
+                                    Cancelar
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                          <div className="inventory-list">
+                            {filteredProducts.map((p) => {
+                              const hasVariants = Boolean(p.variants?.length);
+                              const qty = hasVariants
+                                ? p.variants!.reduce(
+                                    (sum, v) => sum + Number(v.stock || 0),
+                                    0,
+                                  )
+                                : Number(p.stock || 0);
+                              const stockTone =
+                                qty <= 0 ? "out" : qty <= 3 ? "low" : "ok";
+                              const stockLabel =
+                                qty <= 0
+                                  ? "Agotado"
+                                  : qty <= 3
+                                    ? `Stock bajo · ${qty} ${qty === 1 ? "ud." : "uds."}`
+                                    : `En stock · ${qty} uds.`;
+                              const isSelected = selectedIds.has(p.id);
+                              return (
+                                <article
+                                  className={`inventory-row is-stock-${stockTone}${!p.visible ? " is-paused" : ""}${isSelected ? " is-selected" : ""}`}
+                                  key={p.id}
+                                >
+                                  <label className="inventory-row-check">
+                                    <input
+                                      type="checkbox"
+                                      checked={isSelected}
+                                      disabled={actionBusy}
+                                      onChange={() => toggleSelect(p.id)}
+                                      aria-label={`Seleccionar ${p.title}`}
+                                    />
+                                  </label>
+                                  <ProductImage
+                                    src={p.images[0]}
+                                    alt={p.title}
+                                  />
+                                  <div className="inventory-row-body">
+                                    <h3>{p.title}</h3>
+                                    <div className="inventory-row-meta">
+                                      <strong className="inventory-row-price">
+                                        {money(p.price, store.currency_code)}
+                                      </strong>
+                                      {hasVariants && (
+                                        <span className="inventory-row-variants">
+                                          · {p.variants!.length}{" "}
+                                          {p.variants!.length === 1
+                                            ? "variante"
+                                            : "variantes"}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="inventory-row-badges">
+                                      <span
+                                        className={`stock-semaphore is-${stockTone}`}
+                                        aria-label={stockLabel}
+                                      >
+                                        <i aria-hidden="true" />
+                                        {stockLabel}
                                       </span>
+                                      <span
+                                        className={`publication-status ${!p.visible ? "status-paused" : `status-${p.moderation}`}`}
+                                      >
+                                        {!p.visible
+                                          ? "Pausado"
+                                          : p.moderation === "approved"
+                                            ? "Publicado"
+                                            : p.moderation === "rejected"
+                                              ? "Rechazado"
+                                              : "En revisión"}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <div className="inventory-row-actions">
+                                    <button
+                                      type="button"
+                                      className="button outlined small"
+                                      disabled={actionBusy}
+                                      onClick={() =>
+                                        void toggleVisibility(
+                                          [p.id],
+                                          !p.visible,
+                                        )
+                                      }
+                                      title={
+                                        p.visible
+                                          ? "Pausar publicación"
+                                          : "Publicar producto"
+                                      }
+                                    >
+                                      {p.visible ? (
+                                        <EyeOff size={14} aria-hidden="true" />
+                                      ) : (
+                                        <Eye size={14} aria-hidden="true" />
+                                      )}
+                                      {p.visible ? "Pausar" : "Publicar"}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="button outlined small"
+                                      disabled={actionBusy}
+                                      onClick={() => setEditing(p)}
+                                    >
+                                      <Pencil size={14} aria-hidden="true" />
+                                      Editar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="button outlined small is-danger is-icon-only"
+                                      disabled={actionBusy}
+                                      onClick={() => setDeleteTarget([p.id])}
+                                      aria-label={`Eliminar ${p.title}`}
+                                      title="Eliminar producto"
+                                    >
+                                      <Trash2 size={14} aria-hidden="true" />
+                                    </button>
+                                  </div>
+                                  <div className="inventory-row-menu">
+                                    <button
+                                      type="button"
+                                      className="inventory-row-menu-trigger"
+                                      disabled={actionBusy}
+                                      aria-label={`Más acciones para ${p.title}`}
+                                      aria-haspopup="menu"
+                                      aria-expanded={openMenuId === p.id}
+                                      onClick={() =>
+                                        setOpenMenuId((cur) =>
+                                          cur === p.id ? null : p.id,
+                                        )
+                                      }
+                                    >
+                                      <MoreVertical
+                                        size={18}
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                    {openMenuId === p.id && (
+                                      <div
+                                        className="inventory-row-dropdown"
+                                        role="menu"
+                                      >
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            setOpenMenuId(null);
+                                            setEditing(p);
+                                          }}
+                                        >
+                                          <Pencil
+                                            size={15}
+                                            aria-hidden="true"
+                                          />
+                                          Editar
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            setOpenMenuId(null);
+                                            void toggleVisibility(
+                                              [p.id],
+                                              !p.visible,
+                                            );
+                                          }}
+                                        >
+                                          {p.visible ? (
+                                            <EyeOff
+                                              size={15}
+                                              aria-hidden="true"
+                                            />
+                                          ) : (
+                                            <Eye
+                                              size={15}
+                                              aria-hidden="true"
+                                            />
+                                          )}
+                                          {p.visible ? "Pausar" : "Publicar"}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          className="is-danger"
+                                          onClick={() => {
+                                            setOpenMenuId(null);
+                                            setDeleteTarget([p.id]);
+                                          }}
+                                        >
+                                          <Trash2
+                                            size={15}
+                                            aria-hidden="true"
+                                          />
+                                          Eliminar
+                                        </button>
+                                      </div>
                                     )}
                                   </div>
-                                  <div className="inventory-row-badges">
-                                    <span
-                                      className={`stock-semaphore is-${stockTone}`}
-                                      aria-label={stockLabel}
-                                    >
-                                      <i aria-hidden="true" />
-                                      {stockLabel}
-                                    </span>
-                                    <span
-                                      className={`publication-status status-${p.moderation}`}
-                                    >
-                                      {!p.visible
-                                        ? "Oculto"
-                                        : p.moderation === "approved"
-                                          ? "Publicado"
-                                          : p.moderation === "rejected"
-                                            ? "Rechazado"
-                                            : "En revisión"}
-                                    </span>
-                                  </div>
-                                </div>
+                                </article>
+                              );
+                            })}
+                          </div>
+                          <Dialog
+                            open={Boolean(deleteTarget?.length)}
+                            onClose={() => !actionBusy && setDeleteTarget(null)}
+                            busy={actionBusy}
+                            title={
+                              deleteTarget && deleteTarget.length > 1
+                                ? `Eliminar ${deleteTarget.length} productos`
+                                : "Eliminar producto"
+                            }
+                          >
+                            <div className="form-stack">
+                              <p>
+                                {deleteTarget && deleteTarget.length === 1 ? (
+                                  <>
+                                    ¿Seguro que quieres eliminar{" "}
+                                    <strong>
+                                      {products.find(
+                                        (p) => p.id === deleteTarget[0],
+                                      )?.title || "este producto"}
+                                    </strong>
+                                    ? Esta acción no se puede deshacer.
+                                  </>
+                                ) : (
+                                  <>
+                                    ¿Seguro que quieres eliminar los{" "}
+                                    <strong>{deleteTarget?.length || 0}</strong>{" "}
+                                    productos seleccionados? Esta acción no se
+                                    puede deshacer.
+                                  </>
+                                )}
+                              </p>
+                              <p className="field-hint">
+                                Si un producto ya tiene pedidos, órdenes u
+                                ofertas asociadas, no podrá eliminarse para
+                                conservar el historial; en ese caso puedes
+                                pausarlo.
+                              </p>
+                              <div
+                                className="action-row"
+                                style={{ justifyContent: "flex-end" }}
+                              >
                                 <button
+                                  type="button"
                                   className="button outlined"
-                                  onClick={() => setEditing(p)}
+                                  disabled={actionBusy}
+                                  onClick={() => setDeleteTarget(null)}
                                 >
-                                  Editar
+                                  Cancelar
                                 </button>
-                              </article>
-                            );
-                          })}
-                        </div>
+                                <button
+                                  type="button"
+                                  className="button primary is-danger"
+                                  disabled={actionBusy}
+                                  onClick={() =>
+                                    deleteTarget &&
+                                    void confirmDeleteProducts(deleteTarget)
+                                  }
+                                >
+                                  {actionBusy ? "Eliminando…" : "Eliminar"}
+                                </button>
+                              </div>
+                            </div>
+                          </Dialog>
+                        </>
                       )}
                     </>
                   )}

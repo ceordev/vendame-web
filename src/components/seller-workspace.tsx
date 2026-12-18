@@ -89,6 +89,7 @@ type Workspace = {
     remaining: number;
     variant_limit?: number;
     image_limit?: number;
+    variant_image_limit?: number;
   } | null;
   alerts: SellerAlerts;
   proAccess: ProAccess | null;

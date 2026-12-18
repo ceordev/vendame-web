@@ -2,6 +2,24 @@ import { getFreshAccessToken } from "./supabase";
 export type MediaKind =
   "identity" | "products" | "profiles" | "proofs" | "claims" | "chat";
 export type UploadedImage = { path: string; url: string };
+let workerAcceptsWebp = true;
+function encodeCanvas(
+  canvas: HTMLCanvasElement,
+  mime: "image/webp" | "image/jpeg",
+  quality: number,
+): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    try {
+      canvas.toBlob(
+        (blob) => (blob && blob.type === mime ? resolve(blob) : resolve(null)),
+        mime,
+        quality,
+      );
+    } catch {
+      resolve(null);
+    }
+  });
+}
 async function authHeaders(forceRefresh = false) {
   const token = await getFreshAccessToken(forceRefresh);
   if (!token) throw new Error("Inicia sesión para subir archivos.");
@@ -41,31 +59,60 @@ export async function uploadImage(
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
-  const image = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob(
-      (blob) =>
-        blob
-          ? resolve(blob)
-          : reject(new Error("No se pudo preparar la imagen.")),
+  let contentType: "image/webp" | "image/jpeg" = "image/jpeg";
+  let image: Blob | null = null;
+  if (workerAcceptsWebp) {
+    const webpBlob = await encodeCanvas(
+      canvas,
+      "image/webp",
+      kind === "chat" ? 0.74 : 0.82,
+    );
+    if (webpBlob) {
+      image = webpBlob;
+      contentType = "image/webp";
+    }
+  }
+  if (!image) {
+    image = await encodeCanvas(
+      canvas,
       "image/jpeg",
       kind === "chat" ? 0.76 : 0.84,
-    ),
-  );
-  const sendUpload = async (forceRefresh = false) => {
+    );
+    contentType = "image/jpeg";
+  }
+  if (!image) throw new Error("No se pudo preparar la imagen.");
+  const sendUpload = async (
+    blob: Blob,
+    mime: "image/webp" | "image/jpeg",
+    forceRefresh = false,
+  ) => {
     const headers: Record<string, string> = {
       ...(await authHeaders(forceRefresh)),
-      "Content-Type": "image/jpeg",
+      "Content-Type": mime,
     };
     if (resourceId) headers["X-Resource-Id"] = resourceId;
     return fetch(`/api/media/${kind}`, {
       method: "POST",
       headers,
-      body: image,
+      body: blob,
     });
   };
-  let response = await sendUpload(false);
+  let response = await sendUpload(image, contentType, false);
   if (response.status === 401) {
-    response = await sendUpload(true);
+    response = await sendUpload(image, contentType, true);
+  }
+  if (response.status === 415 && contentType === "image/webp") {
+    workerAcceptsWebp = false;
+    const jpegBlob = await encodeCanvas(
+      canvas,
+      "image/jpeg",
+      kind === "chat" ? 0.76 : 0.84,
+    );
+    if (!jpegBlob) throw new Error("No se pudo preparar la imagen.");
+    response = await sendUpload(jpegBlob, "image/jpeg", false);
+    if (response.status === 401) {
+      response = await sendUpload(jpegBlob, "image/jpeg", true);
+    }
   }
   const data = await response.json();
   if (!response.ok || !data.path || !data.url)

@@ -1,7 +1,7 @@
 import type { Product, Store } from "./types";
 export const storeSelect =
   "id,owner_id,name,category,description,city,payment_recipient_verified,rating,total_reviews,total_sales,currency_code,logo_url,banner_url,brand_primary_color,brand_accent_color,brand_emphasis_color,banner_position_y,logo_position_x,logo_position_y,public_status,business_mode,physical_address,latitude,longitude,instagram_url,facebook_url,tiktok_url,whatsapp_url,website_url,country_code,shipping_scope,shipping_countries,accepted_payment_methods,store_discount_percent,store_discount_kind";
-export const productSelect = `id,title,description,price,category,condition,stock,is_visible,moderation_status,is_unique_item,available_colors,tags,shipping_cost,allows_national_shipping,discount_percent,discount_kind,rating,total_reviews,total_sales,stores!products_store_id_fkey(${storeSelect}),product_images(url,position,is_primary),product_variants(id,name,description,price,stock,available_colors,image_url,is_active,position)`;
+export const productSelect = `id,title,description,price,category,condition,stock,is_visible,moderation_status,is_unique_item,available_colors,tags,shipping_cost,allows_national_shipping,discount_percent,discount_kind,rating,total_reviews,total_sales,stores!products_store_id_fkey(${storeSelect}),product_images(url,position,is_primary),product_variants(id,name,description,price,stock,available_colors,image_url,image_urls,is_active,position)`;
 export function mapStore(s: Record<string, unknown>): Store {
   return {
     id: String(s.id),
@@ -82,21 +82,34 @@ export function mapProduct(row: Record<string, unknown>): Product {
       stock: number;
       available_colors: string[];
       image_url: string;
+      image_urls?: string[] | null;
       is_active: boolean;
       position: number;
     }[]) || []
   )
     .filter((v) => v.is_active)
     .sort((a, b) => a.position - b.position)
-    .map((v) => ({
-      id: v.id,
-      name: v.name,
-      price: Number(v.price),
-      stock: v.stock,
-      colors: v.available_colors || [],
-      image: v.image_url,
-      description: v.description,
-    }));
+    .map((v) => {
+      const fromArray = Array.isArray(v.image_urls)
+        ? v.image_urls.map((u) => String(u || "").trim()).filter(Boolean)
+        : [];
+      const fallback = String(v.image_url || "").trim();
+      const resolvedImages = fromArray.length
+        ? [...new Set(fromArray)]
+        : fallback
+          ? [fallback]
+          : [];
+      return {
+        id: v.id,
+        name: v.name,
+        price: Number(v.price),
+        stock: v.stock,
+        colors: v.available_colors || [],
+        image: resolvedImages[0],
+        images: resolvedImages,
+        description: v.description,
+      };
+    });
   return {
     id: String(row.id),
     title: String(row.title),

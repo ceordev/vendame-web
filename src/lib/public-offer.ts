@@ -10,6 +10,7 @@ export type PublicPlan = {
   product_limit: number;
   variant_limit: number;
   image_limit: number;
+  variant_image_limit?: number;
   currency: string;
   can_checkout: boolean;
   international_price: number | null;
@@ -26,6 +27,7 @@ export type FreeLimits = {
   product_limit: number;
   variant_limit: number;
   image_limit: number;
+  variant_image_limit?: number;
 };
 export type PublicOffer = {
   plans: PublicPlan[];

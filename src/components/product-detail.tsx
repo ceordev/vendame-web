@@ -1,7 +1,7 @@
 "use client";
 import { Tooltip } from "./tooltip";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Heart,
@@ -12,6 +12,7 @@ import {
   MessageCircle,
   Store,
   MapPin,
+  ChevronLeft,
   ChevronRight,
   Share2,
   BadgeCheck,
@@ -61,6 +62,8 @@ export function ProductDetail({
   const initialQtyParam = Number(searchParams.get("qty") || "1");
   const wantsCheckout = searchParams.get("checkout") === "1";
   const [image, setImage] = useState(0);
+  const [zooming, setZooming] = useState(false);
+  const zoomFrameRef = useRef<HTMLDivElement>(null);
   const [variantId, setVariantId] = useState(() =>
     p.variants.some((v) => v.id === initialVariantParam)
       ? initialVariantParam
@@ -79,6 +82,62 @@ export function ProductDetail({
   const stock = variant?.stock ?? p.stock;
   const colors = variant?.colors.length ? variant.colors : p.colors;
   const isOwner = !!user && p.store.ownerId === user.id;
+
+  const gallerySlides = useMemo(() => {
+    const slides: {
+      src: string;
+      variantId: string | null;
+      variantName: string | null;
+    }[] = [];
+    const indexBySrc = new Map<string, number>();
+    for (const src of p.images) {
+      if (!src || indexBySrc.has(src)) continue;
+      indexBySrc.set(src, slides.length);
+      slides.push({ src, variantId: null, variantName: null });
+    }
+    for (const v of p.variants) {
+      const vImages = v.images?.length ? v.images : v.image ? [v.image] : [];
+      for (const src of vImages) {
+        if (!src) continue;
+        const existingIdx = indexBySrc.get(src);
+        if (existingIdx !== undefined) {
+          if (!slides[existingIdx].variantId) {
+            slides[existingIdx].variantId = v.id;
+            slides[existingIdx].variantName = v.name;
+          }
+        } else {
+          indexBySrc.set(src, slides.length);
+          slides.push({ src, variantId: v.id, variantName: v.name });
+        }
+      }
+    }
+    return slides;
+  }, [p.images, p.variants]);
+
+  const safeImageIndex =
+    gallerySlides.length > 0 ? Math.min(image, gallerySlides.length - 1) : 0;
+  const activeSlide = gallerySlides[safeImageIndex];
+
+  function selectSlide(index: number) {
+    if (!gallerySlides.length) return;
+    setZooming(false);
+    const bounded = (index + gallerySlides.length) % gallerySlides.length;
+    setImage(bounded);
+    const slide = gallerySlides[bounded];
+    if (slide?.variantId && slide.variantId !== variantId) {
+      const targetVariant = p.variants.find((v) => v.id === slide.variantId);
+      setVariantId(slide.variantId);
+      setQuantity(1);
+      if (
+        targetVariant &&
+        color &&
+        targetVariant.colors.length > 0 &&
+        !targetVariant.colors.includes(color)
+      ) {
+        setColor("");
+      }
+    }
+  }
   useEffect(() => {
     if (
       !wantsCheckout ||
@@ -209,6 +268,25 @@ export function ProductDetail({
       setBusy(false);
     }
   }
+  function handleZoomMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType !== "mouse" || !activeSlide?.src) return;
+    if ((e.target as HTMLElement | null)?.closest(".detail-gallery-nav")) {
+      if (zooming) setZooming(false);
+      return;
+    }
+    const frame = zoomFrameRef.current;
+    if (!frame) return;
+    const rect = frame.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+    frame.style.setProperty("--zoom-x", `${x.toFixed(2)}%`);
+    frame.style.setProperty("--zoom-y", `${y.toFixed(2)}%`);
+    if (!zooming) setZooming(true);
+  }
+  function handleZoomLeave() {
+    if (zooming) setZooming(false);
+  }
   return (
     <div className="container page-shell">
       <div className="breadcrumbs">
@@ -225,22 +303,66 @@ export function ProductDetail({
         style={brandStyle}
       >
         <div>
-          <div className="detail-main-image">
+          <div
+            ref={zoomFrameRef}
+            className={`detail-main-image${activeSlide?.src ? " can-zoom" : ""}${zooming ? " is-zooming" : ""}`}
+            onPointerEnter={handleZoomMove}
+            onPointerMove={handleZoomMove}
+            onPointerLeave={handleZoomLeave}
+          >
             <ProductImage
-              src={variant?.image || p.images[image]}
-              alt={p.title}
+              src={activeSlide?.src}
+              alt={
+                activeSlide?.variantName
+                  ? `${p.title} · ${activeSlide.variantName}`
+                  : p.title
+              }
             />
-          </div>
-          {p.images.length > 1 && (
-            <div className="detail-thumbs">
-              {p.images.map((src, i) => (
+            {gallerySlides.length > 1 && (
+              <>
                 <button
-                  key={src}
-                  className={i === image ? "active" : ""}
-                  aria-label={`Ver foto ${i + 1}`}
-                  onClick={() => setImage(i)}
+                  type="button"
+                  className="detail-gallery-nav is-prev"
+                  aria-label="Foto anterior"
+                  onClick={() => selectSlide(safeImageIndex - 1)}
                 >
-                  <img src={src} alt="" />
+                  <ChevronLeft size={20} />
+                </button>
+                <button
+                  type="button"
+                  className="detail-gallery-nav is-next"
+                  aria-label="Foto siguiente"
+                  onClick={() => selectSlide(safeImageIndex + 1)}
+                >
+                  <ChevronRight size={20} />
+                </button>
+                <span className="detail-gallery-counter" aria-hidden="true">
+                  {safeImageIndex + 1} / {gallerySlides.length}
+                </span>
+              </>
+            )}
+          </div>
+          {gallerySlides.length > 1 && (
+            <div className="detail-thumbs" role="list" aria-label="Galería de fotos">
+              {gallerySlides.map((slide, i) => (
+                <button
+                  type="button"
+                  key={`${slide.src}-${i}`}
+                  className={i === safeImageIndex ? "active" : ""}
+                  aria-label={
+                    slide.variantName
+                      ? `Ver foto de variante ${slide.variantName}`
+                      : `Ver foto ${i + 1}`
+                  }
+                  aria-pressed={i === safeImageIndex}
+                  onClick={() => selectSlide(i)}
+                >
+                  <img src={slide.src} alt="" />
+                  {slide.variantName && (
+                    <span className="detail-thumb-variant-tag">
+                      {slide.variantName}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -306,9 +428,16 @@ export function ProductDetail({
                   aria-label="Elige una variante"
                   value={variantId}
                   onChange={(e) => {
-                    setVariantId(e.target.value);
+                    const nextId = e.target.value;
+                    setVariantId(nextId);
                     setQuantity(1);
                     setColor("");
+                    if (nextId) {
+                      const slideIdx = gallerySlides.findIndex(
+                        (s) => s.variantId === nextId,
+                      );
+                      if (slideIdx >= 0) setImage(slideIdx);
+                    }
                   }}
                 >
                   <option value="">Selecciona una opción</option>

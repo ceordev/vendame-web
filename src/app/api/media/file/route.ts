@@ -22,16 +22,19 @@ export async function GET(request: Request) {
       )
     )
       return new Response(null, { status: 400 });
+    const isPublicAsset = url.pathname.startsWith("/v1/public/");
     const response = await fetchWithoutRedirects(url, {
       headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(15000),
-      cache: "no-store",
+      cache: isPublicAsset ? "force-cache" : "no-store",
     });
     if (!response.ok) return new Response(null, { status: response.status });
     return new Response(response.body, {
       headers: {
         "Content-Type": response.headers.get("content-type") || "image/jpeg",
-        "Cache-Control": "private, no-store",
+        "Cache-Control": isPublicAsset
+          ? "public, max-age=31536000, immutable"
+          : "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
     });

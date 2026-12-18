@@ -57,10 +57,14 @@ async function forward(
         return Response.json({ error: "Falta el archivo." }, { status: 400 });
       endpoint.searchParams.set("path", path);
     } else {
-      if (request.headers.get("content-type") !== "image/jpeg")
+      const incomingType = (request.headers.get("content-type") || "")
+        .split(";")[0]
+        .trim()
+        .toLowerCase();
+      if (incomingType !== "image/jpeg" && incomingType !== "image/webp")
         return Response.json({ error: "Formato no válido." }, { status: 415 });
       body = await readLimitedBody(request, 20 * 1024 * 1024);
-      headers["Content-Type"] = "image/jpeg";
+      headers["Content-Type"] = incomingType;
       const resource = request.headers.get("x-resource-id");
       if (resource) headers["X-Resource-Id"] = resource;
     }
