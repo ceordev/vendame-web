@@ -12,18 +12,24 @@ import {
   ShieldCheck,
   Sparkles,
   RefreshCw,
+  Download,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { useShop } from "./providers";
 import { money } from "@/lib/types";
 import { usePublicOffer } from "./public-offer-provider";
-import { ProPlanPrices, ProWorkspaceHero } from "./pro-workspace-hero";
+import { ProPlanPrices } from "./pro-workspace-hero";
+import { ProMarketSelector } from "./pro-market-selector";
+import { ProSalesContact } from "./pro-sales-contact";
+import { Dialog } from "./dialog";
+import type { PublicPlan } from "@/lib/public-offer";
 
 type Payment = {
   id: string;
   status: string;
   environment: string;
   amount: number;
+  interval_months?: number;
   qr_image?: string;
   expires_at: string;
   voucher_id?: string;
@@ -123,7 +129,6 @@ export function ProSubscription({
     error: plansError,
     refresh: refreshPlans,
     market,
-    setMarket,
   } = usePublicOffer();
   const { user, ready } = useShop();
   const international = market === "international";
@@ -132,8 +137,11 @@ export function ProSubscription({
     [overview, setOverview] = useState<SubscriptionOverview | null>(null);
   const [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
+    [creating, setCreating] = useState(false),
     [error, setError] = useState(""),
-    [billing, setBilling] = useState<"monthly" | "annual">(initialBilling);
+    [billing, setBilling] = useState<"monthly" | "annual">(initialBilling),
+    [qrModalOpen, setQrModalOpen] = useState(false),
+    [salesPlan, setSalesPlan] = useState<PublicPlan | null>(null);
   const lock = useRef(false),
     generation = useRef(0);
 
@@ -187,16 +195,17 @@ export function ProSubscription({
         return;
       lock.current = true;
       setBusy(true);
+      if (action === "create") setCreating(true);
       setError("");
       const version = generation.current;
       try {
         const { data, error } = await getSupabase()!.functions.invoke(
-          "bnb-subscription",
+          "mesadepagos-subscription",
           { body: { action, ...body } },
         );
         if (error) {
           let message =
-            "No se pudo consultar BNB. Vuelve a verificar el estado antes de generar otro QR.";
+            "No se pudo consultar el pago por QR. Vuelve a verificar el estado antes de generar otro QR.";
           try {
             const detail = await error.context?.json();
             if (detail?.error) message = detail.error;
@@ -206,6 +215,9 @@ export function ProSubscription({
         if (!data?.payment) throw new Error("El servicio no devolvió el pago.");
         if (version !== generation.current) return;
         setPayment(data.payment);
+        if (action === "create") {
+          setQrModalOpen(true);
+        }
         if (data.payment.status === "paid") {
           const [offerRes, overviewRes] = await Promise.all([
             getSupabase()!.rpc("get_my_pro_offer"),
@@ -230,7 +242,10 @@ export function ProSubscription({
         }
       } finally {
         lock.current = false;
-        if (version === generation.current) setBusy(false);
+        if (version === generation.current) {
+          setBusy(false);
+          setCreating(false);
+        }
       }
     },
     [user, international],
@@ -247,11 +262,7 @@ export function ProSubscription({
     !!payment && ["initializing", "pending"].includes(payment.status);
 
   useEffect(() => {
-    if (waiting) setMarket("BO");
-  }, [waiting, setMarket]);
-
-  useEffect(() => {
-    if (!waiting || !payment) return;
+    if (!qrModalOpen || !waiting || !payment) return;
     const check = () => {
       if (document.visibilityState === "visible")
         void call("check", { payment_id: payment.id });
@@ -268,24 +279,14 @@ export function ProSubscription({
   const hasProHistory =
     subState === "active" || subState === "grace" || subState === "expired";
 
+  const availablePlans: PublicPlan[] = publicOffer?.plans?.length
+    ? planId
+      ? publicOffer.plans.filter((p) => p.id === planId)
+      : publicOffer.plans
+    : [];
+
   return (
     <div className="container page-shell">
-      {!hasProHistory && (
-        <ProWorkspaceHero
-          title="Más espacio para crecer"
-          description="Amplía tu catálogo y gestiona tu negocio con herramientas profesionales. Una misma suscripción para tu tienda en la web y en la app."
-          planId={effectivePlan?.id}
-          currencyLocked={loading || busy || waiting}
-        >
-          <Link
-            href={workspace ? "/mi-tienda/pro" : "/pro/herramientas"}
-            className="button outlined"
-          >
-            Abrir herramientas Pro
-          </Link>
-        </ProWorkspaceHero>
-      )}
-
       {!ready || loading || (user && plansLoading) ? (
         <p role="status">Cargando información de tu suscripción…</p>
       ) : !user ? (
@@ -337,7 +338,9 @@ export function ProSubscription({
                       ) : subState === "grace" ? (
                         <>
                           <TriangleAlert size={14} aria-hidden="true" />
-                          Periodo de gracia · {overview.grace_days_remaining}{" "}
+                          Periodo de gracia · {
+                            overview.grace_days_remaining
+                          }{" "}
                           {overview.grace_days_remaining === 1 ? "día" : "días"}{" "}
                           para renovar
                         </>
@@ -446,214 +449,608 @@ export function ProSubscription({
           )}
 
           {effectivePlan ? (
-            <section
-              className="content-card form-stack sub-renewal-card"
-              style={
-                hasProHistory ? undefined : { maxWidth: 720, margin: "0 auto" }
-              }
-            >
-              <div className="sub-renewal-head">
-                <div>
-                  <h2>
-                    {subState === "active"
-                      ? "Renovar o extender tu suscripción"
-                      : subState === "grace"
-                        ? "Renueva ahora para no perder tus beneficios"
-                        : subState === "expired"
-                          ? `Reactivar ${effectivePlan.name}`
-                          : effectivePlan.name}
-                  </h2>
-                  <p className="field-hint">
-                    {billing === "annual" && regionalPlan?.annual_enabled
-                      ? "Plan anual: pagas 11 meses al precio vigente (incluyendo promos activas) y recibes 12 meses completos."
-                      : subState === "active"
-                        ? "Cada pago confirmado suma 1 mes completo conservando todos los días que ya tienes vigentes."
-                        : "Pago único en bolivianos por QR BNB. Se activa automáticamente al confirmarse."}
-                  </p>
-                </div>
-                <div className="sub-renewal-pricing">
-                  {regionalPlan?.annual_enabled &&
-                    regionalPlan.interval_months === 1 && (
-                      <div
-                        className="billing-cycle-toggle"
-                        role="group"
-                        aria-label="Frecuencia de pago"
-                      >
-                        <button
-                          type="button"
-                          className={billing === "monthly" ? "is-active" : ""}
-                          onClick={() => setBilling("monthly")}
-                        >
-                          Mensual
-                        </button>
-                        <button
-                          type="button"
-                          className={billing === "annual" ? "is-active" : ""}
-                          onClick={() => setBilling("annual")}
-                        >
-                          Anual · Ahorra 1 mes
-                        </button>
-                      </div>
-                    )}
-                  {regionalPlan ? (
-                    <ProPlanPrices
-                      plan={{ ...regionalPlan, price: effectivePlan.price }}
-                      international={international}
-                      billing={billing}
-                    />
-                  ) : (
-                    <p className="sub-renewal-price">
-                      {international
-                        ? "Consulta con ventas"
-                        : money(effectivePlan.price)}{" "}
-                      <small>/ mes</small>
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {!hasProHistory &&
-                !waiting &&
-                payment?.status !== "paid" &&
-                payment?.status !== "review" && (
-                  <>
-                    <ul>
-                      <li>
-                        Hasta {effectivePlan.product_limit} productos activos,{" "}
-                        {regionalPlan?.variant_limit ?? 4} variantes y{" "}
-                        {regionalPlan?.image_limit ?? 5} imágenes por producto
-                      </li>
-                      <li>Logo, banner, colores e identidad comercial</li>
-                      <li>Ubicaciones y puntos de recojo</li>
-                      <li>Analítica de ventas y productos</li>
-                      <li>Soporte prioritario y margen de 10 días al renovar</li>
-                    </ul>
-                  </>
-                )}
-
-              {!offer?.can_subscribe && (
-                <p>
-                  Necesitas una tienda habilitada.{" "}
-                  <Link href="/mi-tienda" className="text-link">
-                    Ir a mi tienda
-                  </Link>
-                </p>
-              )}
-
-              {payment?.status === "paid" && !hasProHistory && (
-                <div className="sub-paid-notice" role="status">
-                  <CheckCircle2 size={18} aria-hidden="true" />
-                  <div>
-                    <strong>Pago confirmado · Pro activo</strong>
-                    <span>
-                      Comprobante BNB: {payment.voucher_id} · Periodo:{" "}
-                      {dateShort(payment.period_start)} a{" "}
-                      {dateShort(payment.period_end)}
+            <>
+              {!hasProHistory ? (
+                <section className="sub-pro-upgrade">
+                  <div className="sub-pro-upgrade-head">
+                    <span className="sub-status-badge is-active">
+                      <Crown size={14} aria-hidden="true" />
+                      Planes Véndame Pro
                     </span>
+                    <h1>Elige el plan ideal para tu tienda</h1>
+                    <p className="sub-pro-upgrade-sub">
+                      En <strong>Bolivia</strong> se paga en bolivianos (
+                      <strong>Bs</strong>) por QR con activación inmediata. Para{" "}
+                      <strong>otros países</strong> se cotiza en dólares (
+                      <strong>USD</strong>) con nuestro equipo de ventas.
+                    </p>
+                    <div className="sub-controls-bar">
+                      {regionalPlan?.annual_enabled &&
+                        regionalPlan.interval_months === 1 && (
+                          <div
+                            className="billing-cycle-toggle"
+                            role="group"
+                            aria-label="Frecuencia de pago"
+                          >
+                            <button
+                              type="button"
+                              className={
+                                billing === "monthly" ? "is-active" : ""
+                              }
+                              onClick={() => setBilling("monthly")}
+                            >
+                              Mensual
+                            </button>
+                            <button
+                              type="button"
+                              className={
+                                billing === "annual" ? "is-active" : ""
+                              }
+                              onClick={() => setBilling("annual")}
+                            >
+                              Anual · Ahorra 1 mes
+                            </button>
+                          </div>
+                        )}
+                      <ProMarketSelector disabled={loading || busy} />
+                    </div>
                   </div>
-                </div>
-              )}
 
-              {payment?.status === "review" ? (
-                <p role="status" className="form-status">
-                  Solicitud recibida. Consulta aquí el estado de tu membresía.
-                </p>
-              ) : waiting && payment ? (
-                <section
-                  aria-label="Pago por QR"
-                  className="sub-qr-checkout-box"
-                >
-                  <h3>Escanea para pagar {money(payment.amount)}</h3>
-                  {payment.qr_image ? (
-                    <>
-                      <img
-                        alt="QR BNB para pagar la suscripción Pro"
-                        src={`data:image/png;base64,${payment.qr_image}`}
-                        width={260}
-                        height={260}
-                        className="sub-qr-image"
-                      />
-                      <a
-                        className="button outlined"
-                        download={`vendame-pro-${payment.id}.png`}
-                        href={`data:image/png;base64,${payment.qr_image}`}
-                      >
-                        Descargar QR
-                      </a>
-                    </>
-                  ) : (
-                    <p role="status">
-                      Estamos recuperando tu QR con BNB. No generes otro pago.
+                  {!offer?.can_subscribe && (
+                    <p style={{ textAlign: "center", margin: 0 }}>
+                      Necesitas una tienda habilitada para suscribirte.{" "}
+                      <Link href="/mi-tienda" className="text-link">
+                        Ir a mi tienda
+                      </Link>
                     </p>
                   )}
-                  <p>
-                    Vence: {dateFull(payment.expires_at)} (Bolivia). Paga el
-                    importe exacto desde tu aplicación bancaria.
-                  </p>
-                  <p className="field-hint">
-                    Esperando confirmación de BNB… Puedes salir y volver a
-                    consultar tu pago aquí.
-                  </p>
-                  <button
-                    className="button primary"
-                    disabled={busy}
-                    onClick={() =>
-                      void call("check", { payment_id: payment.id })
-                    }
-                  >
-                    {busy ? "Consultando…" : "Ya pagué · verificar"}
-                  </button>
+
+                  {payment?.status === "review" && (
+                    <p
+                      role="status"
+                      className="form-status"
+                      style={{ textAlign: "center", margin: 0 }}
+                    >
+                      Pago de prueba recibido (sandbox). No activa membresía
+                      real en producción.
+                    </p>
+                  )}
+
+                  <div className="sub-plans-grid">
+                    {(availablePlans.length > 0
+                      ? availablePlans
+                      : [
+                          {
+                            id: effectivePlan.id,
+                            name: effectivePlan.name,
+                            description: "",
+                            price: effectivePlan.price,
+                            base_price: null,
+                            currency: "BOB",
+                            discount_type: "none",
+                            discount_value: 0,
+                            interval_months: 1,
+                            product_limit: effectivePlan.product_limit,
+                            variant_limit: 4,
+                            image_limit: 5,
+                            promo_label: null,
+                            promo_duration_months: null,
+                            international_price: null,
+                            international_base_price: null,
+                            annual_enabled: false,
+                            annual_price: null,
+                            annual_base_price: null,
+                            annual_international_price: null,
+                            annual_international_base_price: null,
+                            can_checkout: true,
+                          } satisfies PublicPlan,
+                        ]
+                    ).map((planItem) => {
+                      const planIsAnnual =
+                        billing === "annual" &&
+                        planItem.annual_enabled &&
+                        planItem.annual_price !== null;
+                      const itemPrice = international
+                        ? planIsAnnual
+                          ? planItem.annual_international_price
+                          : planItem.international_price
+                        : planIsAnnual
+                          ? planItem.annual_price
+                          : planItem.price;
+                      const itemBase = international
+                        ? planIsAnnual
+                          ? planItem.annual_international_base_price
+                          : planItem.international_base_price
+                        : planIsAnnual
+                          ? planItem.annual_base_price
+                          : planItem.base_price &&
+                              planItem.base_price > planItem.price
+                            ? planItem.base_price
+                            : null;
+
+                      return (
+                        <article
+                          key={planItem.id}
+                          className="sub-plan-card is-featured"
+                        >
+                          <div className="sub-plan-card-head">
+                            {(planItem.promo_label || planIsAnnual) && (
+                              <div className="pro-promo-badges">
+                                {planItem.promo_label && (
+                                  <span className="pro-promo-badge">
+                                    {planItem.promo_label}
+                                    {!planIsAnnual &&
+                                    planItem.promo_duration_months
+                                      ? ` · por ${planItem.promo_duration_months} meses`
+                                      : ""}
+                                  </span>
+                                )}
+                                {planIsAnnual && (
+                                  <span className="pro-annual-save-badge">
+                                    Ahorras 1 mes
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            <h2>{planItem.name}</h2>
+                            {planItem.description && (
+                              <p className="field-hint" style={{ margin: 0 }}>
+                                {planItem.description}
+                              </p>
+                            )}
+
+                            <div
+                              className="sub-pro-price-value"
+                              style={{ marginTop: 6 }}
+                            >
+                              {itemBase !== null &&
+                                itemPrice !== null &&
+                                itemBase > itemPrice && (
+                                  <s className="pro-price-strike">
+                                    {money(
+                                      itemBase,
+                                      international ? "USD" : "BOB",
+                                    )}
+                                  </s>
+                                )}
+                              <strong>
+                                {itemPrice !== null
+                                  ? money(
+                                      itemPrice,
+                                      international ? "USD" : "BOB",
+                                    )
+                                  : "Consultar"}
+                              </strong>
+                              <span>
+                                {itemPrice !== null
+                                  ? planIsAnnual
+                                    ? "/ año (12 meses)"
+                                    : planItem.interval_months === 1
+                                      ? "/ mes"
+                                      : `/ ${planItem.interval_months} meses`
+                                  : "con ventas"}
+                              </span>
+                            </div>
+
+                            <ul className="sub-pro-features">
+                              <li>
+                                <CheckCircle2 size={16} aria-hidden="true" />
+                                <span>
+                                  Hasta{" "}
+                                  <strong>
+                                    {planItem.product_limit} productos
+                                  </strong>{" "}
+                                  activos, {planItem.variant_limit} variantes y{" "}
+                                  {planItem.image_limit} imágenes por producto
+                                </span>
+                              </li>
+                              <li>
+                                <CheckCircle2 size={16} aria-hidden="true" />
+                                <span>
+                                  Logo, banner, colores e identidad comercial
+                                </span>
+                              </li>
+                              <li>
+                                <CheckCircle2 size={16} aria-hidden="true" />
+                                <span>Ubicaciones y puntos de recojo</span>
+                              </li>
+                              <li>
+                                <CheckCircle2 size={16} aria-hidden="true" />
+                                <span>
+                                  Analítica de ventas y soporte prioritario
+                                </span>
+                              </li>
+                            </ul>
+                          </div>
+
+                          <div style={{ display: "grid", gap: 10 }}>
+                            {international || !planItem.can_checkout ? (
+                              <button
+                                type="button"
+                                className="button primary"
+                                style={{ width: "100%" }}
+                                onClick={() => setSalesPlan(planItem)}
+                              >
+                                Contactar con ventas (USD)
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="button primary"
+                                style={{ width: "100%" }}
+                                disabled={
+                                  busy ||
+                                  !offer?.can_subscribe ||
+                                  plansLoading ||
+                                  plansError
+                                }
+                                onClick={() =>
+                                  void call("create", {
+                                    plan_id: planItem.id,
+                                    billing,
+                                  })
+                                }
+                              >
+                                {creating
+                                  ? "Generando QR…"
+                                  : planIsAnnual
+                                    ? "Pagar plan anual por QR (Bs)"
+                                    : "Suscribirse por QR (Bs)"}
+                              </button>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+
+                  <div style={{ textAlign: "center" }}>
+                    <Link
+                      href={workspace ? "/mi-tienda/pro" : "/pro/herramientas"}
+                      className="text-link"
+                    >
+                      Explorar herramientas Pro →
+                    </Link>
+                  </div>
                 </section>
               ) : (
-                <div className="sub-renewal-footer">
-                  {payment &&
-                    ["expired", "failed"].includes(payment.status) && (
+                <section className="content-card form-stack sub-renewal-card">
+                  <div className="sub-renewal-head">
+                    <div>
+                      <h2>
+                        {subState === "active"
+                          ? "Renovar o extender tu suscripción"
+                          : subState === "grace"
+                            ? "Renueva ahora para no perder tus beneficios"
+                            : subState === "expired"
+                              ? `Reactivar ${effectivePlan.name}`
+                              : effectivePlan.name}
+                      </h2>
                       <p className="field-hint">
-                        El QR anterior venció o no pudo completarse. Puedes
-                        generar uno nuevo cuando gustes.
+                        {billing === "annual" && regionalPlan?.annual_enabled
+                          ? "Plan anual: pagas 11 meses al precio vigente (incluyendo promos activas) y recibes 12 meses completos."
+                          : subState === "active"
+                            ? "Cada pago confirmado suma 1 mes completo conservando todos los días que ya tienes vigentes."
+                            : "Pago único en bolivianos por QR. Se activa automáticamente al confirmarse."}
+                      </p>
+                    </div>
+                    <div className="sub-renewal-pricing">
+                      <ProMarketSelector currency disabled={loading || busy} />
+                      {regionalPlan?.annual_enabled &&
+                        regionalPlan.interval_months === 1 && (
+                          <div
+                            className="billing-cycle-toggle"
+                            role="group"
+                            aria-label="Frecuencia de pago"
+                          >
+                            <button
+                              type="button"
+                              className={
+                                billing === "monthly" ? "is-active" : ""
+                              }
+                              onClick={() => setBilling("monthly")}
+                            >
+                              Mensual
+                            </button>
+                            <button
+                              type="button"
+                              className={
+                                billing === "annual" ? "is-active" : ""
+                              }
+                              onClick={() => setBilling("annual")}
+                            >
+                              Anual · Ahorra 1 mes
+                            </button>
+                          </div>
+                        )}
+                      {regionalPlan ? (
+                        <ProPlanPrices
+                          plan={{ ...regionalPlan, price: effectivePlan.price }}
+                          international={international}
+                          billing={billing}
+                        />
+                      ) : (
+                        <p className="sub-renewal-price">
+                          {international
+                            ? "Consulta con ventas"
+                            : money(effectivePlan.price)}{" "}
+                          <small>/ mes</small>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {!hasProHistory &&
+                    !waiting &&
+                    payment?.status !== "paid" &&
+                    payment?.status !== "review" && (
+                      <>
+                        <ul>
+                          <li>
+                            Hasta {effectivePlan.product_limit} productos
+                            activos, {regionalPlan?.variant_limit ?? 4}{" "}
+                            variantes y {regionalPlan?.image_limit ?? 5}{" "}
+                            imágenes por producto
+                          </li>
+                          <li>Logo, banner, colores e identidad comercial</li>
+                          <li>Ubicaciones y puntos de recojo</li>
+                          <li>Analítica de ventas y productos</li>
+                          <li>
+                            Soporte prioritario y margen de 10 días al renovar
+                          </li>
+                        </ul>
+                      </>
+                    )}
+
+                  {!offer?.can_subscribe && (
+                    <p>
+                      Necesitas una tienda habilitada.{" "}
+                      <Link href="/mi-tienda" className="text-link">
+                        Ir a mi tienda
+                      </Link>
+                    </p>
+                  )}
+
+                  {payment?.status === "paid" && !hasProHistory && (
+                    <div className="sub-paid-notice" role="status">
+                      <CheckCircle2 size={18} aria-hidden="true" />
+                      <div>
+                        <strong>Pago confirmado · Pro activo</strong>
+                        <span>
+                          Comprobante: {payment.voucher_id} · Periodo:{" "}
+                          {dateShort(payment.period_start)} a{" "}
+                          {dateShort(payment.period_end)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {payment?.status === "review" ? (
+                    <p role="status" className="form-status">
+                      Solicitud recibida. Consulta aquí el estado de tu
+                      membresía.
+                    </p>
+                  ) : (
+                    <div className="sub-renewal-footer">
+                      {payment &&
+                        ["expired", "failed"].includes(payment.status) && (
+                          <p className="field-hint">
+                            El QR anterior venció o no pudo completarse. Puedes
+                            generar uno nuevo cuando gustes.
+                          </p>
+                        )}
+                      {international ? (
+                        <button
+                          type="button"
+                          className="button primary"
+                          onClick={() =>
+                            regionalPlan && setSalesPlan(regionalPlan)
+                          }
+                        >
+                          Contactar con ventas
+                        </button>
+                      ) : (
+                        <button
+                          className={
+                            subState === "active"
+                              ? "button outlined"
+                              : "button primary"
+                          }
+                          disabled={
+                            busy ||
+                            !offer?.can_subscribe ||
+                            plansLoading ||
+                            plansError
+                          }
+                          onClick={() =>
+                            void call("create", {
+                              plan_id: effectivePlan.id,
+                              billing,
+                            })
+                          }
+                        >
+                          {creating
+                            ? "Generando QR…"
+                            : billing === "annual" &&
+                                regionalPlan?.annual_enabled
+                              ? "Pagar plan anual por QR"
+                              : subState === "active"
+                                ? "Extender un mes por QR"
+                                : subState === "grace"
+                                  ? "Renovar ahora por QR"
+                                  : subState === "expired"
+                                    ? "Reactivar Pro por QR"
+                                    : "Suscribirse · pagar por QR"}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              <Dialog
+                open={qrModalOpen && !!payment}
+                onClose={() => setQrModalOpen(false)}
+                title={
+                  payment?.status === "paid"
+                    ? "Pago confirmado"
+                    : `Pagar ${effectivePlan.name} · ${
+                        payment?.interval_months === 12
+                          ? "Anual (12 meses)"
+                          : "Mensual (1 mes)"
+                      }`
+                }
+                busy={busy}
+                style={{ maxWidth: 460 }}
+              >
+                {payment?.status === "paid" ? (
+                  <div
+                    className="form-stack"
+                    style={{ textAlign: "center", padding: "8px 0" }}
+                  >
+                    <CheckCircle2
+                      size={44}
+                      aria-hidden="true"
+                      style={{
+                        margin: "0 auto",
+                        color: "var(--success, #16a34a)",
+                      }}
+                    />
+                    <strong>¡Suscripción Véndame Pro activa!</strong>
+                    <p className="field-hint">
+                      Comprobante: {payment.voucher_id} · Periodo:{" "}
+                      {dateShort(payment.period_start)} a{" "}
+                      {dateShort(payment.period_end)}
+                    </p>
+                    <button
+                      type="button"
+                      className="button primary"
+                      onClick={() => setQrModalOpen(false)}
+                    >
+                      Continuar
+                    </button>
+                  </div>
+                ) : payment?.status === "review" ? (
+                  <div
+                    className="form-stack"
+                    style={{ textAlign: "center", padding: "8px 0" }}
+                  >
+                    <p role="status" className="form-status">
+                      Pago de prueba recibido (sandbox). No activa membresía
+                      real en producción.
+                    </p>
+                    <button
+                      type="button"
+                      className="button outlined"
+                      onClick={() => setQrModalOpen(false)}
+                    >
+                      Cerrar
+                    </button>
+                  </div>
+                ) : payment ? (
+                  <div
+                    className="sub-qr-checkout-box"
+                    style={{ border: "none", padding: 0, margin: 0 }}
+                  >
+                    <div style={{ textAlign: "center" }}>
+                      <p className="field-hint" style={{ marginBottom: 4 }}>
+                        Monto exacto a pagar
+                      </p>
+                      <h3 style={{ fontSize: "1.6rem", margin: 0 }}>
+                        {money(payment.amount)}
+                      </h3>
+                    </div>
+
+                    {payment.qr_image ? (
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          gap: 12,
+                          padding: 16,
+                          borderRadius: 16,
+                          background: "#ffffff",
+                          border: "1px solid var(--border, #e5e7eb)",
+                        }}
+                      >
+                        <img
+                          alt="QR para pagar la suscripción Pro"
+                          src={`data:image/png;base64,${payment.qr_image}`}
+                          width={240}
+                          height={240}
+                          className="sub-qr-image"
+                        />
+                        <a
+                          className="button outlined"
+                          download={`vendame-pro-${payment.id}.png`}
+                          href={`data:image/png;base64,${payment.qr_image}`}
+                        >
+                          <Download size={16} aria-hidden="true" />
+                          Descargar QR
+                        </a>
+                      </div>
+                    ) : (
+                      <p role="status">
+                        Estamos recuperando tu QR. No generes otro pago.
                       </p>
                     )}
-                  {international ||
-                  (billing === "annual" && regionalPlan?.annual_enabled) ? (
-                    <Link
-                      className="button primary"
-                      href={`/pro?contact=${effectivePlan.id}&billing=${billing}`}
+
+                    <p
+                      className="field-hint"
+                      style={{ textAlign: "center", margin: 0 }}
                     >
-                      {billing === "annual"
-                        ? "Solicitar plan anual (ahorra 1 mes)"
-                        : "Contactar con ventas"}
-                    </Link>
-                  ) : (
-                    <button
-                      className={
-                        subState === "active"
-                          ? "button outlined"
-                          : "button primary"
-                      }
-                      disabled={
-                        busy ||
-                        !offer?.can_subscribe ||
-                        plansLoading ||
-                        plansError
-                      }
-                      onClick={() =>
-                        void call("create", { plan_id: effectivePlan.id })
-                      }
+                      Escanea el código desde tu app bancaria.
+                      <br />
+                      Vence: {dateFull(payment.expires_at)} (Bolivia).
+                    </p>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 8,
+                        width: "100%",
+                      }}
                     >
-                      {busy
-                        ? "Generando QR…"
-                        : subState === "active"
-                          ? "Extender un mes por QR"
-                          : subState === "grace"
-                            ? "Renovar ahora por QR"
-                            : subState === "expired"
-                              ? "Reactivar Pro por QR"
-                              : "Suscribirse · pagar por QR"}
-                    </button>
-                  )}
-                </div>
+                      <button
+                        type="button"
+                        className="button primary"
+                        disabled={busy}
+                        onClick={() =>
+                          void call("check", { payment_id: payment.id })
+                        }
+                      >
+                        {busy ? "Consultando…" : "Ya pagué · verificar"}
+                      </button>
+                      <button
+                        type="button"
+                        className="button outlined"
+                        disabled={busy}
+                        onClick={() => setQrModalOpen(false)}
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </Dialog>
+
+              {salesPlan && (
+                <Dialog
+                  open={!!salesPlan}
+                  onClose={() => setSalesPlan(null)}
+                  title="Contactar con ventas"
+                  style={{ maxWidth: 520 }}
+                >
+                  <ProSalesContact
+                    plan={salesPlan}
+                    onClose={() => setSalesPlan(null)}
+                  />
+                </Dialog>
               )}
-            </section>
+            </>
           ) : (
             !error && <p>El plan Pro mensual no está disponible.</p>
           )}
