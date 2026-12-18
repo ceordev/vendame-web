@@ -13,6 +13,7 @@ import { getSupabase } from "@/lib/supabase";
 import { orderLabels } from "@/lib/orders";
 import { money } from "@/lib/types";
 import { Tooltip } from "./tooltip";
+import { useBuyerAlerts } from "@/lib/buyer-alerts";
 
 type RecentOrder = {
   id: string;
@@ -33,6 +34,7 @@ type UrgentSellerRequest = {
 
 export function ActivityBell({ seller = false }: { seller?: boolean }) {
   const { user, messageNotifications } = useShop();
+  const buyerAlerts = useBuyerAlerts(!seller ? user?.id : null);
   const [open, setOpen] = useState(false);
   const [orders, setOrders] = useState<RecentOrder[]>([]);
   const [urgentRequests, setUrgentRequests] = useState<UrgentSellerRequest[]>(
@@ -163,7 +165,7 @@ export function ActivityBell({ seller = false }: { seller?: boolean }) {
     : messageNotifications.counts.total;
   const badgeCount = seller
     ? urgentRequests.length + pendingShipCount + unread
-    : unread;
+    : unread + buyerAlerts.total;
 
   return (
     <div className="activity-bell-wrap" ref={wrapRef}>
@@ -198,6 +200,32 @@ export function ActivityBell({ seller = false }: { seller?: boolean }) {
               {seller ? "Ver ventas" : "Ver compras"}
             </Link>
           </div>
+
+          {!seller &&
+            buyerAlerts.awaitingPaymentItems.map((req) => {
+              const prod = Array.isArray(req.products)
+                ? req.products[0]?.title
+                : req.products?.title;
+              return (
+                <Link
+                  key={req.id}
+                  href={`/mensajes?conversacion=${encodeURIComponent(req.conversation_id)}`}
+                  className="activity-bell-item is-urgent-confirm"
+                  onClick={() => setOpen(false)}
+                >
+                  <span className="activity-bell-icon is-warn">
+                    <Clock size={15} />
+                  </span>
+                  <div>
+                    <strong>Orden confirmada · Pago pendiente</strong>
+                    <small>
+                      {prod || "Orden"} ·{" "}
+                      {money(req.total_amount, req.currency_code)}
+                    </small>
+                  </div>
+                </Link>
+              );
+            })}
 
           {seller &&
             urgentRequests.map((req) => {

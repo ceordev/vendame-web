@@ -381,7 +381,7 @@ export function StorefrontCatalog({
           </h2>
           <p>
             {preview
-              ? "Cuando tengas publicaciones aprobadas, aparecerán en tu catálogo público."
+              ? "Cada producto que publiques aparecerá de inmediato en tu catálogo público."
               : "Vuelve pronto para conocer sus novedades."}
           </p>
         </div>

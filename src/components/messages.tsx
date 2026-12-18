@@ -20,6 +20,7 @@ import {
   ShoppingBag,
   MoreVertical,
   RefreshCw,
+  Star,
   X,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
@@ -62,6 +63,8 @@ type Thread = {
   logoUrl?: string;
   logoPositionX?: number;
   logoPositionY?: number;
+  buyerRating?: number;
+  buyerReviews?: number;
 };
 type Message = {
   id: string;
@@ -470,7 +473,7 @@ export function Messages() {
         const { data, error: listError } = await db
           .from("conversations")
           .select(
-            "id,buyer_id,store_id,stores!conversations_store_id_fkey(id,owner_id,name,payment_recipient_name,payment_recipient_verified,logo_url,logo_position_x,logo_position_y,brand_primary_color,brand_accent_color,brand_emphasis_color),profiles!conversations_buyer_id_fkey(full_name)",
+            "id,buyer_id,store_id,stores!conversations_store_id_fkey(id,owner_id,name,payment_recipient_name,payment_recipient_verified,logo_url,logo_position_x,logo_position_y,brand_primary_color,brand_accent_color,brand_emphasis_color),profiles!conversations_buyer_id_fkey(full_name,rating,total_reviews)",
           )
           .in("id", ids);
         if (listError) throw listError;
@@ -496,7 +499,13 @@ export function Messages() {
               brand_emphasis_color?: string;
             },
           );
-          const buyer = first(row.profiles as unknown as { full_name: string });
+          const buyer = first(
+            row.profiles as unknown as {
+              full_name: string;
+              rating?: number | string | null;
+              total_reviews?: number | null;
+            },
+          );
           const publicName = identities?.find(
             (identity: { store_id: string }) =>
               identity.store_id === row.store_id,
@@ -519,6 +528,8 @@ export function Messages() {
             logoUrl: store?.logo_url,
             logoPositionX: Number(store?.logo_position_x || 0),
             logoPositionY: Number(store?.logo_position_y || 0),
+            buyerRating: Number(buyer?.rating || 0),
+            buyerReviews: Number(buyer?.total_reviews || 0),
             preview: (() => {
               const last = summaries.find((s) => s.id === row.id)?.last_message;
               return last?.message_type === "system_event"
@@ -1079,7 +1090,29 @@ export function Messages() {
                   </span>
                 )}
                 <div>
-                  <strong>{thread?.name || "Conversación"}</strong>
+                  <div className="chat-participant-title">
+                    <strong>{thread?.name || "Conversación"}</strong>
+                    {seller && thread && (
+                      thread.buyerReviews && thread.buyerReviews > 0 ? (
+                        <span
+                          className="chat-buyer-rating"
+                          title={`Calificación de comprador: ${(thread.buyerRating || 0).toFixed(1)} de 5 (${thread.buyerReviews} ${thread.buyerReviews === 1 ? "opinión" : "opiniones"})`}
+                          aria-label={`Calificación ${(thread.buyerRating || 0).toFixed(1)} de 5 basada en ${thread.buyerReviews} ${thread.buyerReviews === 1 ? "opinión" : "opiniones"}`}
+                        >
+                          <Star size={11} fill="currentColor" aria-hidden="true" />
+                          {(thread.buyerRating || 0).toFixed(1)}
+                          <em>({thread.buyerReviews})</em>
+                        </span>
+                      ) : (
+                        <span
+                          className="chat-buyer-rating is-new"
+                          title="Este comprador aún no tiene calificaciones"
+                        >
+                          Sin calificaciones
+                        </span>
+                      )
+                    )}
+                  </div>
                   <small>
                     {seller
                       ? "Comprador · Estás atendiendo como tienda"
@@ -1261,13 +1294,7 @@ export function Messages() {
                       evidenceUrls={
                         claimEvidence[String(message.event_data?.dispute_id)]
                       }
-                      orderBase={
-                        seller
-                          ? workspace
-                            ? "/mi-tienda/ventas"
-                            : "/ventas"
-                          : "/compras"
-                      }
+                      orderBase={seller ? "/mi-tienda/ventas" : "/compras"}
                     />
                     {message.event_type === "dispute_resolution_proposed" &&
                       (() => {
@@ -1372,7 +1399,7 @@ export function Messages() {
                       ))}
                       {message.system_order_id && (
                         <Link
-                          href={`${seller ? (workspace ? "/mi-tienda/ventas" : "/ventas") : "/compras"}/${message.system_order_id}`}
+                          href={`${seller ? "/mi-tienda/ventas" : "/compras"}/${message.system_order_id}`}
                           className="text-link"
                         >
                           Consultar pedido

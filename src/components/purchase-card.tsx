@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import {
   CheckCircle2,
   ChevronDown,
@@ -248,7 +247,6 @@ export function PurchaseCard({
   onUpdated: () => Promise<void>;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const workspace = usePathname().startsWith("/mi-tienda");
   const active = !["approved", "cancelled"].includes(r.status);
   const accepted = r.buyer_accepted_version === r.terms_version;
   const sellerConfirmed = Boolean(r.seller_confirmed_at);
@@ -493,7 +491,7 @@ export function PurchaseCard({
       {r.order_id ? (
         <Link
           className="button outlined"
-          href={`${seller ? (workspace ? "/mi-tienda/ventas" : "/ventas") : "/compras"}/${r.order_id}`}
+          href={`${seller ? "/mi-tienda/ventas" : "/compras"}/${r.order_id}`}
         >
           Ver pedido confirmado
         </Link>
@@ -727,7 +725,6 @@ export function OfferCard({
   recipientVerified?: boolean;
   onUpdated: () => Promise<void>;
 }) {
-  const workspace = usePathname().startsWith("/mi-tienda");
   async function rpc(name: string, params: Record<string, unknown>) {
     const { error } = await getSupabase()!.rpc(name, params);
     if (error)
@@ -862,7 +859,7 @@ export function OfferCard({
       {offer.accepted_order_id && (
         <Link
           className="text-link"
-          href={`${seller ? (workspace ? "/mi-tienda/ventas" : "/ventas") : "/compras"}/${offer.accepted_order_id}`}
+          href={`${seller ? "/mi-tienda/ventas" : "/compras"}/${offer.accepted_order_id}`}
         >
           Ver pedido
         </Link>

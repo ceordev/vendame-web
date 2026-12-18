@@ -24,6 +24,7 @@ import { OrderReview } from "./order-review";
 import { ProductItemReview } from "./product-item-review";
 import { orderEventSelect, type OrderEvent } from "@/lib/order-events";
 import { buildDisputeReason, disputeReasonOptions } from "@/lib/disputes";
+import { markBuyerOrdersSeen } from "@/lib/buyer-alerts";
 export function OrderDetail({ id }: { id: string }) {
   const { user, ready, notice } = useShop();
   const router = useRouter();
@@ -123,6 +124,11 @@ export function OrderDetail({ id }: { id: string }) {
     if (user) void load();
     else if (ready) setLoading(false);
   }, [user, ready, load]);
+  useEffect(() => {
+    if (user && order && order.buyer_id === user.id) {
+      markBuyerOrdersSeen(user.id);
+    }
+  }, [user, order]);
   async function rpc(name: string, params: Record<string, unknown>) {
     const { data, error } = await getSupabase()!.rpc(name, params);
     if (error)

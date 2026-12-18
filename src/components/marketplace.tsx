@@ -484,7 +484,7 @@ function CatalogView({
               </h3>
               <p>
                 {!query && category === "Todos"
-                  ? "Las publicaciones aparecerán cuando las tiendas las publiquen y sean aprobadas."
+                  ? "Aún no hay productos disponibles aquí. Las tiendas publican libremente en su propio catálogo y en la tienda general destacamos los mejor puntuados."
                   : "Prueba otra ciudad, categoría o un precio diferente."}
               </p>
               {hasFilters ? (

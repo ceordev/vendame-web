@@ -19,6 +19,7 @@ import { useShop } from "./providers";
 import { getSupabase } from "@/lib/supabase";
 import { countries, type RegistrationCountry } from "@/lib/registration";
 import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
+import { useBuyerAlerts } from "@/lib/buyer-alerts";
 
 type PersonalProfile = {
   full_name: string;
@@ -31,6 +32,7 @@ type PersonalProfile = {
 export function Profile() {
   const { user, hasStore, favorites, cart, messageNotifications, notice } =
     useShop();
+  const buyerAlerts = useBuyerAlerts(user?.id);
   const country = Object.hasOwn(
     countries,
     String(user?.user_metadata?.country_code),
@@ -163,9 +165,18 @@ export function Profile() {
             <Link href="/compras" className="account-tile">
               <span className="account-tile-icon tile-purple">
                 <Package size={21} />
+                {buyerAlerts.total > 0 && (
+                  <b>{buyerAlerts.total > 99 ? "99+" : buyerAlerts.total}</b>
+                )}
               </span>
               <strong>Mis compras</strong>
-              <small>Pedidos y seguimiento</small>
+              <small>
+                {buyerAlerts.awaitingPayment > 0
+                  ? `${buyerAlerts.awaitingPayment} ${buyerAlerts.awaitingPayment === 1 ? "pago pendiente" : "pagos pendientes"}`
+                  : buyerAlerts.updatedOrders > 0
+                    ? `${buyerAlerts.updatedOrders} ${buyerAlerts.updatedOrders === 1 ? "pedido actualizado" : "pedidos actualizados"}`
+                    : "Pedidos y seguimiento"}
+              </small>
             </Link>
             <Link href="/favoritos" className="account-tile">
               <span className="account-tile-icon tile-rose">

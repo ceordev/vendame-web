@@ -27,7 +27,7 @@ const faqs = [
   ],
   [
     "¿Por qué no veo productos en una categoría?",
-    "Solo mostramos publicaciones reales, visibles y aprobadas. Si no hay resultados, prueba otros filtros o vuelve más adelante. No se sustituyen publicaciones con productos de ejemplo.",
+    "Las tiendas son libres de publicar sus productos en su propio espacio; en la tienda general destacamos las publicaciones reales mejor puntuadas. Si no hay resultados, prueba otros filtros o vuelve más adelante. No se sustituyen publicaciones con productos de ejemplo.",
   ],
   [
     "¿Cómo recupero mi contraseña?",

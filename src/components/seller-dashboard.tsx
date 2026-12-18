@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -17,6 +17,7 @@ import {
   MapPin,
   Palette,
   QrCode,
+  Search,
   Truck,
   TriangleAlert,
 } from "lucide-react";
@@ -65,6 +66,40 @@ export function SellerDashboard({
   const [editing, setEditing] = useState<
     (typeof products)[number] | null | undefined
   >(startNew ? null : undefined);
+  const [stockFilter, setStockFilter] = useState<"all" | "ok" | "low" | "out">("all");
+  const [productQuery, setProductQuery] = useState("");
+  useEffect(() => {
+    if (section !== "products" || typeof window === "undefined") return;
+    const param = new URLSearchParams(window.location.search).get("stock");
+    if (param === "low" || param === "out" || param === "ok") {
+      setStockFilter(param);
+    }
+  }, [section]);
+  const inventoryStats = useMemo(() => {
+    const acc = { all: products.length, ok: 0, low: 0, out: 0 };
+    for (const p of products) {
+      const qty = p.variants?.length
+        ? p.variants.reduce((sum, v) => sum + Number(v.stock || 0), 0)
+        : Number(p.stock || 0);
+      if (qty <= 0) acc.out += 1;
+      else if (qty <= 3) acc.low += 1;
+      else acc.ok += 1;
+    }
+    return acc;
+  }, [products]);
+  const filteredProducts = useMemo(() => {
+    const q = productQuery.trim().toLowerCase();
+    return products.filter((p) => {
+      const qty = p.variants?.length
+        ? p.variants.reduce((sum, v) => sum + Number(v.stock || 0), 0)
+        : Number(p.stock || 0);
+      if (stockFilter === "out" && qty > 0) return false;
+      if (stockFilter === "low" && (qty <= 0 || qty > 3)) return false;
+      if (stockFilter === "ok" && qty <= 3) return false;
+      if (q && !(p.title || "").toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [products, stockFilter, productQuery]);
   const [busy, setBusy] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -975,42 +1010,148 @@ export function SellerDashboard({
                       <h2>Empieza con tu primer producto</h2>
                       <p>
                         Añade fotografías, precio, variantes e inventario. Los
-                        productos activos se publican automáticamente cuando tu
-                        tienda está habilitada.
+                        productos activos se publican automáticamente en tu
+                        tienda.
                       </p>
                     </div>
                   ) : (
-                    <div className="inventory-list">
-                      {products.map((p) => (
-                        <article className="inventory-row" key={p.id}>
-                          <ProductImage src={p.images[0]} alt={p.title} />
-                          <div>
-                            <h3>{p.title}</h3>
-                            <p>
-                              {money(p.price, store.currency_code)} · {p.stock}{" "}
-                              disponibles
-                            </p>
-                            <span
-                              className={`publication-status status-${p.moderation}`}
+                    <>
+                      <div className="orders-toolbar inventory-toolbar">
+                        <div
+                          className="orders-filter-tabs"
+                          role="tablist"
+                          aria-label="Filtrar productos por stock"
+                        >
+                          {(
+                            [
+                              ["all", "Todos", inventoryStats.all, false],
+                              ["ok", "En stock", inventoryStats.ok, false],
+                              [
+                                "low",
+                                "Stock bajo (≤ 3)",
+                                inventoryStats.low,
+                                inventoryStats.low > 0,
+                              ],
+                              [
+                                "out",
+                                "Agotados",
+                                inventoryStats.out,
+                                inventoryStats.out > 0,
+                              ],
+                            ] as const
+                          ).map(([key, label, count, alert]) => (
+                            <button
+                              key={key}
+                              type="button"
+                              role="tab"
+                              aria-selected={stockFilter === key}
+                              className={`orders-filter-tab${stockFilter === key ? " is-active" : ""}${alert ? " has-alert" : ""}`}
+                              onClick={() => setStockFilter(key)}
                             >
-                              {!p.visible
-                                ? "Oculto"
-                                : p.moderation === "approved"
-                                  ? "Aprobado"
-                                  : p.moderation === "rejected"
-                                    ? "Rechazado"
-                                    : "En revisión"}
-                            </span>
-                          </div>
+                              <span>{label}</span>
+                              <b>{count}</b>
+                            </button>
+                          ))}
+                        </div>
+                        <label className="orders-search-box">
+                          <Search size={15} aria-hidden="true" />
+                          <input
+                            type="search"
+                            value={productQuery}
+                            onChange={(e) => setProductQuery(e.target.value)}
+                            placeholder="Buscar producto…"
+                            aria-label="Buscar producto"
+                          />
+                        </label>
+                      </div>
+
+                      {!filteredProducts.length ? (
+                        <div className="empty-state" data-empty-kind="catalog">
+                          <h3>Sin productos en este filtro</h3>
+                          <p>Prueba otra opción de stock o limpia la búsqueda.</p>
                           <button
-                            className="button outlined"
-                            onClick={() => setEditing(p)}
+                            type="button"
+                            className="button outlined small"
+                            onClick={() => {
+                              setStockFilter("all");
+                              setProductQuery("");
+                            }}
                           >
-                            Editar
+                            Mostrar todos
                           </button>
-                        </article>
-                      ))}
-                    </div>
+                        </div>
+                      ) : (
+                        <div className="inventory-list">
+                          {filteredProducts.map((p) => {
+                            const hasVariants = Boolean(p.variants?.length);
+                            const qty = hasVariants
+                              ? p.variants!.reduce(
+                                  (sum, v) => sum + Number(v.stock || 0),
+                                  0,
+                                )
+                              : Number(p.stock || 0);
+                            const stockTone =
+                              qty <= 0 ? "out" : qty <= 3 ? "low" : "ok";
+                            const stockLabel =
+                              qty <= 0
+                                ? "Agotado"
+                                : qty <= 3
+                                  ? `Stock bajo · ${qty} ${qty === 1 ? "ud." : "uds."}`
+                                  : `En stock · ${qty} uds.`;
+                            return (
+                              <article
+                                className={`inventory-row is-stock-${stockTone}`}
+                                key={p.id}
+                              >
+                                <ProductImage src={p.images[0]} alt={p.title} />
+                                <div className="inventory-row-body">
+                                  <h3>{p.title}</h3>
+                                  <div className="inventory-row-meta">
+                                    <strong className="inventory-row-price">
+                                      {money(p.price, store.currency_code)}
+                                    </strong>
+                                    {hasVariants && (
+                                      <span className="inventory-row-variants">
+                                        · {p.variants!.length}{" "}
+                                        {p.variants!.length === 1
+                                          ? "variante"
+                                          : "variantes"}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="inventory-row-badges">
+                                    <span
+                                      className={`stock-semaphore is-${stockTone}`}
+                                      aria-label={stockLabel}
+                                    >
+                                      <i aria-hidden="true" />
+                                      {stockLabel}
+                                    </span>
+                                    <span
+                                      className={`publication-status status-${p.moderation}`}
+                                    >
+                                      {!p.visible
+                                        ? "Oculto"
+                                        : p.moderation === "approved"
+                                          ? "Publicado"
+                                          : p.moderation === "rejected"
+                                            ? "Rechazado"
+                                            : "En revisión"}
+                                    </span>
+                                  </div>
+                                </div>
+                                <button
+                                  className="button outlined"
+                                  onClick={() => setEditing(p)}
+                                >
+                                  Editar
+                                </button>
+                              </article>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </>
                   )}
                 </>
               )}

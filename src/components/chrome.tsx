@@ -20,6 +20,7 @@ import { MessageIndicator } from "./message-indicator";
 import { DeliveryLocationPicker } from "./delivery-location";
 import { HeaderSearch } from "./header-search";
 import { ActivityBell } from "./activity-bell";
+import { useBuyerAlerts } from "@/lib/buyer-alerts";
 export function Brand({ onDark = false }: { onDark?: boolean }) {
   return (
     <span
@@ -34,6 +35,7 @@ export function Brand({ onDark = false }: { onDark?: boolean }) {
 }
 export function Header() {
   const { cart, favorites, user, hasStore, messageNotifications } = useShop();
+  const buyerAlerts = useBuyerAlerts(user?.id);
   const { offer } = usePublicOffer();
   const mainAppUrl = offer?.downloads.main.url;
   const pathname = usePathname();
@@ -103,6 +105,12 @@ export function Header() {
     pathname.startsWith("/compras") ||
     pathname.startsWith("/favoritos") ||
     pathname.startsWith("/carrito");
+  const focusedPromoView =
+    pathname === "/vender" ||
+    pathname.startsWith("/vender/") ||
+    pathname === "/pro" ||
+    pathname.startsWith("/pro/");
+  const hideCategoryNav = focusedAccountView || focusedPromoView;
   if (accountFlow)
     return (
       <>
@@ -131,7 +139,7 @@ export function Header() {
       <a className="skip-link" href="#contenido">
         Saltar al contenido
       </a>
-      {!appBannerDismissed && !focusedAccountView && mainAppUrl && (
+      {!appBannerDismissed && !hideCategoryNav && mainAppUrl && (
         <div className="mobile-app-banner" role="region" aria-label="Descargar la app Véndame">
           <button
             type="button"
@@ -166,7 +174,7 @@ export function Header() {
           <Link href="/" aria-label="Vendame, inicio">
             <Brand />
           </Link>
-          {!focusedAccountView && <HeaderSearch />}
+          {!hideCategoryNav && <HeaderSearch />}
           <div className="header-actions">
             <ActivityBell />
             <MessageIndicator />
@@ -196,7 +204,12 @@ export function Header() {
             </Tooltip>
             <span className="header-divider" />
             <Link href="/cuenta" className="account-link">
-              <UserRound size={22} />
+              <span className="account-link-icon-wrap">
+                <UserRound size={22} />
+                {user && buyerAlerts.total > 0 && (
+                  <b>{buyerAlerts.total > 99 ? "99+" : buyerAlerts.total}</b>
+                )}
+              </span>
               <span>{user ? "Mi cuenta" : "Ingresa"}</span>
             </Link>
             <Link
@@ -228,7 +241,7 @@ export function Header() {
             </Tooltip>
           </div>
         </div>
-        {(!focusedAccountView || menu) && (
+        {(!hideCategoryNav || menu) && (
           <div className={`navigation ${menu ? "is-open" : ""}`}>
             <div className="container navigation-inner">
               <nav aria-label="Navegación principal">
@@ -263,8 +276,17 @@ export function Header() {
                 </Link>
                 {menu && (
                   <div className="mobile-extras">
-                    <Link onClick={() => setMenu(false)} href="/compras">
-                      Mis compras
+                    <Link
+                      onClick={() => setMenu(false)}
+                      href="/compras"
+                      className="mobile-extras-link-badge"
+                    >
+                      <span>Mis compras</span>
+                      {user && buyerAlerts.total > 0 && (
+                        <span className="nav-inline-badge">
+                          {buyerAlerts.total > 99 ? "99+" : buyerAlerts.total}
+                        </span>
+                      )}
                     </Link>
                     <Link onClick={() => setMenu(false)} href="/como-funciona">
                       Cómo funciona
@@ -364,7 +386,12 @@ export function Header() {
           className={pathname.startsWith("/cuenta") ? "is-active" : ""}
           aria-current={pathname.startsWith("/cuenta") ? "page" : undefined}
         >
-          <UserRound size={20} />
+          <span className="mobile-nav-icon-wrap">
+            <UserRound size={20} />
+            {user && buyerAlerts.total > 0 && (
+              <b>{buyerAlerts.total > 99 ? "99+" : buyerAlerts.total}</b>
+            )}
+          </span>
           <span>{user ? "Cuenta" : "Ingresa"}</span>
         </Link>
       </nav>

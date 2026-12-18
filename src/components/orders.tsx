@@ -19,6 +19,7 @@ import { useShop } from "./providers";
 import { getSupabase } from "@/lib/supabase";
 import { money } from "@/lib/types";
 import { first, orderLabels } from "@/lib/orders";
+import { markBuyerOrdersSeen, useBuyerAlerts } from "@/lib/buyer-alerts";
 
 type OrderItemSummary = {
   id: string;
@@ -176,8 +177,14 @@ export function Orders({
     }
   }, [initialParam]);
 
+  const buyerAlerts = useBuyerAlerts(!seller ? user?.id : null);
+
   useEffect(() => {
-    if (!seller || !user) return;
+    if (!user) return;
+    if (!seller) {
+      markBuyerOrdersSeen(user.id);
+      return;
+    }
     try {
       window.localStorage.setItem(
         "vendame_seller_orders_seen_at",
@@ -291,7 +298,7 @@ export function Orders({
     <div className="container page-shell">
       <div className="orders-page-head">
         <div>
-          <h1>{seller ? "Ventas y pedidos" : "Mis compras"}</h1>
+          <h1>{seller ? "Pedidos" : "Mis compras"}</h1>
           <p>
             {seller
               ? "Atiende pedidos, registra envíos y controla el estado de cada entrega."
@@ -310,6 +317,49 @@ export function Orders({
           </button>
         )}
       </div>
+
+      {!seller && buyerAlerts.awaitingPaymentItems.length > 0 && (
+        <section
+          className="buyer-awaiting-payment-banner"
+          aria-label="Órdenes confirmadas pendientes de pago"
+        >
+          <div className="buyer-awaiting-head">
+            <span className="buyer-awaiting-icon" aria-hidden="true">
+              <Clock size={18} />
+            </span>
+            <div>
+              <strong>
+                Tienes {buyerAlerts.awaitingPayment}{" "}
+                {buyerAlerts.awaitingPayment === 1
+                  ? "orden confirmada pendiente de pago"
+                  : "órdenes confirmadas pendientes de pago"}
+              </strong>
+              <p>
+                La tienda confirmó disponibilidad. Abre el chat para ver los
+                datos de pago y enviar tu comprobante.
+              </p>
+            </div>
+          </div>
+          <div className="buyer-awaiting-list">
+            {buyerAlerts.awaitingPaymentItems.map((req) => {
+              const title = first(req.products)?.title || "Orden de compra";
+              return (
+                <Link
+                  key={req.id}
+                  href={`/mensajes?conversacion=${encodeURIComponent(req.conversation_id)}`}
+                  className="buyer-awaiting-row"
+                >
+                  <span>
+                    <strong>{title}</strong>
+                    <small>{money(req.total_amount, req.currency_code)}</small>
+                  </span>
+                  <span className="button primary small">Ir a pagar</span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {!ready || (loading && !orders.length) ? (
         <p className="loading">Cargando pedidos…</p>
@@ -362,7 +412,7 @@ export function Orders({
             <div
               className="orders-primary-tabs"
               role="tablist"
-              aria-label="Secciones de ventas y pedidos"
+              aria-label="Secciones de pedidos"
             >
               <button
                 type="button"
@@ -598,11 +648,9 @@ export function Orders({
                 const needsSellerAction =
                   seller &&
                   ["payment_received", "processing"].includes(order.status);
-                const href = workspace
+                const href = seller
                   ? `/mi-tienda/ventas/${order.id}`
-                  : seller
-                    ? `/ventas/${order.id}`
-                    : `/compras/${order.id}`;
+                  : `/compras/${order.id}`;
 
                 return (
                   <article

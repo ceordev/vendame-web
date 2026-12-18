@@ -108,7 +108,7 @@ export function useSellerWorkspace() {
 const navigation = [
   ["/mi-tienda", "Resumen", LayoutDashboard],
   ["/mi-tienda/productos", "Productos", Package],
-  ["/mi-tienda/ventas", "Ventas y pedidos", ShoppingBag],
+  ["/mi-tienda/ventas", "Pedidos", ShoppingBag],
   ["/mi-tienda/mensajes", "Conversaciones", MessageCircle],
   ["/mi-tienda/operaciones", "Operaciones", ChartNoAxesCombined],
   ["/mi-tienda/movimientos", "Movimientos", Wallet],

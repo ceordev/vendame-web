@@ -19,7 +19,75 @@ import { usePublicOffer } from "./public-offer-provider";
 import { AppDownload } from "./app-download";
 import { ProMarketSelector } from "./pro-market-selector";
 import { ProSalesContact } from "./pro-sales-contact";
+import { ScrollReveal } from "./scroll-reveal";
 import { money } from "@/lib/types";
+
+const proShowcaseItems = [
+  {
+    badge: "PANEL DE DISEÑO PRO",
+    icon: Palette,
+    title: "Diseña tu marca sin tocar código",
+    description:
+      "Sube tu logo y banner, ajusta el encuadre exacto y elige tu paleta de colores (principal, acento y énfasis). El sistema calcula automáticamente los contrastes legibles.",
+    bullets: [
+      "Logo, banner y posición personalizada con vista previa inmediata",
+      "Paletas sugeridas listas para usar o tus propios colores de marca",
+      "Botón directo de vista previa para comprobar cómo lo ven tus clientes",
+    ],
+    image: "/previews/pro-diseno.png",
+    alt: "Vista real del panel de diseño e identidad visual de Véndame Pro",
+    url: "vendame.app/mi-tienda/presentacion",
+    tone: "dark",
+  },
+  {
+    badge: "TU TIENDA CON IDENTIDAD PROPIA",
+    icon: Globe,
+    title: "Una experiencia 100% con tus colores",
+    description:
+      "Tu identidad visual no se queda solo en el banner: se aplica de forma coherente en tu vitrina pública, cada ficha de producto, el carrito, el checkout y el seguimiento de pedido.",
+    bullets: [
+      "Banner destacado, aviso público, reputación y redes sociales en portada",
+      "Ubicación en mapa y hasta 10 puntos de recojo configurables",
+      "Checkout y seguimiento de pedido teñidos con los colores de tu marca",
+    ],
+    image: "/previews/pro-tienda.png",
+    alt: "Vista real de una tienda pública personalizada con Véndame Pro",
+    url: "vendame.app/tienda/tu-marca",
+    tone: "warm",
+  },
+  {
+    badge: "ANALÍTICA COMERCIAL",
+    icon: ChartNoAxesCombined,
+    title: "Decide con datos reales de tus ventas",
+    description:
+      "Entiende qué productos se venden mejor, cuál es tu ticket promedio, qué porcentaje de clientes vuelve a comprarte y cuántas órdenes se convierten en ventas completadas.",
+    bullets: [
+      "Indicadores por mes y año: ticket promedio, recompra y conversión",
+      "Gráficos de evolución de ventas e ingresos netos de productos",
+      "Pestañas dedicadas para Resumen, Productos, Clientes, Logística y Marketing",
+    ],
+    image: "/previews/pro-analitica.png",
+    alt: "Vista real del panel de operaciones y analítica en Véndame Pro",
+    url: "vendame.app/mi-tienda/operaciones",
+    tone: "dark",
+  },
+  {
+    badge: "CATÁLOGO AMPLIADO",
+    icon: Package,
+    title: "Un escaparate con más productos y ofertas",
+    description:
+      "Pasa de 6 a 35 productos activos, con hasta 4 variantes y 5 imágenes por publicación. Aplica descuentos globales a toda tu tienda o promociones puntuales cuando quieras.",
+    bullets: [
+      "Hasta 35 productos activos, 4 variantes y 5 fotografías por producto",
+      "Descuento global de tienda con etiqueta de oferta en un solo clic",
+      "10 días de margen al renovar para mantener tu tienda y beneficios intactos",
+    ],
+    image: "/previews/store-productos.png",
+    alt: "Vista real del gestor de catálogo ampliado con descuentos globales en Véndame Pro",
+    url: "vendame.app/mi-tienda/productos",
+    tone: "warm",
+  },
+] as const;
 const benefits = [
   [
     Package,
@@ -34,7 +102,7 @@ const benefits = [
   [
     ChartNoAxesCombined,
     "Analítica para tomar decisiones",
-    "Consulta ventas netas, envíos cobrados, ticket promedio y evolución de ventas. Compara mes, año, historial completo o el mismo mes en distintos años.",
+    "Consulta ventas netas, ticket promedio, tasa de éxito y evolución de ventas. Compara mes, año o el historial completo de tu negocio.",
   ],
   [
     Users,
@@ -79,131 +147,219 @@ export function ProLanding({
   }, [initialContactPlanId, setMarket]);
   const first = offer?.plans[0];
   return (
-    <div className="pro-landing">
-      <div className="container">
-        <section className="pro-public-hero">
-          <div>
-            <span className="pro-public-brand">
-              <img src="/brand/isotipo-pro.png" alt="" width={44} height={44} />
-              véndame <b>PRO</b>
-            </span>
-            <h1>
-              Tu negocio tiene potencial.
-              <br />
-              <em>Dale las herramientas.</em>
-            </h1>
-            <p>
-              Un espacio de trabajo para quienes venden en serio: más catálogo,
-              identidad comercial y una mirada completa a lo que pasa en tu
-              tienda.
-            </p>
-            <div className="promo-actions">
-              <a className="button promo-gold" href="#planes-pro">
-                Conocer los planes <ArrowUpRight size={18} />
-              </a>
-              <Link className="pro-hero-secondary" href="/pro/herramientas">
-                Entrar a mis herramientas
-              </Link>
-            </div>
-            <div className="pro-hero-notes">
-              <span>
-                <Check size={15} /> Una suscripción para web y app
+    <div className="pro-landing pro-landing-v2">
+      <div className="pro-hero-band">
+        <div className="container">
+          <section className="pro-public-hero">
+            <ScrollReveal variant="up">
+              <span className="pro-public-brand">
+                <img src="/brand/isotipo-pro.png" alt="" width={44} height={44} />
+                véndame <b>PRO</b>
               </span>
-            </div>
-          </div>
-          <div className="pro-hero-workspace">
-            <div className="workspace-top">
-              <span className="window-dots">● ● ●</span>
-              <span>El siguiente nivel de tu tienda</span>
-            </div>
-            <div className="workspace-brand">
-              <img src="/brand/isotipo-pro.png" alt="" width={66} height={66} />
-              <div>
-                <small>TU ESPACIO DE TRABAJO</small>
-                <strong>
-                  Todo tu negocio.
-                  <br />
-                  Una misma cuenta.
-                </strong>
+              <h1>
+                Tu negocio tiene potencial.
+                <br />
+                <em>Dale las herramientas.</em>
+              </h1>
+              <p>
+                Un espacio de trabajo para quienes venden en serio: más catálogo,
+                identidad comercial y una mirada completa a lo que pasa en tu
+                tienda.
+              </p>
+              <div className="promo-actions">
+                <a className="button promo-gold" href="#planes-pro">
+                  Conocer los planes <ArrowUpRight size={18} />
+                </a>
+                <Link className="pro-hero-secondary" href="/pro/herramientas">
+                  Entrar a mis herramientas
+                </Link>
               </div>
-            </div>
-            <div className="workspace-capacity">
-              <span>Tu catálogo Pro</span>
-              <strong>
-                {first ? first.product_limit : "Más"}
-                <small>
-                  {first
-                    ? "productos activos en este plan"
-                    : "espacio para crecer"}
-                </small>
-              </strong>
-              <i />
-            </div>
-            <div className="workspace-tools">
-              <span>
-                <ChartNoAxesCombined />
-                Analítica
-              </span>
-              <span>
-                <Palette />
-                Identidad
-              </span>
-              <span>
-                <MapPin />
-                Ubicaciones
-              </span>
-              <span>
-                <MessageCircle />
-                Soporte
-              </span>
-            </div>
-            <p>
-              <ShieldCheck size={16} /> Se habilita al confirmar tu suscripción
-              vigente.
-            </p>
-          </div>
-        </section>
-        <section className="pro-value-strip">
-          {[
-            [Globe, "Donde trabajes", "Navegador y app vendedora"],
-            [TrendingUp, "Datos de tu tienda", "Ventas, clientes y entregas"],
-            [Clock, "Tú decides renovar", "Cada pago cubre un período"],
-          ].map(([Icon, title, description]) => (
-            <div key={String(title)}>
-              <Icon size={23} />
-              <span>
-                <strong>{String(title)}</strong>
-                <small>{String(description)}</small>
-              </span>
-            </div>
-          ))}
-        </section>
-        <section className="pro-benefits-section">
-          <div className="pro-section-heading">
-            <span className="eyebrow muted">MÁS QUE UN CUPO DE PRODUCTOS</span>
-            <h2>
-              Herramientas que trabajan
-              <br />
-              con tu manera de vender.
-            </h2>
-            <p>
-              Pro amplía tu tienda actual. Conservas tu cuenta, publicaciones,
-              conversaciones y pedidos.
-            </p>
-          </div>
-          <div className="pro-benefit-grid">
-            {benefits.map(([Icon, title, description], i) => (
-              <article key={title}>
-                <span className="pro-benefit-icon">
-                  <Icon size={25} />
+              <div className="pro-hero-notes">
+                <span>
+                  <Check size={15} /> Se activa sobre tu tienda actual
                 </span>
-                <small>0{i + 1}</small>
-                <h3>{title}</h3>
-                <p>{description}</p>
-              </article>
-            ))}
+                <span>
+                  <Check size={15} /> Ahorra 1 mes con pago anual
+                </span>
+              </div>
+            </ScrollReveal>
+            <ScrollReveal variant="scale" delay={140}>
+              <div className="pro-hero-workspace">
+                <div className="workspace-top">
+                  <span className="window-dots">● ● ●</span>
+                  <span>El siguiente nivel de tu tienda</span>
+                </div>
+                <div className="workspace-brand">
+                  <img src="/brand/isotipo-pro.png" alt="" width={66} height={66} />
+                  <div>
+                    <small>TU ESPACIO DE TRABAJO</small>
+                    <strong>
+                      Todo tu negocio.
+                      <br />
+                      Una misma cuenta.
+                    </strong>
+                  </div>
+                </div>
+                <div className="workspace-capacity">
+                  <span>Tu catálogo Pro</span>
+                  <strong>
+                    {first ? first.product_limit : "35"}
+                    <small>
+                      {first
+                        ? "productos activos en este plan"
+                        : "productos activos para crecer"}
+                    </small>
+                  </strong>
+                  <i />
+                </div>
+                <div className="workspace-tools">
+                  <span>
+                    <ChartNoAxesCombined />
+                    Analítica
+                  </span>
+                  <span>
+                    <Palette />
+                    Identidad
+                  </span>
+                  <span>
+                    <MapPin />
+                    Ubicaciones
+                  </span>
+                  <span>
+                    <MessageCircle />
+                    Soporte
+                  </span>
+                </div>
+                <p>
+                  <ShieldCheck size={16} /> Se habilita al confirmar tu suscripción
+                  vigente.
+                </p>
+              </div>
+            </ScrollReveal>
+          </section>
+        </div>
+      </div>
+
+      <div className="pro-strip-band">
+        <div className="container">
+          <ScrollReveal variant="up">
+            <section className="pro-value-strip">
+              {[
+                [Globe, "Marca en cada pantalla", "Tienda, producto, carrito y seguimiento"],
+                [TrendingUp, "Datos de tu tienda", "Ventas, clientes y entregas"],
+                [Clock, "Tú decides renovar", "10 días de margen al vencer tu período"],
+              ].map(([Icon, title, description]) => (
+                <div key={String(title)}>
+                  <Icon size={23} />
+                  <span>
+                    <strong>{String(title)}</strong>
+                    <small>{String(description)}</small>
+                  </span>
+                </div>
+              ))}
+            </section>
+          </ScrollReveal>
+        </div>
+      </div>
+
+      <div className="pro-showcase-bands" id="ver-pro-por-dentro">
+        <div className="pro-showcase-intro-band">
+          <div className="container">
+            <ScrollReveal variant="up" className="pro-section-heading">
+              <span className="eyebrow">ASÍ SE VE VÉNDAME PRO</span>
+              <h2>Capturas reales de las herramientas que desbloqueas</h2>
+              <p>
+                Conservas tu cuenta, tus productos y tus clientes. Al activar
+                Pro, tu tienda se transforma por dentro y por fuera.
+              </p>
+            </ScrollReveal>
           </div>
-        </section>
+        </div>
+        {proShowcaseItems.map((item, index) => {
+          const Icon = item.icon;
+          const reversed = index % 2 === 1;
+          return (
+            <section
+              key={item.badge}
+              className={`pro-feature-band is-${item.tone}`}
+            >
+              <div
+                className={`container vender-feature-row${reversed ? " is-reversed" : ""}`}
+              >
+                <ScrollReveal
+                  variant={reversed ? "right" : "left"}
+                  className="vender-feature-media"
+                >
+                  <div className={`landing-browser-frame${item.tone === "dark" ? " is-dark-frame" : ""}`}>
+                    <div className="landing-browser-bar">
+                      <i />
+                      <i />
+                      <i />
+                      <span>{item.url}</span>
+                    </div>
+                    <div className="landing-browser-viewport">
+                      <img src={item.image} alt={item.alt} loading="lazy" />
+                    </div>
+                  </div>
+                </ScrollReveal>
+                <ScrollReveal
+                  variant={reversed ? "left" : "right"}
+                  delay={100}
+                  className={`vender-feature-copy${item.tone === "dark" ? " is-on-dark" : ""}`}
+                >
+                  <span className={`vender-feature-badge${item.tone === "dark" ? " is-gold" : " is-pro-warm"}`}>
+                    <Icon size={14} aria-hidden="true" />
+                    {item.badge}
+                  </span>
+                  <h3>{item.title}</h3>
+                  <p>{item.description}</p>
+                  <ul className="vender-feature-bullets">
+                    {item.bullets.map((bullet) => (
+                      <li key={bullet}>
+                        <Check size={16} aria-hidden="true" />
+                        <span>{bullet}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </ScrollReveal>
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      <div className="pro-light-band">
+        <div className="container">
+          <section className="pro-benefits-section">
+            <ScrollReveal variant="up">
+              <div className="pro-section-heading">
+                <span className="eyebrow muted">MÁS QUE UN CUPO DE PRODUCTOS</span>
+                <h2>
+                  Herramientas que trabajan
+                  <br />
+                  con tu manera de vender.
+                </h2>
+                <p>
+                  Pro amplía tu tienda actual. Conservas tu cuenta, publicaciones,
+                  conversaciones y pedidos.
+                </p>
+              </div>
+            </ScrollReveal>
+            <div className="pro-benefit-grid">
+              {benefits.map(([Icon, title, description], i) => (
+                <ScrollReveal key={title} variant="up" delay={i * 55}>
+                  <article>
+                    <span className="pro-benefit-icon">
+                      <Icon size={25} />
+                    </span>
+                    <small>0{i + 1}</small>
+                    <h3>{title}</h3>
+                    <p>{description}</p>
+                  </article>
+                </ScrollReveal>
+              ))}
+            </div>
+          </section>
         <section className="pro-pricing-section" id="planes-pro">
           <div className="pro-section-heading">
             <span className="eyebrow muted">ELIGE CÓMO QUIERES CRECER</span>
@@ -502,26 +658,28 @@ export function ProLanding({
             </li>
           </ol>
         </section>
-        <section className="pro-app-section">
-          <img src="/brand/isotipo-pro.png" alt="" width={84} height={84} />
-          <div>
-            <h2>
-              En tu navegador.
-              <br />
-              También en tu celular.
-            </h2>
-            <p>
-              Instala Vendame Pro para trabajar con tu tienda desde la app
-              vendedora. La misma cuenta, la misma suscripción.
-            </p>
-          </div>
-          <div className="promo-actions">
-            <AppDownload app="pro" />
-            <Link href="/pro/herramientas" className="text-link">
-              Usar Pro en el navegador
-            </Link>
-          </div>
-        </section>
+        {offer?.downloads.pro.url && (
+          <section className="pro-app-section">
+            <img src="/brand/isotipo-pro.png" alt="" width={84} height={84} />
+            <div>
+              <h2>
+                En tu navegador.
+                <br />
+                También en tu celular.
+              </h2>
+              <p>
+                Instala Vendame Pro para trabajar con tu tienda desde la app
+                vendedora. La misma cuenta, la misma suscripción.
+              </p>
+            </div>
+            <div className="promo-actions">
+              <AppDownload app="pro" />
+              <Link href="/pro/herramientas" className="text-link">
+                Usar Pro en el navegador
+              </Link>
+            </div>
+          </section>
+        )}
         <section className="pro-faq">
           <h2>Antes de dar el siguiente paso</h2>
           {[
@@ -552,6 +710,7 @@ export function ProLanding({
             </details>
           ))}
         </section>
+        </div>
       </div>
     </div>
   );

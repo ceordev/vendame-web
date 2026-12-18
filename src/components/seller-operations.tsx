@@ -4,8 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  ArrowRight,
+  Check,
+  Crown,
+  Filter,
   LayoutDashboard,
-  Megaphone,
   Package,
   Truck,
   Users,
@@ -13,14 +16,14 @@ import {
 import { getSupabase } from "@/lib/supabase";
 import { proIsActive, type ProAccess } from "@/lib/pro-access";
 import { useShop } from "./providers";
-import { ProAnalytics } from "./pro-analytics";
+import { ProAnalytics, type AnalyticsSection } from "./pro-analytics";
 
 const tabs = [
   ["summary", "Resumen", LayoutDashboard],
   ["products", "Productos", Package],
   ["customers", "Clientes", Users],
   ["logistics", "Logística", Truck],
-  ["marketing", "Marketing", Megaphone],
+  ["conversion", "Conversión y cobros", Filter],
 ] as const;
 
 export function SellerOperations() {
@@ -30,7 +33,7 @@ export function SellerOperations() {
   const [currency, setCurrency] = useState("BOB");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<(typeof tabs)[number][0]>("summary");
+  const [tab, setTab] = useState<AnalyticsSection>("summary");
 
   useEffect(() => {
     let cancelled = false;
@@ -69,15 +72,20 @@ export function SellerOperations() {
 
   return (
     <div className="container page-shell seller-operations-page">
-      <div className="page-heading">
-        <span className="eyebrow muted">PANEL DE TIENDA</span>
-        <h1>Operaciones</h1>
-        <p>
-          Analiza el rendimiento de tu negocio por área, con filtros de período.
-        </p>
+      <div className="orders-page-head">
+        <div>
+          <span className="eyebrow muted">ANALÍTICA ESTRATÉGICA · PRO</span>
+          <h1>Operaciones</h1>
+          <p>
+            Compara períodos, detecta fugas y entiende qué impulsa tus ventas.
+          </p>
+        </div>
       </div>
+
       {!ready || loading ? (
-        <p role="status">Verificando tu suscripción…</p>
+        <p role="status" className="loading">
+          Verificando tu suscripción…
+        </p>
       ) : !user ? (
         <section className="content-card">
           <p>Ingresa para consultar las operaciones de tu tienda.</p>
@@ -87,34 +95,95 @@ export function SellerOperations() {
           {error}
         </p>
       ) : !proIsActive(access) ? (
-        <section className="content-card form-stack">
-          <h2>Operaciones requiere Pro activo</h2>
-          <p>
-            Las analíticas detalladas de productos, clientes, logística y
-            marketing forman parte de Vendame Pro.
-          </p>
-          <Link
-            className="button primary"
-            href={workspace ? "/mi-tienda/suscripcion" : "/pro"}
-          >
-            Ver mi suscripción
-          </Link>
+        <section
+          className="ops-paywall-showcase"
+          aria-label="Vista previa de Operaciones Pro"
+        >
+          <img
+            src="/previews/pro-analitica.png"
+            alt=""
+            aria-hidden="true"
+            className="ops-paywall-bg"
+          />
+          <div className="ops-paywall-scrim" aria-hidden="true" />
+          <div className="ops-paywall-card">
+            <span className="movements-pro-pill">
+              <Crown size={13} aria-hidden="true" />
+              EXCLUSIVO VÉNDAME PRO
+            </span>
+            <h2>Toma decisiones con datos reales, no con corazonadas</h2>
+            <p>
+              Operaciones convierte cada venta, chat y reclamo en alertas claras
+              para ayudarte a vender más y reducir pérdidas.
+            </p>
+            <ul className="ops-paywall-list">
+              <li>
+                <Check size={16} aria-hidden="true" />
+                <span>
+                  Comparativa automática <strong>% vs. período anterior</strong>{" "}
+                  y gráfico interactivo
+                </span>
+              </li>
+              <li>
+                <Check size={16} aria-hidden="true" />
+                <span>
+                  <strong>Radar de productos:</strong> stock crítico, artículos
+                  con más reclamos y capital sin ventas
+                </span>
+              </li>
+              <li>
+                <Check size={16} aria-hidden="true" />
+                <span>
+                  <strong>Embudo de conversión</strong> y motivos exactos por
+                  los que se cerraron órdenes
+                </span>
+              </li>
+              <li>
+                <Check size={16} aria-hidden="true" />
+                <span>
+                  Clientes recurrentes, ciudades de envío y{" "}
+                  <strong>mejor día de la semana</strong> para lanzar ofertas
+                </span>
+              </li>
+            </ul>
+            <div className="ops-paywall-actions">
+              <Link
+                className="button promo-gold"
+                href={workspace ? "/mi-tienda/suscripcion" : "/pro"}
+              >
+                <Crown size={16} aria-hidden="true" />
+                Activar Véndame Pro
+                <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+              <Link href="/pro" className="ops-paywall-link">
+                Ver todos los beneficios
+              </Link>
+            </div>
+          </div>
         </section>
       ) : (
         <>
-          <nav className="operations-tabs" aria-label="Análisis de operaciones">
-            {tabs.map(([value, label, Icon]) => (
-              <button
-                key={value}
-                type="button"
-                className={`button ${tab === value ? "primary" : "outlined"}`}
-                aria-pressed={tab === value}
-                onClick={() => setTab(value)}
-              >
-                <Icon size={16} aria-hidden="true" />
-                {label}
-              </button>
-            ))}
+          <nav
+            className="ops-tabs-bar"
+            role="tablist"
+            aria-label="Áreas de análisis de operaciones"
+          >
+            {tabs.map(([value, label, Icon]) => {
+              const active = tab === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`ops-tab-btn${active ? " is-active" : ""}`}
+                  onClick={() => setTab(value)}
+                >
+                  <Icon size={16} aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
           </nav>
           <ProAnalytics currency={currency} section={tab} />
         </>

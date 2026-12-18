@@ -69,14 +69,14 @@ export function SellerStorePreview() {
       </header>
       <p className="seller-preview-note">
         <Eye size={18} />
-        Vista previa privada. Los productos en revisión y la información de una
-        tienda pendiente aún no están disponibles para compradores.
+        Vista previa privada. Así ven tus compradores tu tienda y tus productos
+        publicados.
       </p>
       <section
         className={`seller-store-preview${hasBrand ? " branded-storefront" : ""}`}
         style={brandStyle}
       >
-        <header className="storefront-hero-banner">
+        <header className={`storefront-hero-banner${!view.banner ? " is-compact" : ""}`}>
           {view.banner && (
             <img
               className="public-store-banner"

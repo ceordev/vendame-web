@@ -59,7 +59,7 @@ export default async function Page({ params }: Props) {
       className={`container page-shell${hasBrand ? " branded-storefront" : ""}`}
       style={brandStyle}
     >
-      <header className="storefront-hero-banner">
+      <header className={`storefront-hero-banner${!s.banner ? " is-compact" : ""}`}>
         {s.banner && (
           <img
             className="public-store-banner"
