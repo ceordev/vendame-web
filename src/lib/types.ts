@@ -86,6 +86,10 @@ export type ProductReviewItem = {
   rating: number;
   comment: string;
   createdAt: string;
+  sellerReply?: string;
+  sellerRepliedAt?: string;
+  reviewerFirstName?: string;
+  reviewerAvatarUrl?: string;
 };
 export type EffectiveDiscount = {
   percent: number;

@@ -196,13 +196,6 @@ export function StorefrontCatalog({
 
   return (
     <section className="storefront-catalog" aria-label="Catálogo de la tienda">
-      <div className="section-title">
-        <h2>{preview ? "Catálogo de mi tienda" : "Descubre su catálogo"}</h2>
-        <span className="storefront-catalog-count">
-          {visibleTotal} {visibleTotal === 1 ? "producto" : "productos"}
-        </span>
-      </div>
-
       {(initialProducts.length > 0 || hasActiveFilters) && (() => {
         const activeFilterCount = [
           category !== "Todos",

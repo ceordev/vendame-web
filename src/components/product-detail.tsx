@@ -528,7 +528,7 @@ export function ProductDetail({
               onClick={() => void buyDirect()}
             >
               <Zap size={18} />
-              {busy ? "Un momento…" : "Compra directa"}
+              {busy ? "Un momento…" : "Comprar ahora"}
             </button>
             <div className="detail-actions detail-actions-row">
               <button
@@ -721,23 +721,31 @@ export function ProductDetail({
             {reviews.map((rev) => (
               <article className="product-review-card" key={rev.id}>
                 <div className="product-review-card-head">
-                  <span
-                    className="product-review-stars"
-                    aria-label={`${rev.rating} de 5 estrellas`}
-                  >
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <Star
-                        key={s}
-                        size={14}
-                        fill={s <= rev.rating ? "currentColor" : "none"}
-                        aria-hidden="true"
-                      />
-                    ))}
-                  </span>
-                  <span className="product-review-verified">
-                    <BadgeCheck size={13} aria-hidden="true" />
-                    Compra verificada
-                  </span>
+                  <div className="review-author-chip">
+                    <span className="review-author-avatar" aria-hidden="true">
+                      {rev.reviewerAvatarUrl ? (
+                        <img src={rev.reviewerAvatarUrl} alt="" />
+                      ) : (
+                        (rev.reviewerFirstName || "C").charAt(0).toUpperCase()
+                      )}
+                    </span>
+                    <div className="review-author-meta">
+                      <strong>{rev.reviewerFirstName || "Comprador"}</strong>
+                      <span
+                        className="product-review-stars"
+                        aria-label={`${rev.rating} de 5 estrellas`}
+                      >
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star
+                            key={s}
+                            size={13}
+                            fill={s <= rev.rating ? "currentColor" : "none"}
+                            aria-hidden="true"
+                          />
+                        ))}
+                      </span>
+                    </div>
+                  </div>
                   {rev.createdAt && (
                     <time className="product-review-date">
                       {new Date(rev.createdAt).toLocaleDateString("es-BO", {
@@ -754,6 +762,26 @@ export function ProductDetail({
                   <p className="product-review-comment is-empty">
                     Calificó este producto con {rev.rating} de 5 estrellas.
                   </p>
+                )}
+                {rev.sellerReply && (
+                  <div className="review-seller-reply">
+                    <div className="review-seller-reply-head">
+                      <strong>Respuesta de {p.store.name}</strong>
+                      {rev.sellerRepliedAt && (
+                        <time>
+                          {new Date(rev.sellerRepliedAt).toLocaleDateString(
+                            "es-BO",
+                            {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            },
+                          )}
+                        </time>
+                      )}
+                    </div>
+                    <p>{rev.sellerReply}</p>
+                  </div>
                 )}
               </article>
             ))}

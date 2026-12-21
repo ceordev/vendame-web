@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   TriangleAlert,
   ShieldCheck,
-  Sparkles,
   RefreshCw,
   Download,
 } from "lucide-react";
@@ -369,7 +368,7 @@ export function ProSubscription({
                       href={workspace ? "/mi-tienda/pro" : "/pro/herramientas"}
                       className="button outlined"
                     >
-                      <Sparkles size={16} aria-hidden="true" />
+                      <Crown size={16} aria-hidden="true" />
                       Herramientas Pro
                     </Link>
                     <button

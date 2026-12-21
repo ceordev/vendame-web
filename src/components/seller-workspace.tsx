@@ -15,11 +15,12 @@ import {
   ShoppingBag,
   MessageCircle,
   Share2,
-  Palette,
+  Settings,
   Eye,
   ChartNoAxesCombined,
   ArrowUpRight,
   Store,
+  Star,
   Crown,
   Wallet,
   ChevronLeft,
@@ -39,6 +40,8 @@ export type OwnStore = {
   city: string;
   currency_code: string;
   status: string;
+  seller_type?: string;
+  uses_nit?: boolean;
   public_status?: string;
   business_mode?: string;
   physical_address?: string;
@@ -111,9 +114,10 @@ const navigation = [
   ["/mi-tienda/productos", "Productos", Package],
   ["/mi-tienda/ventas", "Pedidos", ShoppingBag],
   ["/mi-tienda/mensajes", "Conversaciones", MessageCircle],
+  ["/mi-tienda/calificaciones", "Calificaciones", Star],
   ["/mi-tienda/operaciones", "Operaciones", ChartNoAxesCombined],
   ["/mi-tienda/movimientos", "Movimientos", Wallet],
-  ["/mi-tienda/presentacion", "Presentación", Palette],
+  ["/mi-tienda/presentacion", "Configuración", Settings],
   ["/mi-tienda/vista-previa", "Vista previa", Eye],
   ["/mi-tienda/compartir", "Compartir tienda", Share2],
   ["/mi-tienda/pro", "Herramientas Pro", ChartNoAxesCombined],
@@ -201,7 +205,7 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
         db
           .from("stores")
           .select(
-            `${storeSelect},status,payment_recipient_name,payment_qr_url,payment_qr_bank_name,payment_qr_expires_at,payment_bank_accounts,accepted_payment_methods,direct_confirmation_enabled,delivery_options`,
+            `${storeSelect},status,seller_type,uses_nit,payment_recipient_name,payment_qr_url,payment_qr_bank_name,payment_qr_expires_at,payment_bank_accounts,accepted_payment_methods,direct_confirmation_enabled,delivery_options`,
           )
           .eq("owner_id", user.id)
           .maybeSingle(),

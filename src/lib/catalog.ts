@@ -188,18 +188,27 @@ export async function getProductReviews(
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(productId)) return [];
   try {
     const { data, error } = await publicDatabase()
-      .from("product_reviews")
-      .select("id,rating,comment,created_at")
-      .eq("product_id", productId)
-      .order("created_at", { ascending: false })
-      .limit(20)
+      .rpc("get_product_reviews_public", {
+        p_product_id: productId,
+        p_limit: 20,
+      })
       .abortSignal(AbortSignal.timeout(8000));
     if (error || !Array.isArray(data)) return [];
-    return data.map((row) => ({
+    return data.map((row: Record<string, unknown>) => ({
       id: String(row.id),
       rating: Number(row.rating || 0),
       comment: String(row.comment || "").trim(),
       createdAt: String(row.created_at || ""),
+      sellerReply: row.seller_reply ? String(row.seller_reply).trim() : undefined,
+      sellerRepliedAt: row.seller_replied_at
+        ? String(row.seller_replied_at)
+        : undefined,
+      reviewerFirstName: row.reviewer_first_name
+        ? String(row.reviewer_first_name).trim()
+        : undefined,
+      reviewerAvatarUrl: row.reviewer_avatar_url
+        ? String(row.reviewer_avatar_url).trim()
+        : undefined,
     }));
   } catch {
     return [];

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Clock, Search, Sparkles, X } from "lucide-react";
+import { Clock, Search, Tag, X } from "lucide-react";
 import { categories, categoryLabel } from "@/lib/types";
 import { Tooltip } from "./tooltip";
 
@@ -167,7 +167,7 @@ export function HeaderSearch() {
             <div className="search-popover-group">
               <div className="search-popover-head">
                 <span>
-                  <Sparkles size={12} aria-hidden="true" /> Categorías
+                  <Tag size={12} aria-hidden="true" /> Categorías
                 </span>
               </div>
               <div className="search-popover-list">

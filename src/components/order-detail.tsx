@@ -37,6 +37,9 @@ export function OrderDetail({ id }: { id: string }) {
   const [historyLimit, setHistoryLimit] = useState(60);
   const [moreHistory, setMoreHistory] = useState(false);
   const [claimScope, setClaimScope] = useState("whole_order");
+  const [existingStoreReview, setExistingStoreReview] = useState<
+    { rating: number; comment: string; reviewer_id: string } | null
+  >(null);
   const load = useCallback(
     async (background = false) => {
       if (!user) return;
@@ -160,6 +163,37 @@ export function OrderDetail({ id }: { id: string }) {
       notice("No se pudo abrir la conversación.");
     }
   }
+  useEffect(() => {
+    if (!order || !user || order.buyer_id !== user.id) {
+      setExistingStoreReview(null);
+      return;
+    }
+    const storeId = order.stores?.id || order.store_id;
+    if (!storeId) return;
+    let cancelled = false;
+    void getSupabase()
+      ?.from("store_reviews")
+      .select("rating,comment,reviewer_id")
+      .eq("store_id", storeId)
+      .eq("reviewer_id", user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled) {
+          setExistingStoreReview(
+            data
+              ? {
+                  rating: Number(data.rating || 0),
+                  comment: String(data.comment || ""),
+                  reviewer_id: String(data.reviewer_id || user.id),
+                }
+              : null,
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [order, user]);
   if (!ready || (user && loading && !order))
     return <div className="container loading">Cargando pedido…</div>;
   if (!user)
@@ -193,9 +227,10 @@ export function OrderDetail({ id }: { id: string }) {
   const dispute = order.disputes?.find((d) =>
     ["chat_resolution", "escalated"].includes(d.status),
   );
-  const review = (buyer ? order.store_reviews : order.buyer_reviews)?.find(
+  const orderReview = (buyer ? order.store_reviews : order.buyer_reviews)?.find(
     (r) => r.reviewer_id === user.id,
   );
+  const review = buyer ? orderReview || existingStoreReview || undefined : orderReview;
   const terminal = ["completed", "cancelled", "refunded"].includes(
     order.status,
   );
@@ -824,15 +859,23 @@ export function OrderDetail({ id }: { id: string }) {
       </div>
       {(canReview || review) && (
         <OrderReview
-          key={order.id}
+          key={`${order.id}-${review?.rating || 0}-${review?.comment || ""}`}
           buyer={buyer}
           review={review}
+          canEdit={buyer && canReview}
           onSubmit={async (rating, comment) => {
             await rpc("submit_order_review", {
               p_order_id: id,
               p_rating: rating,
               p_comment: comment,
             });
+            if (buyer) {
+              setExistingStoreReview({
+                rating,
+                comment,
+                reviewer_id: user.id,
+              });
+            }
           }}
         />
       )}

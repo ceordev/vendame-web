@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Star } from "lucide-react";
+import { Pencil, Star } from "lucide-react";
 
 export function StarRating({ value }: { value: number }) {
   return (
@@ -24,16 +24,21 @@ export function StarRating({ value }: { value: number }) {
 export function OrderReview({
   buyer,
   review,
+  canEdit = false,
   onSubmit,
 }: {
   buyer: boolean;
   review?: { rating: number; comment: string };
+  canEdit?: boolean;
   onSubmit: (rating: number, comment: string) => Promise<void>;
 }) {
-  const [rating, setRating] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const [rating, setRating] = useState(review?.rating || 0);
+  const [commentText, setCommentText] = useState(review?.comment || "");
   const [hovered, setHovered] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const showForm = !review || editing;
   return (
     <section
       className="content-card order-review"
@@ -42,23 +47,45 @@ export function OrderReview({
       <div>
         <span className="eyebrow">TU EXPERIENCIA CUENTA</span>
         <h2 id="order-review-heading">
-          {review
-            ? "Tu calificación"
-            : buyer
-              ? "¿Cómo fue tu experiencia con la tienda?"
-              : "¿Cómo fue tu experiencia con el comprador?"}
+          {review && !editing
+            ? buyer
+              ? "Tu calificación de esta tienda"
+              : "Tu calificación"
+            : editing
+              ? "Editar tu calificación de la tienda"
+              : buyer
+                ? "¿Cómo fue tu experiencia con la tienda?"
+                : "¿Cómo fue tu experiencia con el comprador?"}
         </h2>
         <p>
-          {review
-            ? "Gracias por compartir tu experiencia."
+          {review && !editing
+            ? buyer
+              ? "Cada comprador tiene una sola calificación por tienda; puedes actualizarla cuando quieras."
+              : "Gracias por compartir tu experiencia."
             : "La compra terminó. Comparte tu opinión para ayudar a la comunidad."}
         </p>
       </div>
-      {review ? (
+      {!showForm && review ? (
         <div className="review-saved">
           <StarRating value={review.rating} />
           <strong>{review.rating} de 5</strong>
           <p>{review.comment}</p>
+          {canEdit && (
+            <button
+              type="button"
+              className="button outlined small"
+              style={{ width: "fit-content", marginTop: 6 }}
+              onClick={() => {
+                setRating(review.rating);
+                setCommentText(review.comment || "");
+                setError("");
+                setEditing(true);
+              }}
+            >
+              <Pencil size={13} aria-hidden="true" />
+              Editar calificación
+            </button>
+          )}
         </div>
       ) : (
         <form
@@ -66,9 +93,7 @@ export function OrderReview({
           onSubmit={async (event) => {
             event.preventDefault();
             if (busy || !rating) return;
-            const comment = String(
-              new FormData(event.currentTarget).get("comment") || "",
-            ).trim();
+            const comment = commentText.trim();
             if (comment.length < 5) {
               setError(
                 "Escribe al menos 5 caracteres para contar tu experiencia.",
@@ -79,6 +104,7 @@ export function OrderReview({
             setError("");
             try {
               await onSubmit(rating, comment);
+              setEditing(false);
             } catch {
               setError(
                 "No se pudo guardar tu calificación. Vuelve a intentarlo.",
@@ -131,6 +157,8 @@ export function OrderReview({
               maxLength={1000}
               rows={3}
               disabled={busy}
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
               placeholder="Cuéntanos cómo resultó la compra"
             />
           </label>
@@ -139,9 +167,28 @@ export function OrderReview({
               {error}
             </p>
           )}
-          <button className="button primary" disabled={busy || !rating}>
-            {busy ? "Guardando…" : "Publicar calificación"}
-          </button>
+          <div className="action-row">
+            <button className="button primary" disabled={busy || !rating}>
+              {busy
+                ? "Guardando…"
+                : editing
+                  ? "Guardar cambios"
+                  : "Publicar calificación"}
+            </button>
+            {editing && (
+              <button
+                type="button"
+                className="button outlined"
+                disabled={busy}
+                onClick={() => {
+                  setEditing(false);
+                  setError("");
+                }}
+              >
+                Cancelar
+              </button>
+            )}
+          </div>
         </form>
       )}
     </section>

@@ -19,7 +19,7 @@ import {
   Store,
   ChevronRight,
   Search,
-  Sparkles,
+  Compass,
 } from "lucide-react";
 import { categories, cities, categoryLabel, type Catalog } from "@/lib/types";
 import { HomeCarousel } from "./home-carousel";
@@ -345,7 +345,7 @@ function CatalogView({
               aria-label="Accesos rápidos para explorar"
             >
               <span className="discovery-chips-label">
-                <Sparkles size={13} aria-hidden="true" />
+                <Compass size={13} aria-hidden="true" />
                 Explora rápido:
               </span>
               {quickDiscovery.map((item) => (

@@ -42,6 +42,7 @@ import { SellerOperationSummary } from "./seller-operation-summary";
 import { ProIdentityPanel } from "./pro-store-editor";
 import { ProPickupPoints } from "./pro-pickup-points";
 import { SellerPaymentSettings } from "./seller-payment-settings";
+import { SellerTypeManager } from "./seller-type-manager";
 import {
   StoreLocationPicker,
   type StoreLocation,
@@ -407,7 +408,7 @@ export function SellerDashboard({
         .eq("id", store.id);
       if (shippingError) throw shippingError;
       saved = true;
-      const okMsg = "Presentación de tu tienda actualizada.";
+      const okMsg = "Configuración de tu tienda actualizada.";
       setSaveMessage(okMsg);
       notice(okMsg);
       await load();
@@ -421,7 +422,7 @@ export function SellerDashboard({
       }
       const errMsg = isPro
         ? "No se pudo guardar. Revisa los datos, enlaces y tu suscripción vigente."
-        : "No se pudo guardar la presentación de tu tienda. Revisa los enlaces.";
+        : "No se pudo guardar la configuración de tu tienda. Revisa los enlaces.";
       setSaveError(errMsg);
       notice(errMsg);
     } finally {
@@ -686,7 +687,7 @@ export function SellerDashboard({
                     : "Te falta añadir tu primer producto."}
                 </p>
                 <Link href="/mi-tienda/presentacion" className="text-link">
-                  Revisar presentación de mi tienda
+                  Revisar configuración de mi tienda
                 </Link>
               </section>
             </>
@@ -730,7 +731,7 @@ export function SellerDashboard({
             <>
               <header className="seller-section-heading">
                 <div>
-                  <h1>Presentación de mi tienda</h1>
+                  <h1>Configuración de mi tienda</h1>
                   <p>
                     Administra la información, imagen y ubicaciones de tu
                     negocio. Puedes revisar cómo se ve desde Vista previa.
@@ -746,12 +747,12 @@ export function SellerDashboard({
               </header>
               <nav
                 className="presentation-tabs"
-                aria-label="Secciones de presentación"
+                aria-label="Secciones de configuración"
               >
                 {(
                   [
                     ["general", "General", Store, false],
-                    ["identity", "Identidad visual", Palette, true],
+                    ["identity", "Marca", Palette, true],
                     ["location", "Ubicación y recojo", MapPin, false],
                     ["payments", "Cobros QR y cuentas", QrCode, false],
                     ["contact", "Contacto", MessageCircle, false],
@@ -791,7 +792,10 @@ export function SellerDashboard({
                 })}
               </nav>
 
-              <form className="content-card form-stack" onSubmit={saveStore}>
+              <form
+                className={`content-card form-stack${presentationTab === "identity" && isPro ? " is-brand-studio" : ""}`}
+                onSubmit={saveStore}
+              >
                 {saveError && (
                   <p className="field-error" role="alert">
                     {saveError}
@@ -846,7 +850,11 @@ export function SellerDashboard({
                   {proLoading && !isPro ? (
                     <p role="status">Verificando tu suscripción…</p>
                   ) : isPro ? (
-                    <ProIdentityPanel store={store} busy={busy} />
+                    <ProIdentityPanel
+                      store={store}
+                      products={products}
+                      busy={busy}
+                    />
                   ) : (
                     <div className="pro-locked-panel pro-locked-inline">
                       <div className="pro-locked-head">
@@ -858,7 +866,7 @@ export function SellerDashboard({
                             <Lock size={11} aria-hidden="true" />
                             Disponible en Pro
                           </span>
-                          <h2>Personaliza la identidad visual de tu tienda</h2>
+                          <h2>Personaliza la marca de tu tienda</h2>
                         </div>
                       </div>
                       <p>
@@ -1033,6 +1041,16 @@ export function SellerDashboard({
                 )}
               </form>
 
+              {presentationTab === "general" && (
+                <div className="pro-subsection-block">
+                  <SellerTypeManager
+                    store={store}
+                    isPro={isPro}
+                    onUpdated={load}
+                  />
+                </div>
+              )}
+
               {presentationTab === "location" && (
                 <div id="puntos-de-recojo" className="pro-subsection-block">
                   {proLoading && !isPro ? (
@@ -1084,12 +1102,17 @@ export function SellerDashboard({
                   <h1>Productos</h1>
                   <p>Publica, edita y consulta el estado de tus artículos.</p>
                 </div>
-                <Link
-                  className="button primary"
-                  href="/mi-tienda/productos/nuevo"
-                >
-                  Crear producto
-                </Link>
+                {editing === undefined && (
+                  <button
+                    type="button"
+                    className="button primary"
+                    disabled={!quota || quota.remaining <= 0}
+                    onClick={() => setEditing(null)}
+                  >
+                    <Plus size={17} aria-hidden="true" />
+                    Crear producto
+                  </button>
+                )}
               </header>
               {editing === null && (!quota || quota.remaining <= 0) ? (
                 <section className="content-card form-stack">
@@ -1148,14 +1171,6 @@ export function SellerDashboard({
                           : "Consulta tu inventario"}
                       </p>
                     </div>
-                    <button
-                      className="button primary"
-                      disabled={!quota || quota.remaining <= 0}
-                      onClick={() => setEditing(null)}
-                    >
-                      <Plus size={17} />
-                      Nuevo producto
-                    </button>
                   </div>
                   {quota?.remaining === 0 && (
                     <p className="form-status">

@@ -6,11 +6,11 @@ import {
   Megaphone,
   MessageCircle,
   Facebook,
-  Star,
 } from "lucide-react";
 import type { Store, StorePickupPoint } from "@/lib/types";
 import type { CSSProperties } from "react";
 import { StorefrontLocations } from "./storefront-locations";
+import { StorefrontReviewsTrigger } from "./storefront-reviews-trigger";
 import { ShippingZoneNotice } from "./shipping-zone-notice";
 
 function safeExternalUrl(value?: string) {
@@ -66,17 +66,7 @@ export function StorefrontDetails({
           className="storefront-reputation storefront-reputation-grid"
           aria-label="Reputación de la tienda"
         >
-          <div className="storefront-metric-tile">
-            <Star size={17} aria-hidden="true" />
-            <strong>
-              {store.reviews > 0 ? `${store.rating.toFixed(1)} ★` : "—"}
-            </strong>
-            <span>
-              {store.reviews > 0
-                ? `${store.reviews} opiniones`
-                : "Sin calificaciones"}
-            </span>
-          </div>
+          <StorefrontReviewsTrigger store={store} />
           <div className="storefront-metric-tile">
             <CheckCircle2 size={17} aria-hidden="true" />
             <strong>{store.totalSales ?? 0}</strong>

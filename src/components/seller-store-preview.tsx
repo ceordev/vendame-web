@@ -64,7 +64,7 @@ export function SellerStorePreview() {
           <p>Revisa la presentación y tu catálogo antes de compartirlo.</p>
         </div>
         <Link className="button outlined" href="/mi-tienda/presentacion">
-          Editar presentación
+          Editar configuración
         </Link>
       </header>
       <p className="seller-preview-note">

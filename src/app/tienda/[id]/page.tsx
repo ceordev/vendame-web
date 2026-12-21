@@ -11,6 +11,7 @@ import { StoreSafety } from "@/components/store-safety";
 import { OwnStoreBadge } from "@/components/own-store-badge";
 import { StorefrontDetails } from "@/components/storefront-details";
 import { StorefrontCatalog } from "@/components/storefront-catalog";
+import { StorefrontEntryScroll } from "@/components/storefront-entry-scroll";
 import { storeBrandStyle } from "@/lib/brand-palette";
 type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props) {
@@ -56,10 +57,15 @@ export default async function Page({ params }: Props) {
   const hasBrand = Object.keys(brandStyle).length > 0;
   return (
     <div
-      className={`container page-shell${hasBrand ? " branded-storefront" : ""}`}
+      className={`storefront-page-surface${hasBrand ? " branded-storefront" : ""}`}
       style={brandStyle}
     >
-      <header className={`storefront-hero-banner${!s.banner ? " is-compact" : ""}`}>
+      <div className="container page-shell">
+        <StorefrontEntryScroll storeId={s.id} />
+        <header
+          id="storefront-hero"
+          className={`storefront-hero-banner${!s.banner ? " is-compact" : ""}`}
+        >
         {s.banner && (
           <img
             className="public-store-banner"
@@ -112,7 +118,8 @@ export default async function Page({ params }: Props) {
         initialTotal={catalog.total ?? catalog.products.length}
         initialError={catalog.error}
       />
-      <StoreSafety storeId={s.id} ownerId={s.ownerId} />
+        <StoreSafety storeId={s.id} ownerId={s.ownerId} />
+      </div>
     </div>
   );
 }

@@ -21,8 +21,8 @@ import { ProWorkspaceHero } from "./pro-workspace-hero";
 const shortcuts = [
   {
     href: "/mi-tienda/presentacion?tab=identity",
-    section: "En Presentación",
-    title: "Identidad visual",
+    section: "En Configuración",
+    title: "Marca",
     description:
       "Logo, banner, encuadres y colores propios integrados en la presentación de tu tienda.",
     Icon: Palette,
@@ -149,7 +149,7 @@ export function ProTools() {
       {!proIsActive(access) && (
         <ProWorkspaceHero
           title="Tu negocio, con más herramientas"
-          description="Al activar Pro, las funciones avanzadas se desbloquean directamente en Presentación, Ubicación, Operaciones y Conversaciones."
+          description="Al activar Pro, las funciones avanzadas se desbloquean directamente en Configuración, Ubicación, Operaciones y Conversaciones."
         >
           <Link
             className="button primary"

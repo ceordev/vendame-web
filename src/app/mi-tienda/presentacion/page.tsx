@@ -1,5 +1,5 @@
 import { SellerDashboard } from "@/components/seller-dashboard";
-export const metadata = { title: "Presentación de mi tienda" };
+export const metadata = { title: "Configuración de mi tienda" };
 type PresentationTab =
   | "general"
   | "identity"
