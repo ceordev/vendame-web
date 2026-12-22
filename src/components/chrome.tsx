@@ -581,7 +581,7 @@ export function Footer() {
             </div>
           </div>
           <div className="apps-footer-card">
-            <img src="/brand/isotipo-pro.png" alt="" width={52} height={52} />
+            <img src="/brand/isotipo-pro.webp" alt="" width={52} height={52} />
             <div>
               <h3>Vendame Pro</h3>
               <p>Tu espacio para vender mejor.</p>

@@ -33,7 +33,7 @@ const proShowcaseItems = [
       "Paletas sugeridas listas para usar o tus propios colores de marca",
       "Botón directo de vista previa para comprobar cómo lo ven tus clientes",
     ],
-    image: "/previews/pro-diseno.png",
+    image: "/previews/pro-diseno.webp",
     alt: "Vista real del panel de diseño e identidad visual de Véndame Pro",
     url: "vendame.app/mi-tienda/presentacion",
     tone: "dark",
@@ -49,7 +49,7 @@ const proShowcaseItems = [
       "Ubicación en mapa y hasta 10 puntos de recojo configurables",
       "Checkout y seguimiento de pedido teñidos con los colores de tu marca",
     ],
-    image: "/previews/pro-tienda.png",
+    image: "/previews/pro-tienda.webp",
     alt: "Vista real de una tienda pública personalizada con Véndame Pro",
     url: "vendame.app/tienda/tu-marca",
     tone: "warm",
@@ -65,7 +65,7 @@ const proShowcaseItems = [
       "Gráficos de evolución de ventas e ingresos netos de productos",
       "Pestañas dedicadas para Resumen, Productos, Clientes, Logística y Marketing",
     ],
-    image: "/previews/pro-analitica.png",
+    image: "/previews/pro-analitica.webp",
     alt: "Vista real del panel de operaciones y analítica en Véndame Pro",
     url: "vendame.app/mi-tienda/operaciones",
     tone: "dark",
@@ -81,7 +81,7 @@ const proShowcaseItems = [
       "Descuento global de tienda con etiqueta de oferta en un solo clic",
       "10 días de margen al renovar para mantener tu tienda y beneficios intactos",
     ],
-    image: "/previews/store-productos.png",
+    image: "/previews/store-productos.webp",
     alt: "Vista real del gestor de catálogo ampliado con descuentos globales en Véndame Pro",
     url: "vendame.app/mi-tienda/productos",
     tone: "warm",
@@ -148,7 +148,7 @@ export function ProLanding({
           <section className="pro-public-hero">
             <ScrollReveal variant="up">
               <span className="pro-public-brand">
-                <img src="/brand/isotipo-pro.png" alt="" width={44} height={44} />
+                <img src="/brand/isotipo-pro.webp" alt="" width={44} height={44} />
                 véndame <b>PRO</b>
               </span>
               <h1>
@@ -185,7 +185,7 @@ export function ProLanding({
                   <span>El siguiente nivel de tu tienda</span>
                 </div>
                 <div className="workspace-brand">
-                  <img src="/brand/isotipo-pro.png" alt="" width={66} height={66} />
+                  <img src="/brand/isotipo-pro.webp" alt="" width={66} height={66} />
                   <div>
                     <small>TU ESPACIO DE TRABAJO</small>
                     <strong>
@@ -637,7 +637,7 @@ export function ProLanding({
         </section>
         {offer?.downloads.pro.url && (
           <section className="pro-app-section">
-            <img src="/brand/isotipo-pro.png" alt="" width={84} height={84} />
+            <img src="/brand/isotipo-pro.webp" alt="" width={84} height={84} />
             <div>
               <h2>
                 En tu navegador.

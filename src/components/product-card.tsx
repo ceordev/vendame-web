@@ -1,4 +1,5 @@
 "use client";
+import { memo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -14,23 +15,45 @@ import { getEffectiveDiscount, money } from "@/lib/types";
 import { useShop } from "./providers";
 import { Tooltip } from "./tooltip";
 import { OwnStoreBadge } from "./own-store-badge";
+import {
+  optimizedMediaUrl,
+  type MediaImagePreset,
+} from "@/lib/media-url";
 export function ProductImage({
   src,
   alt,
   className = "",
+  preset = "card",
+  priority = false,
 }: {
   src?: string;
   alt: string;
   className?: string;
+  preset?: MediaImagePreset;
+  priority?: boolean;
 }) {
+  const transformedSrc = optimizedMediaUrl(src, preset);
   const onError = (e: React.SyntheticEvent<HTMLImageElement>) => {
-    e.currentTarget.style.display = "none";
-    e.currentTarget.parentElement?.classList.add("image-failed");
+    const img = e.currentTarget;
+    if (src && img.dataset.fallbackApplied !== "1" && img.src !== src) {
+      img.dataset.fallbackApplied = "1";
+      img.src = src;
+      return;
+    }
+    img.style.display = "none";
+    img.parentElement?.classList.add("image-failed");
   };
   return (
     <span className={`product-image ${className}`}>
-      {src ? (
-        <img src={src} alt={alt} loading="lazy" onError={onError} />
+      {transformedSrc ? (
+        <img
+          src={transformedSrc}
+          alt={alt}
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : undefined}
+          decoding="async"
+          onError={onError}
+        />
       ) : (
         <span className="image-placeholder">
           <ImageOff />
@@ -40,7 +63,11 @@ export function ProductImage({
     </span>
   );
 }
-export function ProductCard({ product: p }: { product: Product }) {
+export const ProductCard = memo(function ProductCard({
+  product: p,
+}: {
+  product: Product;
+}) {
   const { favorites, toggleFavorite, user } = useShop();
   const router = useRouter();
   const saved = user ? favorites.includes(p.id) : false;
@@ -156,7 +183,7 @@ export function ProductCard({ product: p }: { product: Product }) {
       </div>
     </article>
   );
-}
+});
 export function ProductPrice({ product: p }: { product: Product }) {
   const discount = getEffectiveDiscount(p);
   const rawPrice = p.variants.length

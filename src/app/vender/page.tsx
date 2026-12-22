@@ -24,6 +24,28 @@ export const metadata = {
   title: "Vende en Véndame · Abre tu tienda gratis",
   description:
     "Crea tu tienda gratis en Véndame, publica tus productos libremente, gestiona pedidos y conversa directo con tus compradores.",
+  alternates: { canonical: "/vender" },
+  openGraph: {
+    title: "Vende en Véndame · Abre tu tienda gratis",
+    description:
+      "Crea tu tienda gratis en Véndame, publica tus productos, gestiona pedidos y cobra directo sin intermediarios.",
+    url: "/vender",
+    images: [
+      {
+        url: "/previews/store-resumen.webp",
+        width: 1200,
+        height: 760,
+        alt: "Panel de gestión de Mi tienda en Véndame",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image" as const,
+    title: "Vende en Véndame · Abre tu tienda gratis",
+    description:
+      "Crea tu tienda gratis en Véndame, publica tus productos y conversa directo con tus compradores.",
+    images: ["/previews/store-resumen.webp"],
+  },
 };
 
 const showcaseItems = [
@@ -38,7 +60,7 @@ const showcaseItems = [
       "Alertas directas de pagos por confirmar y pedidos por enviar",
       "Menú lateral adaptable y compacto en escritorio y móvil",
     ],
-    image: "/previews/store-resumen.png",
+    image: "/previews/store-resumen.webp",
     alt: "Vista real del resumen del panel de Mi tienda en Véndame",
     url: "vendame.app/mi-tienda",
     tone: "light",
@@ -54,7 +76,7 @@ const showcaseItems = [
       "Filtros por estado y buscador para encontrar cualquier venta al instante",
       "Seguimiento paso a paso visible tanto para ti como para tu comprador",
     ],
-    image: "/previews/store-pedidos.png",
+    image: "/previews/store-pedidos.webp",
     alt: "Vista real de la gestión de pedidos y ventas en Véndame",
     url: "vendame.app/mi-tienda/ventas",
     tone: "lavender",
@@ -70,7 +92,7 @@ const showcaseItems = [
       "Modal de pago con tu QR o cuenta bancaria sin llenar el chat de capturas",
       "Bandeja separada para compras y ventas desde una misma cuenta",
     ],
-    image: "/previews/store-chat.png",
+    image: "/previews/store-chat.webp",
     alt: "Vista real del chat de ventas con comprador en Véndame",
     url: "vendame.app/mi-tienda/mensajes",
     tone: "light",
@@ -88,17 +110,17 @@ const showcaseItems = [
     ],
     fanImages: [
       {
-        src: "/previews/store-productos.png",
+        src: "/previews/store-productos.webp",
         alt: "Gestión de productos y descuentos en Mi tienda",
         label: "Tus productos",
       },
       {
-        src: "/previews/store-producto-detalle.png",
+        src: "/previews/store-producto-detalle.webp",
         alt: "Vista real del detalle de un producto con botón de compra directa y carrito",
         label: "Detalle de producto",
       },
       {
-        src: "/previews/store-catalogo-solo.png",
+        src: "/previews/store-catalogo-solo.webp",
         alt: "Vista pública del catálogo de productos de una tienda gratuita",
         label: "Catálogo público",
       },

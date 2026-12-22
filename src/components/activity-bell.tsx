@@ -43,6 +43,9 @@ export function ActivityBell({ seller = false }: { seller?: boolean }) {
   const [pendingShipCount, setPendingShipCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const cachedStoreRef = useRef<{ userId: string; storeId: string } | null>(
+    null,
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -66,12 +69,20 @@ export function ActivityBell({ seller = false }: { seller?: boolean }) {
     if (!seller || !user?.id) return;
     const db = getSupabase();
     if (!db) return;
-    const { data: storeRow } = await db
-      .from("stores")
-      .select("id")
-      .eq("owner_id", user.id)
-      .maybeSingle();
-    if (!storeRow?.id) return;
+    let storeId =
+      cachedStoreRef.current?.userId === user.id
+        ? cachedStoreRef.current.storeId
+        : "";
+    if (!storeId) {
+      const { data: storeRow } = await db
+        .from("stores")
+        .select("id")
+        .eq("owner_id", user.id)
+        .maybeSingle();
+      if (!storeRow?.id) return;
+      storeId = storeRow.id;
+      cachedStoreRef.current = { userId: user.id, storeId };
+    }
 
     const [reqsRes, shipRes, ordersRes] = await Promise.all([
       db
@@ -79,20 +90,20 @@ export function ActivityBell({ seller = false }: { seller?: boolean }) {
         .select(
           "id,conversation_id,total_amount,currency_code,seller_confirmed_at,buyer_marked_paid_at,products(title)",
         )
-        .eq("store_id", storeRow.id)
+        .eq("store_id", storeId)
         .in("status", ["pending_seller", "buyer_accepted"])
         .order("updated_at", { ascending: false })
         .limit(8),
       db
         .from("orders")
         .select("id", { count: "exact", head: true })
-        .eq("store_id", storeRow.id)
+        .eq("store_id", storeId)
         .is("seller_hidden_at", null)
         .in("status", ["payment_received", "processing"]),
       db
         .from("orders")
         .select("id,status,created_at,stores!orders_store_id_fkey(name)")
-        .eq("store_id", storeRow.id)
+        .eq("store_id", storeId)
         .is("seller_hidden_at", null)
         .order("created_at", { ascending: false })
         .limit(4),
@@ -117,7 +128,7 @@ export function ActivityBell({ seller = false }: { seller?: boolean }) {
     void loadSellerSummary();
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") void loadSellerSummary();
-    }, 20000);
+    }, 45000);
     const onVisible = () => {
       if (document.visibilityState === "visible") void loadSellerSummary();
     };

@@ -55,10 +55,19 @@ export async function uploadImage(
     bitmap.close();
     throw new Error("No se pudo preparar la imagen.");
   }
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
+  const encodeAsJpeg = (quality: number) => {
+    const jpegCanvas = document.createElement("canvas");
+    jpegCanvas.width = canvas.width;
+    jpegCanvas.height = canvas.height;
+    const jCtx = jpegCanvas.getContext("2d");
+    if (!jCtx) return Promise.resolve(null);
+    jCtx.fillStyle = "#fff";
+    jCtx.fillRect(0, 0, jpegCanvas.width, jpegCanvas.height);
+    jCtx.drawImage(canvas, 0, 0);
+    return encodeCanvas(jpegCanvas, "image/jpeg", quality);
+  };
   let contentType: "image/webp" | "image/jpeg" = "image/jpeg";
   let image: Blob | null = null;
   if (workerAcceptsWebp) {
@@ -73,11 +82,7 @@ export async function uploadImage(
     }
   }
   if (!image) {
-    image = await encodeCanvas(
-      canvas,
-      "image/jpeg",
-      kind === "chat" ? 0.76 : 0.84,
-    );
+    image = await encodeAsJpeg(kind === "chat" ? 0.76 : 0.84);
     contentType = "image/jpeg";
   }
   if (!image) throw new Error("No se pudo preparar la imagen.");
@@ -103,11 +108,7 @@ export async function uploadImage(
   }
   if (response.status === 415 && contentType === "image/webp") {
     workerAcceptsWebp = false;
-    const jpegBlob = await encodeCanvas(
-      canvas,
-      "image/jpeg",
-      kind === "chat" ? 0.76 : 0.84,
-    );
+    const jpegBlob = await encodeAsJpeg(kind === "chat" ? 0.76 : 0.84);
     if (!jpegBlob) throw new Error("No se pudo preparar la imagen.");
     response = await sendUpload(jpegBlob, "image/jpeg", false);
     if (response.status === 401) {
@@ -130,4 +131,37 @@ export async function deleteImage(image: UploadedImage, kind: MediaKind) {
     response = await sendDelete(true);
   }
   if (!response.ok) throw new Error("No se pudo quitar el archivo.");
+}
+export function extractMediaPath(
+  rawUrl: string | null | undefined,
+  kind: MediaKind,
+): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    const prefixPublic = `/v1/public/${kind}/`;
+    const prefixPrivate = `/v1/private/${kind}/`;
+    const prefix = parsed.pathname.startsWith(prefixPublic)
+      ? prefixPublic
+      : parsed.pathname.startsWith(prefixPrivate)
+        ? prefixPrivate
+        : null;
+    if (!prefix) return null;
+    const encoded = parsed.pathname.slice(prefix.length);
+    if (!encoded) return null;
+    return encoded
+      .split("/")
+      .map((segment) => decodeURIComponent(segment))
+      .join("/");
+  } catch {
+    return null;
+  }
+}
+export async function deleteImageByUrl(
+  rawUrl: string | null | undefined,
+  kind: MediaKind,
+): Promise<void> {
+  const path = extractMediaPath(rawUrl, kind);
+  if (!path || !rawUrl) return;
+  await deleteImage({ path, url: rawUrl }, kind).catch(() => {});
 }

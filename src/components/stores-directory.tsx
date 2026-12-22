@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Award,
@@ -16,6 +16,8 @@ import {
   countryNameByCode,
   evaluateShippingCoverage,
 } from "@/lib/shipping-coverage";
+
+const STORES_CHUNK = 24;
 
 export function StoresDirectory({
   stores,
@@ -35,6 +37,8 @@ export function StoresDirectory({
   const [sort, setSort] = useState<"featured" | "rating" | "sales" | "name">(
     "featured",
   );
+  const [visibleLimit, setVisibleLimit] = useState(STORES_CHUNK);
+  const sentinelRef = useRef<HTMLDivElement>(null);
 
   const regionalStores = useMemo(
     () =>
@@ -109,6 +113,27 @@ export function StoresDirectory({
       return scoreB - scoreA;
     });
   }, [activeStores, query, category, city, sort]);
+
+  useEffect(() => {
+    setVisibleLimit(STORES_CHUNK);
+  }, [query, category, city, sort, showAllRegions, delivery.countryCode, delivery.city]);
+
+  const hasMoreStores = visibleLimit < filtered.length;
+  useEffect(() => {
+    if (!hasMoreStores) return;
+    const node = sentinelRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setVisibleLimit((n) => Math.min(n + STORES_CHUNK, filtered.length));
+        }
+      },
+      { rootMargin: "320px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMoreStores, filtered.length]);
 
   function clearFilters() {
     setQuery("");
@@ -311,11 +336,29 @@ export function StoresDirectory({
             )}
           </div>
           {filtered.length ? (
-            <div className="store-grid-rich">
-              {filtered.map((s, i) => (
-                <StoreCard key={s.id} store={s} index={i} />
-              ))}
-            </div>
+            <>
+              <div className="store-grid-rich">
+                {filtered.slice(0, visibleLimit).map((s, i) => (
+                  <StoreCard key={s.id} store={s} index={i} />
+                ))}
+              </div>
+              {hasMoreStores && (
+                <div className="load-more" ref={sentinelRef}>
+                  <button
+                    type="button"
+                    className="button outlined"
+                    onClick={() =>
+                      setVisibleLimit((n) =>
+                        Math.min(n + STORES_CHUNK, filtered.length),
+                      )
+                    }
+                  >
+                    Cargar más tiendas ({filtered.length - visibleLimit}{" "}
+                    restantes)
+                  </button>
+                </div>
+              )}
+            </>
           ) : (
             <div className="empty-state">
               <Search size={34} />

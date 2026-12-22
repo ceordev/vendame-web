@@ -15,7 +15,12 @@ import {
   type Variant,
 } from "@/lib/types";
 import { getSupabase } from "@/lib/supabase";
-import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
+import {
+  uploadImage,
+  deleteImage,
+  deleteImageByUrl,
+  type UploadedImage,
+} from "@/lib/media";
 import { ProductImage } from "./product-card";
 import { ChipInput } from "./chip-input";
 import { useShop } from "./providers";
@@ -427,23 +432,31 @@ export function ProductEditor({
         );
       }
 
-      for (const item of pendingFiles) {
-        uploadedMain.push(await uploadImage(item.file, "products"));
+      if (pendingFiles.length) {
+        const mainResults = await Promise.all(
+          pendingFiles.map((item) => uploadImage(item.file, "products")),
+        );
+        uploadedMain.push(...mainResults);
       }
 
-      const variantPayload = [];
-      for (const [index, variant] of variants.entries()) {
-        const pendingList = variantPending[index] || [];
-        const uploadedUrls: string[] = [];
-        for (const item of pendingList) {
-          const uploaded = await uploadImage(item.file, "products");
-          uploadedVariants.push(uploaded);
-          uploadedUrls.push(uploaded.url);
-        }
+      const variantUploads = await Promise.all(
+        variants.map(async (_variant, index) => {
+          const pendingList = variantPending[index] || [];
+          if (!pendingList.length) return [];
+          return Promise.all(
+            pendingList.map((item) => uploadImage(item.file, "products")),
+          );
+        }),
+      );
+
+      const variantPayload = variants.map((variant, index) => {
+        const uploadedList = variantUploads[index] || [];
+        uploadedVariants.push(...uploadedList);
+        const uploadedUrls = uploadedList.map((item) => item.url);
         const allVariantUrls = [
           ...new Set([...getVariantImages(variant), ...uploadedUrls]),
         ];
-        variantPayload.push({
+        return {
           id: variant.id || null,
           name: variant.name.trim(),
           available_colors: variant.colors.map((c) => c.trim()).filter(Boolean),
@@ -452,8 +465,8 @@ export function ProductEditor({
           image_urls: allVariantUrls,
           price: Number(variant.priceText),
           stock: Number(variant.stockText),
-        });
-      }
+        };
+      });
 
       let id = product?.id;
       if (!id) {
@@ -467,13 +480,35 @@ export function ProductEditor({
         createdId = id;
       }
 
+      const finalMainImages = [...images, ...uploadedMain.map((i) => i.url)];
       const { error } = await db.rpc("save_my_product_editor", {
         p_product_id: id,
         p_product: payload,
-        p_images: [...images, ...uploadedMain.map((i) => i.url)],
+        p_images: finalMainImages,
         p_variants: variantPayload,
       });
       if (error) throw error;
+
+      if (product) {
+        const retainedUrls = new Set<string>([
+          ...finalMainImages,
+          ...variantPayload.flatMap((v) => v.image_urls || []),
+        ]);
+        const previousUrls = new Set<string>([
+          ...product.images,
+          ...product.variants.flatMap((v) =>
+            v.images?.length ? v.images : v.image ? [v.image] : [],
+          ),
+        ]);
+        const removedUrls = [...previousUrls].filter(
+          (url) => url && !retainedUrls.has(url),
+        );
+        if (removedUrls.length > 0) {
+          void Promise.allSettled(
+            removedUrls.map((url) => deleteImageByUrl(url, "products")),
+          );
+        }
+      }
 
       notice(
         payload.is_visible

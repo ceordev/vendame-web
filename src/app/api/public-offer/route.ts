@@ -1,12 +1,15 @@
+import { unstable_cache } from "next/cache";
 import { publicDatabase } from "@/lib/catalog";
 import { safeDownloadUrl, type PublicPlan } from "@/lib/public-offer";
-export const dynamic = "force-dynamic";
-export async function GET() {
-  try {
+
+const fetchCachedPublicOffer = unstable_cache(
+  async () => {
     const { data, error } = await publicDatabase()
       .rpc("get_public_storefront_offer")
       .abortSignal(AbortSignal.timeout(10000));
-    if (error || !data || !Array.isArray(data.plans)) throw new Error();
+    if (error || !data || !Array.isArray(data.plans)) {
+      throw new Error("PUBLIC_OFFER_UNAVAILABLE");
+    }
     const plans = data.plans
       .filter(
         (plan: PublicPlan) =>
@@ -27,7 +30,8 @@ export async function GET() {
         return {
           id: plan.id,
           name: plan.name,
-          description: typeof plan.description === "string" ? plan.description : "",
+          description:
+            typeof plan.description === "string" ? plan.description : "",
           price: Number(plan.price),
           base_price:
             plan.base_price != null && Number.isFinite(Number(plan.base_price))
@@ -56,27 +60,39 @@ export async function GET() {
           annual_enabled: plan.annual_enabled !== false,
           annual_price: numOrNull(plan.annual_price),
           annual_base_price: numOrNull(plan.annual_base_price),
-          annual_international_price: numOrNull(plan.annual_international_price),
+          annual_international_price: numOrNull(
+            plan.annual_international_price,
+          ),
           annual_international_base_price: numOrNull(
             plan.annual_international_base_price,
           ),
         };
       });
-    return Response.json(
-      {
-        plans,
-        free_limits: {
-          product_limit: Number(data.free_limits?.product_limit) || 6,
-          variant_limit: Number(data.free_limits?.variant_limit) || 2,
-          image_limit: Number(data.free_limits?.image_limit) || 3,
-        },
-        downloads: {
-          main: { url: safeDownloadUrl(data.downloads?.main?.url) },
-          pro: { url: safeDownloadUrl(data.downloads?.pro?.url) },
-        },
+    return {
+      plans,
+      free_limits: {
+        product_limit: Number(data.free_limits?.product_limit) || 6,
+        variant_limit: Number(data.free_limits?.variant_limit) || 2,
+        image_limit: Number(data.free_limits?.image_limit) || 3,
       },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+      downloads: {
+        main: { url: safeDownloadUrl(data.downloads?.main?.url) },
+        pro: { url: safeDownloadUrl(data.downloads?.pro?.url) },
+      },
+    };
+  },
+  ["vendame-public-offer-v1"],
+  { revalidate: 180 },
+);
+
+export async function GET() {
+  try {
+    const payload = await fetchCachedPublicOffer();
+    return Response.json(payload, {
+      headers: {
+        "Cache-Control": "public, s-maxage=120, stale-while-revalidate=300",
+      },
+    });
   } catch {
     return Response.json(
       {

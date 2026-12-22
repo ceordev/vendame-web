@@ -1,6 +1,18 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Search, MessageCircle, Package } from "lucide-react";
-export const metadata = { title: "Cómo funciona Vendame" };
+export const metadata: Metadata = {
+  title: "Cómo funciona Vendame",
+  description:
+    "Aprende cómo comprar y vender en Véndame: explora productos, conversa directo con cada tienda, acuerda el pago sin intermediarios y sigue tus pedidos.",
+  alternates: { canonical: "/como-funciona" },
+  openGraph: {
+    title: "Cómo funciona Vendame",
+    description:
+      "Explora productos, conversa directo con tiendas verificadas y acuerda tu entrega en Véndame.",
+    url: "/como-funciona",
+  },
+};
 export default function Page() {
   return (
     <div className="container page-shell">

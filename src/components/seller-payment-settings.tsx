@@ -21,7 +21,7 @@ import {
   ArrowRightLeft,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
-import { uploadImage } from "@/lib/media";
+import { deleteImageByUrl, uploadImage } from "@/lib/media";
 import { countries, type RegistrationCountry } from "@/lib/registration";
 import { countryCurrencyCode, countryNameByCode } from "@/lib/shipping-coverage";
 import {
@@ -294,11 +294,29 @@ export function SellerPaymentSettings({
     setError("");
     setSuccess("");
     try {
+      const previousUnsavedUrl = configs.find((c) => c.id === configId)?.qr_url;
       const uploaded = await uploadImage(file, "products");
       updateConfig(configId, {
         qr_url: uploaded.url,
         qr_expires_at: new Date(`${addDaysIsoDate(365)}T23:59:59`).toISOString(),
       });
+      const persistedUrls = new Set<string>(
+        [
+          typeof store.qr_url === "string" ? store.qr_url : "",
+          ...(Array.isArray(store.payment_methods_config)
+            ? (store.payment_methods_config as StorePaymentMethodConfig[]).map(
+                (c) => c.qr_url || "",
+              )
+            : []),
+        ].filter(Boolean),
+      );
+      if (
+        previousUnsavedUrl &&
+        previousUnsavedUrl !== uploaded.url &&
+        !persistedUrls.has(previousUnsavedUrl)
+      ) {
+        void deleteImageByUrl(previousUnsavedUrl, "products");
+      }
       notice(
         "Imagen de QR cargada. Pulsa «Guardar datos de cobro» para activarla.",
       );
@@ -402,6 +420,25 @@ export function SellerPaymentSettings({
       if (rpcError) {
         throw new Error(
           rpcError.message || "No se pudieron guardar los datos de cobro.",
+        );
+      }
+
+      const activeQrUrls = new Set(
+        cleanedConfigs.map((c) => c.qr_url).filter((u): u is string => Boolean(u)),
+      );
+      const oldQrUrls = new Set<string>(
+        [
+          typeof store.qr_url === "string" ? store.qr_url : "",
+          ...(Array.isArray(store.payment_methods_config)
+            ? (store.payment_methods_config as StorePaymentMethodConfig[]).map(
+                (c) => c.qr_url || "",
+              )
+            : []),
+        ].filter((u) => Boolean(u) && !activeQrUrls.has(u)),
+      );
+      if (oldQrUrls.size > 0) {
+        void Promise.allSettled(
+          [...oldQrUrls].map((url) => deleteImageByUrl(url, "products")),
         );
       }
 

@@ -4,10 +4,51 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
+  useRef,
   useState,
 } from "react";
 import type { PublicOffer } from "@/lib/public-offer";
 import { useShop } from "./providers";
+
+const OFFER_CACHE_KEY = "vendame_public_offer_v1";
+const OFFER_TTL_MS = 5 * 60_000;
+
+function readCachedOffer(): { offer: PublicOffer; fetchedAt: number } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(OFFER_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      offer?: PublicOffer;
+      fetchedAt?: number;
+    };
+    if (
+      parsed?.offer &&
+      Array.isArray(parsed.offer.plans) &&
+      parsed.offer.downloads &&
+      typeof parsed.fetchedAt === "number"
+    ) {
+      return { offer: parsed.offer, fetchedAt: parsed.fetchedAt };
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+  return null;
+}
+
+function writeCachedOffer(offer: PublicOffer) {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(
+      OFFER_CACHE_KEY,
+      JSON.stringify({ offer, fetchedAt: Date.now() }),
+    );
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 const Context = createContext<{
   offer: PublicOffer | null;
   loading: boolean;
@@ -42,15 +83,30 @@ export function PublicOfferProvider({
     [loading, setLoading] = useState(true),
     [error, setError] = useState(false),
     [revision, setRevision] = useState(0);
-  const refresh = useCallback(() => setRevision((n) => n + 1), []);
+  const lastFetchedRef = useRef(0);
+  const refresh = useCallback(() => {
+    lastFetchedRef.current = 0;
+    setRevision((n) => n + 1);
+  }, []);
   useEffect(() => {
+    if (revision === 0) {
+      const cached = readCachedOffer();
+      if (cached) {
+        setOffer(cached.offer);
+        setError(false);
+        setLoading(false);
+        lastFetchedRef.current = cached.fetchedAt;
+        if (Date.now() - cached.fetchedAt < OFFER_TTL_MS) {
+          return;
+        }
+      }
+    }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     let active = true;
     void (async () => {
       try {
         const response = await fetch("/api/public-offer", {
-          cache: "no-store",
           signal: controller.signal,
         });
         const result = await response.json();
@@ -59,10 +115,12 @@ export function PublicOfferProvider({
         if (active) {
           setOffer(result);
           setError(false);
+          lastFetchedRef.current = Date.now();
+          writeCachedOffer(result);
         }
       } catch {
         if (active) {
-          setOffer(null);
+          setOffer((current) => current);
           setError(true);
         }
       } finally {
@@ -78,22 +136,23 @@ export function PublicOfferProvider({
   }, [revision]);
   useEffect(() => {
     const check = () => {
-      if (document.visibilityState === "visible") refresh();
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastFetchedRef.current >= OFFER_TTL_MS
+      ) {
+        setRevision((n) => n + 1);
+      }
     };
-    const timer = setInterval(check, 60000);
     document.addEventListener("visibilitychange", check);
     return () => {
-      clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };
-  }, [refresh]);
-  return (
-    <Context.Provider
-      value={{ offer, loading, error, refresh, market, setMarket }}
-    >
-      {children}
-    </Context.Provider>
+  }, []);
+  const value = useMemo(
+    () => ({ offer, loading, error, refresh, market, setMarket }),
+    [offer, loading, error, refresh, market],
   );
+  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 export function usePublicOffer() {
   return useContext(Context);

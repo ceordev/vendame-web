@@ -3,6 +3,10 @@ import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { getPublicSupabaseConfig } from "./src/lib/env";
 const config: NextConfig = {
   poweredByHeader: false,
+  compress: true,
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
   distDir: process.env.VENDAME_E2E ? ".next-e2e" : ".next",
   headers() {
     return [
@@ -12,6 +16,24 @@ const config: NextConfig = {
           {
             key: "Cache-Control",
             value: "public, max-age=604800, stale-while-revalidate=86400",
+          },
+        ],
+      },
+      {
+        source: "/brand/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=604800, stale-while-revalidate=86400",
+          },
+        ],
+      },
+      {
+        source: "/fonts/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
           },
         ],
       },

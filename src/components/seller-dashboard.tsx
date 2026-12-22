@@ -32,7 +32,12 @@ import {
 import { getSupabase } from "@/lib/supabase";
 import { andeanCountries, money, currencyName } from "@/lib/types";
 import { requirePro } from "@/lib/pro-access";
-import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
+import {
+  uploadImage,
+  deleteImage,
+  deleteImageByUrl,
+  type UploadedImage,
+} from "@/lib/media";
 import { useShop } from "./providers";
 import { useSellerWorkspace } from "./seller-workspace";
 import { ProductImage } from "./product-card";
@@ -426,8 +431,10 @@ export function SellerDashboard({
         String(form.get(name) || "").trim() || null;
       if (isPro) {
         await requirePro();
-        let logoUrl = store.logo_url || null;
-        let bannerUrl = store.banner_url || null;
+        const previousLogoUrl = store.logo_url || null;
+        const previousBannerUrl = store.banner_url || null;
+        let logoUrl = previousLogoUrl;
+        let bannerUrl = previousBannerUrl;
         for (const kind of ["logo", "banner"] as const) {
           const file = form.get(kind) as File | null;
           if (file?.size) {
@@ -476,6 +483,12 @@ export function SellerDashboard({
           },
         );
         if (rpcError) throw rpcError;
+        if (previousLogoUrl && logoUrl && previousLogoUrl !== logoUrl) {
+          void deleteImageByUrl(previousLogoUrl, "profiles");
+        }
+        if (previousBannerUrl && bannerUrl && previousBannerUrl !== bannerUrl) {
+          void deleteImageByUrl(previousBannerUrl, "products");
+        }
       } else {
         const { error: rpcError } = await getSupabase()!.rpc(
           "update_my_store_profile",

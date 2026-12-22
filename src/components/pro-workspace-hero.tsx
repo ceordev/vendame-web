@@ -84,7 +84,7 @@ export function ProWorkspaceHero({
     <header className="pro-workspace-hero">
       <div className="pro-workspace-intro">
         <div className="pro-workspace-brand">
-          <img src="/brand/isotipo-pro.png" alt="" width={48} height={48} />
+          <img src="/brand/isotipo-pro.webp" alt="" width={48} height={48} />
           <span>
             VENDAME <b>PRO</b>
           </span>

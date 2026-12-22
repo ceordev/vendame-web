@@ -1,4 +1,5 @@
 "use client";
+import { memo } from "react";
 import Link from "next/link";
 import {
   BadgeCheck,
@@ -11,8 +12,9 @@ import {
 } from "lucide-react";
 import { categoryLabel, type Store } from "@/lib/types";
 import { OwnStoreBadge } from "./own-store-badge";
+import { optimizedMediaUrl } from "@/lib/media-url";
 
-export function StoreCard({
+export const StoreCard = memo(function StoreCard({
   store: s,
   index = 0,
   badge,
@@ -37,9 +39,17 @@ export function StoreCard({
       >
         {s.banner && (
           <img
-            src={s.banner}
+            src={optimizedMediaUrl(s.banner, "card")}
             alt=""
             loading="lazy"
+            decoding="async"
+            onError={(e) => {
+              const img = e.currentTarget;
+              if (s.banner && img.dataset.fallbackApplied !== "1" && img.src !== s.banner) {
+                img.dataset.fallbackApplied = "1";
+                img.src = s.banner;
+              }
+            }}
             style={{
               objectPosition: `50% ${Math.max(0, Math.min(100, 50 + (s.bannerPosition || 0) * 50))}%`,
             }}
@@ -61,7 +71,19 @@ export function StoreCard({
         <div className="store-card-identity">
           <span className={`store-card-logo avatar-${index % 4}`}>
             {s.logo ? (
-              <img src={s.logo} alt="" loading="lazy" />
+              <img
+                src={optimizedMediaUrl(s.logo, "card")}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                onError={(e) => {
+                  const img = e.currentTarget;
+                  if (s.logo && img.dataset.fallbackApplied !== "1" && img.src !== s.logo) {
+                    img.dataset.fallbackApplied = "1";
+                    img.src = s.logo;
+                  }
+                }}
+              />
             ) : (
               <StoreIcon size={24} />
             )}
@@ -123,4 +145,4 @@ export function StoreCard({
       </div>
     </Link>
   );
-}
+});

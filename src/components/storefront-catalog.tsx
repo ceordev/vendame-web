@@ -4,8 +4,40 @@ import { Search, SlidersHorizontal, X } from "lucide-react";
 import type { Product } from "@/lib/types";
 import { getFreshAccessToken } from "@/lib/supabase";
 import { ProductCard } from "./product-card";
+import { useShop } from "./providers";
 
 const PREVIEW_CHUNK = 24;
+const STOREFRONT_CACHE_TTL_MS = 60_000;
+const storefrontClientCache = new Map<
+  string,
+  { products: Product[]; total: number; expiresAt: number }
+>();
+
+function readStorefrontCache(key: string) {
+  const entry = storefrontClientCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    storefrontClientCache.delete(key);
+    return null;
+  }
+  return entry;
+}
+
+function writeStorefrontCache(
+  key: string,
+  products: Product[],
+  total: number,
+) {
+  if (storefrontClientCache.size >= 40) {
+    const oldest = storefrontClientCache.keys().next().value;
+    if (oldest) storefrontClientCache.delete(oldest);
+  }
+  storefrontClientCache.set(key, {
+    products,
+    total,
+    expiresAt: Date.now() + STOREFRONT_CACHE_TTL_MS,
+  });
+}
 
 export function StorefrontCatalog({
   storeId,
@@ -22,6 +54,7 @@ export function StorefrontCatalog({
   initialError?: string;
   preview?: boolean;
 }) {
+  const { user } = useShop();
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [total, setTotal] = useState(initialTotal);
   const [query, setQuery] = useState("");
@@ -55,38 +88,56 @@ export function StorefrontCatalog({
   }, [query]);
 
   const fetchLive = useCallback(
-    async (offset: number, append: boolean) => {
+    async (offset: number, append: boolean, signal?: AbortSignal) => {
+      const params = new URLSearchParams({
+        store: storeId,
+        offset: String(offset),
+      });
+      if (debouncedQuery) params.set("q", debouncedQuery);
+      if (category !== "Todos") params.set("category", category);
+      if (condition !== "Todos") params.set("condition", condition);
+      if (sort !== "recent") params.set("sort", sort);
+
+      const queryStr = params.toString();
+      const cacheKey = `${user?.id || "anon"}:${queryStr}`;
+      if (!append) {
+        const cached = readStorefrontCache(cacheKey);
+        if (cached) {
+          setProducts(cached.products);
+          setTotal(cached.total);
+          setError("");
+          setLoading(false);
+          return;
+        }
+      }
+
       const id = ++requestId.current;
       if (append) setLoadingMore(true);
       else setLoading(true);
       setError("");
       try {
-        const params = new URLSearchParams({
-          store: storeId,
-          offset: String(offset),
-        });
-        if (debouncedQuery) params.set("q", debouncedQuery);
-        if (category !== "Todos") params.set("category", category);
-        if (condition !== "Todos") params.set("condition", condition);
-        if (sort !== "recent") params.set("sort", sort);
-
         const headers: Record<string, string> = {};
         const token = await getFreshAccessToken();
         if (token) headers.Authorization = `Bearer ${token}`;
 
-        const response = await fetch(`/api/catalog?${params.toString()}`, {
+        const response = await fetch(`/api/catalog?${queryStr}`, {
           headers,
+          signal,
         });
         const payload = (await response.json()) as {
           products?: Product[];
           total?: number;
           error?: string;
         };
-        if (id !== requestId.current) return;
+        if (id !== requestId.current || signal?.aborted) return;
         if (!response.ok || payload.error) {
           throw new Error(payload.error || "No se pudo consultar el catálogo.");
         }
         const nextRows = payload.products || [];
+        const nextTotal = Number(payload.total ?? nextRows.length);
+        if (!append) {
+          writeStorefrontCache(cacheKey, nextRows, nextTotal);
+        }
         setProducts((current) =>
           append
             ? [
@@ -97,19 +148,19 @@ export function StorefrontCatalog({
               ]
             : nextRows,
         );
-        setTotal(Number(payload.total ?? nextRows.length));
+        setTotal(nextTotal);
       } catch {
-        if (id === requestId.current) {
+        if (id === requestId.current && !signal?.aborted) {
           setError("No se pudieron cargar más productos. Intenta nuevamente.");
         }
       } finally {
-        if (id === requestId.current) {
+        if (id === requestId.current && !signal?.aborted) {
           setLoading(false);
           setLoadingMore(false);
         }
       }
     },
-    [storeId, debouncedQuery, category, condition, sort],
+    [storeId, debouncedQuery, category, condition, sort, user?.id],
   );
 
   useEffect(() => {
@@ -125,7 +176,9 @@ export function StorefrontCatalog({
       }
       hasInteracted.current = true;
     }
-    void fetchLive(0, false);
+    const controller = new AbortController();
+    void fetchLive(0, false, controller.signal);
+    return () => controller.abort();
   }, [preview, debouncedQuery, category, condition, sort, fetchLive]);
 
   const previewFiltered = useMemo(() => {

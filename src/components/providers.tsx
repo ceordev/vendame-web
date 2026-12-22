@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -156,6 +157,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
   );
   useEffect(() => {
     if (!user?.email_confirmed_at) return;
+    const deliveredKey = `vendame_welcome_delivered_${user.id}`;
+    try {
+      if (window.localStorage.getItem(deliveredKey) === "1") return;
+    } catch {
+      // Ignore storage errors.
+    }
     let active = true,
       attempts = 0,
       timer: ReturnType<typeof setTimeout> | undefined;
@@ -170,7 +177,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
         const result = await getSupabase()!.functions.invoke("welcome-email", {
           body: {},
         });
-        if (!result.error) return;
+        if (!result.error) {
+          try {
+            window.localStorage.setItem(deliveredKey, "1");
+          } catch {
+            // Ignore storage errors.
+          }
+          return;
+        }
       } catch {}
       if (active && attempts < 3)
         timer = setTimeout(() => void deliver(), 300000);
@@ -596,28 +610,43 @@ export function Providers({ children }: { children: React.ReactNode }) {
       mutating.current = false;
     }
   }
+  const contextValue = useMemo(
+    () => ({
+      user,
+      hasStore,
+      ready,
+      cartReady,
+      cartError,
+      cart,
+      pendingGuest,
+      favorites,
+      notice,
+      toggleFavorite,
+      addCart,
+      removeCart,
+      updateCartQuantity,
+      clearCart,
+      restoreGuestCart,
+      refreshCart,
+      messageNotifications,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      user,
+      hasStore,
+      ready,
+      cartReady,
+      cartError,
+      cart,
+      pendingGuest,
+      favorites,
+      notice,
+      refreshCart,
+      messageNotifications,
+    ],
+  );
   return (
-    <Context.Provider
-      value={{
-        user,
-        hasStore,
-        ready,
-        cartReady,
-        cartError,
-        cart,
-        pendingGuest,
-        favorites,
-        notice,
-        toggleFavorite,
-        addCart,
-        removeCart,
-        updateCartQuantity,
-        clearCart,
-        restoreGuestCart,
-        refreshCart,
-        messageNotifications,
-      }}
-    >
+    <Context.Provider value={contextValue}>
       {children}
       {toast && (
         <div

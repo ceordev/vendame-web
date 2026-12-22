@@ -146,7 +146,7 @@ export function HomeCarousel() {
             />
           </div>
           <span className="promo-floating floating-bottom">
-            <img src="/brand/isotipo.png" alt="" width={38} height={38} />
+            <img src="/brand/isotipo.webp" alt="" width={38} height={38} />
             <span>
               Personas y tiendas.<strong>Un mundo por descubrir.</strong>
             </span>
@@ -165,7 +165,7 @@ export function HomeCarousel() {
       >
         <div className="promo-copy">
           <span className="promo-kicker pro-pill">
-            <img src="/brand/isotipo-pro.png" alt="" width={23} height={23} />{" "}
+            <img src="/brand/isotipo-pro.webp" alt="" width={23} height={23} />{" "}
             PARA TIENDAS QUE QUIEREN MÁS
           </span>
           <h2>
@@ -214,20 +214,22 @@ export function HomeCarousel() {
               <span className="promo-shot-tag">PRO</span>
             </div>
             <img
-              src="/previews/pro-tienda.png"
+              src="/previews/pro-tienda.webp"
               alt="Captura real de una tienda Véndame Pro con logo, portada y colores propios"
               width={1200}
               height={760}
               loading="lazy"
+              decoding="async"
             />
           </div>
           <div className="promo-shot-secondary">
             <img
-              src="/previews/pro-diseno.png"
+              src="/previews/pro-diseno.webp"
               alt="Captura real del panel de marca y diseño en Véndame Pro"
               width={900}
               height={580}
               loading="lazy"
+              decoding="async"
             />
           </div>
           <span className="promo-shot-chip is-pro-chip">
@@ -280,24 +282,26 @@ export function HomeCarousel() {
               <span className="promo-shot-url">vendame.app/tienda/tu-negocio</span>
             </div>
             <img
-              src="/previews/store-publica-gratis.png"
+              src="/previews/store-publica-gratis.webp"
               alt="Captura real de una tienda pública en Véndame con su catálogo"
               width={1200}
               height={760}
               loading="lazy"
+              decoding="async"
             />
           </div>
           <div className="promo-shot-secondary">
             <img
-              src="/previews/store-resumen.png"
+              src="/previews/store-resumen.webp"
               alt="Captura real del panel de resumen y pedidos de Mi tienda"
               width={900}
               height={580}
               loading="lazy"
+              decoding="async"
             />
           </div>
           <span className="promo-shot-chip is-store-chip">
-            <img src="/brand/isotipo.png" alt="" width={20} height={20} />
+            <img src="/brand/isotipo.webp" alt="" width={20} height={20} />
             Catálogo, pedidos y chat en un solo lugar
           </span>
         </div>

@@ -1,11 +1,23 @@
-import { queryStores } from "@/lib/catalog";
+import type { Metadata } from "next";
+import { getCachedStores } from "@/lib/catalog";
 import { StoresDirectory } from "@/components/stores-directory";
 
-export const metadata = { title: "Descubre tiendas" };
+export const metadata: Metadata = {
+  title: "Descubre tiendas",
+  description:
+    "Conoce tiendas verificadas y emprendimientos locales en Véndame. Filtra por categoría, ciudad y reputación, y compra directo.",
+  alternates: { canonical: "/tiendas" },
+  openGraph: {
+    title: "Descubre tiendas | Vendame",
+    description:
+      "Conoce tiendas verificadas y emprendimientos locales en Véndame. Explora sus catálogos y conversa directo.",
+    url: "/tiendas",
+  },
+};
 
 export default async function Page() {
   let error = false;
-  const stores = await queryStores().catch(() => {
+  const stores = await getCachedStores().catch(() => {
     error = true;
     return [];
   });

@@ -1,6 +1,19 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-export const metadata = { title: "Centro de ayuda" };
-const faqs = [
+import { buildFaqJsonLd, safeJsonLd } from "@/lib/seo";
+export const metadata: Metadata = {
+  title: "Centro de ayuda",
+  description:
+    "Preguntas frecuentes sobre cómo comprar, vender, gestionar pedidos, devoluciones y cuentas en Véndame.",
+  alternates: { canonical: "/ayuda" },
+  openGraph: {
+    title: "Centro de ayuda | Vendame",
+    description:
+      "Respuestas a las preguntas más frecuentes sobre compras, ventas, pagos y cuentas en Véndame.",
+    url: "/ayuda",
+  },
+};
+const faqs: ReadonlyArray<readonly [string, string]> = [
   [
     "¿Puedo usar mi cuenta de la app?",
     "Sí. Ingresa con el mismo correo y contraseña de Vendame. Si acabas de registrarte, puede ser necesario confirmar tu correo.",
@@ -41,6 +54,12 @@ const faqs = [
 export default function Page() {
   return (
     <div className="container page-shell text-page">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: safeJsonLd(buildFaqJsonLd(faqs)),
+        }}
+      />
       <span className="eyebrow muted">ESTAMOS PARA ORIENTARTE</span>
       <h1>¿En qué podemos ayudarte?</h1>
       <p>

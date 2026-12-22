@@ -18,7 +18,12 @@ import {
 import { useShop } from "./providers";
 import { getSupabase } from "@/lib/supabase";
 import { countries, type RegistrationCountry } from "@/lib/registration";
-import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
+import {
+  uploadImage,
+  deleteImage,
+  deleteImageByUrl,
+  type UploadedImage,
+} from "@/lib/media";
 import { useBuyerAlerts } from "@/lib/buyer-alerts";
 
 type PersonalProfile = {
@@ -87,6 +92,7 @@ export function Profile() {
       const nextFullName = String(form.get("name")).trim();
       const nextCity = String(form.get("city"));
       const sb = getSupabase()!;
+      const previousAvatarUrl = profile?.avatar_url || null;
       const { error } = await sb
         .from("profiles")
         .update({
@@ -97,6 +103,9 @@ export function Profile() {
         })
         .eq("id", user.id);
       if (error) throw error;
+      if (image && previousAvatarUrl && previousAvatarUrl !== image.url) {
+        void deleteImageByUrl(previousAvatarUrl, "profiles");
+      }
       void sb.auth
         .updateUser({ data: { full_name: nextFullName, city: nextCity } })
         .catch(() => {});

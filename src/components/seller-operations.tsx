@@ -100,7 +100,7 @@ export function SellerOperations() {
           aria-label="Vista previa de Operaciones Pro"
         >
           <img
-            src="/previews/pro-analitica.png"
+            src="/previews/pro-analitica.webp"
             alt=""
             aria-hidden="true"
             className="ops-paywall-bg"

@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
-import { uploadImage } from "@/lib/media";
+import { deleteImage, uploadImage, type UploadedImage } from "@/lib/media";
 import { money } from "@/lib/types";
 import { storeBrandStyle } from "@/lib/brand-palette";
 import {
@@ -187,11 +187,12 @@ export function PurchasePaymentModal({
     if (busy || !confirmed) return;
     setBusy(true);
     setSubmitError("");
+    let uploadedProof: UploadedImage | null = null;
     try {
       let proofUrl: string | null = null;
       if (proofFile) {
-        const uploaded = await uploadImage(proofFile, "chat");
-        proofUrl = uploaded.url;
+        uploadedProof = await uploadImage(proofFile, "chat");
+        proofUrl = uploadedProof.url;
       }
       const def = activeMethod
         ? getPaymentProvider(activeMethod.provider_code)
@@ -220,6 +221,9 @@ export function PurchasePaymentModal({
       setProofFile(null);
       await onPaid();
     } catch (err) {
+      if (uploadedProof) {
+        await deleteImage(uploadedProof, "chat").catch(() => {});
+      }
       setSubmitError(
         err instanceof Error
           ? err.message

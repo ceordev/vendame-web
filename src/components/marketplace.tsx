@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
@@ -32,6 +32,36 @@ import {
 } from "@/lib/shipping-coverage";
 import { getFreshAccessToken } from "@/lib/supabase";
 import { useShop } from "./providers";
+
+const PAGE_STEP = 12;
+const CATALOG_CACHE_TTL_MS = 60_000;
+const CATALOG_CACHE_MAX = 30;
+const catalogClientCache = new Map<
+  string,
+  { data: Catalog; expiresAt: number }
+>();
+
+function readCatalogCache(key: string): Catalog | null {
+  const entry = catalogClientCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    catalogClientCache.delete(key);
+    return null;
+  }
+  return entry.data;
+}
+
+function writeCatalogCache(key: string, data: Catalog) {
+  if (data.error) return;
+  if (catalogClientCache.size >= CATALOG_CACHE_MAX) {
+    const oldest = catalogClientCache.keys().next().value;
+    if (oldest) catalogClientCache.delete(oldest);
+  }
+  catalogClientCache.set(key, {
+    data,
+    expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
+  });
+}
 const icons = [
   LayoutGrid,
   Headphones,
@@ -106,44 +136,91 @@ function CatalogView({
   const [sort, setSort] = useState("recent");
   const [price, setPrice] = useState("");
   const [filters, setFilters] = useState(params.get("filters") === "1");
-  const [limit, setLimit] = useState(12);
+  const [limit, setLimit] = useState(PAGE_STEP);
   const [showAllRegions, setShowAllRegions] = useState(false);
   useEffect(() => {
     setShowAllRegions(false);
   }, [delivery.countryCode, delivery.city]);
   const query = params.get("q") || "";
   const [live, setLive] = useState(catalog);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [retry, setRetry] = useState(0);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const defaultQueryKey =
+    "category=Todos&city=Todas+las+ciudades&condition=Todos&sort=recent&q=&max=";
+
+  useEffect(() => {
+    if (!catalog.error) {
+      writeCatalogCache(`anon:${defaultQueryKey}`, catalog);
+    }
+  }, [catalog]);
+
   useEffect(() => {
     setCategory(params.get("category") || "Todos");
     setCondition(params.get("condition") || "Todos");
-    setLimit(12);
+    setLimit(PAGE_STEP);
     if (params.get("filters") === "1") setFilters(true);
   }, [params]);
-  function queryString(offset = 0) {
-    return new URLSearchParams({
+
+  const queryString = useCallback(
+    (offset = 0) =>
+      new URLSearchParams({
+        category,
+        city,
+        condition,
+        sort,
+        q: query,
+        max: price,
+        offset: String(offset),
+      }).toString(),
+    [category, city, condition, sort, query, price],
+  );
+
+  useEffect(() => {
+    const baseQuery = new URLSearchParams({
       category,
       city,
       condition,
       sort,
       q: query,
       max: price,
-      offset: String(offset),
     }).toString();
-  }
-  useEffect(() => {
+    const isDefaultSsrQuery = baseQuery === defaultQueryKey;
+    const cacheKey = `${user?.id || "anon"}:${baseQuery}`;
+
+    setLimit(PAGE_STEP);
+
+    if (retry === 0) {
+      if (isDefaultSsrQuery && !user?.id && !catalog.error) {
+        setLive(catalog);
+        setLoading(false);
+        return;
+      }
+      const cached = readCatalogCache(cacheKey);
+      if (cached) {
+        setLive(cached);
+        setLoading(false);
+        return;
+      }
+    }
+
     const controller = new AbortController();
     setLoading(true);
-    setLimit(12);
+    const delay = query || price ? 250 : 0;
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch(
-          `/api/catalog?${new URLSearchParams({ category, city, condition, sort, q: query, max: price }).toString()}`,
-          { signal: controller.signal, headers: await authHeaders() },
-        );
-        const result = await response.json();
-        if (!controller.signal.aborted) setLive(result);
+        const response = await fetch(`/api/catalog?${baseQuery}`, {
+          signal: controller.signal,
+          headers: await authHeaders(),
+        });
+        const result: Catalog = await response.json();
+        if (!controller.signal.aborted) {
+          setLive(result);
+          if (response.ok && !result.error) {
+            writeCatalogCache(cacheKey, result);
+          }
+        }
       } catch {
         if (!controller.signal.aborted)
           setLive({
@@ -155,15 +232,20 @@ function CatalogView({
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
-    }, 250);
+    }, delay);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [category, city, condition, price, query, sort, retry, user?.id]);
+  }, [category, city, condition, price, query, sort, retry, user?.id, catalog]);
+
   const products = live.products;
-  const regionalProducts = products.filter(
-    (p) => evaluateShippingCoverage(p.store, delivery, p.shipping).covered,
+  const regionalProducts = useMemo(
+    () =>
+      products.filter(
+        (p) => evaluateShippingCoverage(p.store, delivery, p.shipping).covered,
+      ),
+    [products, delivery],
   );
   const visibleProducts = showAllRegions ? products : regionalProducts;
   const deliveryLabel =
@@ -176,12 +258,18 @@ function CatalogView({
     city !== cities[0] ||
     condition !== "Todos" ||
     !!price;
-  async function loadMore() {
-    if (limit < products.length) {
-      setLimit(Math.min(limit + 12, products.length));
+  const hasMoreServer = (live.total ?? products.length) > products.length;
+  const hasMoreLocal = visibleProducts.length > limit;
+  const hasMore = hasMoreLocal || hasMoreServer;
+
+  const loadMore = useCallback(async () => {
+    if (loading || loadingMore) return;
+    if (limit < visibleProducts.length) {
+      setLimit((current) => Math.min(current + PAGE_STEP, visibleProducts.length));
       return;
     }
-    setLoading(true);
+    if (!hasMoreServer) return;
+    setLoadingMore(true);
     try {
       const response = await fetch(
         `/api/catalog?${queryString(products.length)}`,
@@ -198,25 +286,57 @@ function CatalogView({
           ),
         ],
       }));
-      setLimit(limit + 12);
+      setLimit((current) => current + PAGE_STEP);
     } catch {
       setLive((current) => ({
         ...current,
         error: "No se pudieron cargar más productos. Vuelve a intentarlo.",
       }));
     } finally {
-      setLoading(false);
+      setLoadingMore(false);
     }
-  }
-  const allStores = [
-    ...(catalog.stores || [
-      ...new Map(catalog.products.map((p) => [p.store.id, p.store])).values(),
-    ]),
-  ];
-  const regionalStores = allStores.filter(
-    (s) => evaluateShippingCoverage(s, delivery).covered,
+  }, [
+    loading,
+    loadingMore,
+    limit,
+    visibleProducts.length,
+    hasMoreServer,
+    products.length,
+    queryString,
+  ]);
+
+  useEffect(() => {
+    if (!hasMore || loading || loadingMore || live.error) return;
+    const node = sentinelRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void loadMore();
+        }
+      },
+      { rootMargin: "320px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, loading, loadingMore, live.error, loadMore]);
+
+  const allStores = useMemo(
+    () => [
+      ...(catalog.stores || [
+        ...new Map(catalog.products.map((p) => [p.store.id, p.store])).values(),
+      ]),
+    ],
+    [catalog.stores, catalog.products],
   );
-  const stores = (showAllRegions ? allStores : regionalStores).slice(0, 4);
+  const regionalStores = useMemo(
+    () => allStores.filter((s) => evaluateShippingCoverage(s, delivery).covered),
+    [allStores, delivery],
+  );
+  const stores = useMemo(
+    () => (showAllRegions ? allStores : regionalStores).slice(0, 4),
+    [showAllRegions, allStores, regionalStores],
+  );
   function reset() {
     setCategory("Todos");
     setCity("Todas las ciudades");
@@ -503,14 +623,16 @@ function CatalogView({
               )}
             </div>
           )}
-          {(live.total ?? products.length) > limit ? (
-            <div className="load-more">
+          {hasMore ? (
+            <div className="load-more" ref={sentinelRef}>
               <button
                 className="button outlined"
-                disabled={loading}
+                disabled={loading || loadingMore}
                 onClick={() => void loadMore()}
               >
-                {loading ? "Cargando…" : "Descubrir más productos"}
+                {loading || loadingMore
+                  ? "Cargando más productos…"
+                  : "Descubrir más productos"}
               </button>
             </div>
           ) : (

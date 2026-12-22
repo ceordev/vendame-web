@@ -30,6 +30,7 @@ import {
 import { formatPaymentMethodLabel } from "@/lib/payment-methods";
 import { storeBrandStyle } from "@/lib/brand-palette";
 import { ProductCard, ProductImage } from "./product-card";
+import { optimizedMediaUrl } from "@/lib/media-url";
 import { useShop } from "./providers";
 import { getSupabase } from "@/lib/supabase";
 import { StoreSafety } from "./store-safety";
@@ -313,6 +314,8 @@ export function ProductDetail({
           >
             <ProductImage
               src={activeSlide?.src}
+              preset="detail"
+              priority
               alt={
                 activeSlide?.variantName
                   ? `${p.title} · ${activeSlide.variantName}`
@@ -358,7 +361,12 @@ export function ProductDetail({
                   aria-pressed={i === safeImageIndex}
                   onClick={() => selectSlide(i)}
                 >
-                  <img src={slide.src} alt="" />
+                  <img
+                    src={optimizedMediaUrl(slide.src, "card")}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                  />
                   {slide.variantName && (
                     <span className="detail-thumb-variant-tag">
                       {slide.variantName}
@@ -649,8 +657,10 @@ export function ProductDetail({
             <span className="store-avatar">
               {p.store.logo ? (
                 <img
-                  src={p.store.logo}
+                  src={optimizedMediaUrl(p.store.logo, "card")}
                   alt=""
+                  loading="lazy"
+                  decoding="async"
                   style={{
                     objectPosition: `${50 + (p.store.logoPositionX || 0) * 50}% ${50 + (p.store.logoPositionY || 0) * 50}%`,
                   }}
@@ -718,7 +728,12 @@ export function ProductDetail({
                   <div className="review-author-chip">
                     <span className="review-author-avatar" aria-hidden="true">
                       {rev.reviewerAvatarUrl ? (
-                        <img src={rev.reviewerAvatarUrl} alt="" />
+                        <img
+                          src={optimizedMediaUrl(rev.reviewerAvatarUrl, "card")}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                        />
                       ) : (
                         (rev.reviewerFirstName || "C").charAt(0).toUpperCase()
                       )}
