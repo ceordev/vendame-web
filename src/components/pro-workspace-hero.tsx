@@ -4,25 +4,18 @@ import { ChartNoAxesCombined, Palette, MapPin, Layers3 } from "lucide-react";
 import type { PublicPlan } from "@/lib/public-offer";
 import { money } from "@/lib/types";
 import { usePublicOffer } from "./public-offer-provider";
-import { ProMarketSelector } from "./pro-market-selector";
 
 export function ProPlanPrices({
   plan,
-  international = false,
   billing = "monthly",
 }: {
   plan: PublicPlan;
-  international?: boolean;
   billing?: "monthly" | "annual";
 }) {
   const isAnnual =
-    billing === "annual" && plan.annual_enabled && plan.annual_price !== null;
-  const boPrice = isAnnual ? plan.annual_price! : plan.price;
-  const boBase = isAnnual
-    ? plan.annual_base_price
-    : plan.base_price && plan.base_price > plan.price
-      ? plan.base_price
-      : null;
+    billing === "annual" &&
+    plan.annual_enabled &&
+    plan.annual_international_price !== null;
   const usdPrice = isAnnual
     ? plan.annual_international_price
     : plan.international_price;
@@ -55,17 +48,9 @@ export function ProPlanPrices({
           )}
         </div>
       )}
-      <div className="pro-regional-prices" aria-label="Precios por región">
-        <div className={!international ? "is-current" : undefined}>
-          <span>Bolivia</span>
-          {boBase !== null && boBase > boPrice && (
-            <s className="pro-price-strike">{money(boBase, plan.currency)}</s>
-          )}
-          <strong>{money(boPrice, plan.currency)}</strong>
-          <small>{interval}</small>
-        </div>
-        <div className={international ? "is-current" : undefined}>
-          <span>Otros países</span>
+      <div className="pro-regional-prices" aria-label="Precio del plan">
+        <div className="is-current" style={{ gridColumn: "1 / -1" }}>
+          <span>Precio unificado</span>
           {usdPrice !== null && usdBase !== null && usdBase > usdPrice && (
             <s className="pro-price-strike">{money(usdBase, "USD")}</s>
           )}
@@ -84,7 +69,6 @@ export function ProWorkspaceHero({
   description,
   children,
   planId,
-  currencyLocked = false,
 }: {
   title: string;
   description: string;
@@ -92,7 +76,7 @@ export function ProWorkspaceHero({
   planId?: string;
   currencyLocked?: boolean;
 }) {
-  const { offer, loading, error, refresh, market } = usePublicOffer();
+  const { offer, loading, error, refresh } = usePublicOffer();
   const plan = planId
     ? offer?.plans.find((plan) => plan.id === planId)
     : offer?.plans.find((plan) => plan.can_checkout) || offer?.plans[0];
@@ -139,17 +123,13 @@ export function ProWorkspaceHero({
         ) : plan ? (
           <>
             <h2>{plan.name}</h2>
-            <ProMarketSelector currency disabled={currencyLocked} />
-            <ProPlanPrices
-              plan={plan}
-              international={market === "international"}
-            />
+            <ProPlanPrices plan={plan} />
             <p>
               Hasta {plan.product_limit} productos activos y herramientas para
               gestionar tu negocio.
             </p>
             <div className="pro-workspace-plan-note">
-              QR en Bolivia · Contacto con ventas para otros países.
+              Pago seguro en línea en USD · ¿Otro método? Contacta con ventas.
             </div>
           </>
         ) : (

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ArrowUpRight,
   Check,
@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { usePublicOffer } from "./public-offer-provider";
 import { AppDownload } from "./app-download";
-import { ProMarketSelector } from "./pro-market-selector";
 import { ProSalesContact } from "./pro-sales-contact";
 import { ScrollReveal } from "./scroll-reveal";
 import { money } from "@/lib/types";
@@ -125,8 +124,7 @@ export function ProLanding({
 }: {
   initialContactPlanId?: string;
 }) {
-  const { offer, loading, error, refresh, market, setMarket } =
-    usePublicOffer();
+  const { offer, loading, error, refresh } = usePublicOffer();
   const [contactPlanId, setContactPlanId] = useState(
     initialContactPlanId || "",
   );
@@ -136,15 +134,12 @@ export function ProLanding({
       (plan) =>
         plan.annual_enabled &&
         plan.interval_months === 1 &&
-        plan.annual_price !== null,
+        plan.annual_international_price !== null,
     ),
   );
   const contactPlan = offer?.plans.find(
     (plan) => plan.id === contactPlanId && plan.international_price !== null,
   );
-  useEffect(() => {
-    if (initialContactPlanId) setMarket("international");
-  }, [initialContactPlanId, setMarket]);
   const first = offer?.plans[0];
   return (
     <div className="pro-landing pro-landing-v2">
@@ -370,7 +365,6 @@ export function ProLanding({
             </h2>
             <p>Elige entre las opciones disponibles para tu tienda.</p>
             <div className="pro-pricing-controls">
-              <ProMarketSelector />
               {hasAnnualOption && (
                 <div
                   className="billing-cycle-toggle"
@@ -416,25 +410,14 @@ export function ProLanding({
                   billing === "annual" &&
                   plan.annual_enabled &&
                   plan.interval_months === 1 &&
-                  plan.annual_price !== null;
-                const displayPrice =
-                  market === "international"
-                    ? isAnnual
-                      ? plan.annual_international_price
-                      : plan.international_price
-                    : isAnnual
-                      ? plan.annual_price
-                      : plan.price;
-                const displayBase =
-                  market === "international"
-                    ? isAnnual
-                      ? plan.annual_international_base_price
-                      : plan.international_base_price
-                    : isAnnual
-                      ? plan.annual_base_price
-                      : plan.base_price;
-                const displayCurrency =
-                  market === "international" ? "USD" : plan.currency;
+                  plan.annual_international_price !== null;
+                const displayPrice = isAnnual
+                  ? plan.annual_international_price
+                  : plan.international_price;
+                const displayBase = isAnnual
+                  ? plan.annual_international_base_price
+                  : plan.international_base_price;
+                const displayCurrency = "USD";
                 const hasStrike =
                   displayPrice !== null &&
                   displayBase !== null &&
@@ -487,13 +470,8 @@ export function ProLanding({
                     </p>
                     <p>
                       {isAnnual
-                        ? "Pago anual único: ahorras 1 mes completo."
-                        : "Un pago por período."}
-                    </p>
-                    <p>
-                      {market === "BO"
-                        ? "Precio para suscripciones en Bolivia."
-                        : "Precio para suscripciones fuera de Bolivia."}
+                        ? "Pago anual con renovación automática: ahorras 1 mes completo."
+                        : "Suscripción mensual en USD con renovación automática."}
                     </p>
                     <ul>
                       {[
@@ -510,11 +488,26 @@ export function ProLanding({
                         </li>
                       ))}
                     </ul>
-                    {market === "international" ? (
+                    {plan.can_checkout ? (
+                      <Link
+                        className="button primary"
+                        href={`/pro/suscripcion?plan=${encodeURIComponent(plan.id)}${isAnnual ? "&billing=annual" : ""}`}
+                      >
+                        {isAnnual ? "Elegir plan anual" : "Suscribirse a Pro"}{" "}
+                        <ArrowUpRight size={17} />
+                      </Link>
+                    ) : (
+                      <a
+                        className="button outlined"
+                        href="mailto:contact@vendame.app?subject=Consulta%20sobre%20planes%20Pro"
+                      >
+                        Consultar contratación
+                      </a>
+                    )}
+                    {plan.international_price !== null && (
                       <button
                         type="button"
-                        className="button primary"
-                        disabled={plan.international_price === null}
+                        className="button outlined"
                         onClick={() => {
                           setContactPlanId(plan.id);
                           requestAnimationFrame(() =>
@@ -527,34 +520,19 @@ export function ProLanding({
                           );
                         }}
                       >
-                        Contactar con ventas <ArrowUpRight size={17} />
+                        ¿Tienes otro método de pago? Contacta con ventas
                       </button>
-                    ) : plan.can_checkout ? (
-                      <Link
-                        className="button primary"
-                        href={`/pro/suscripcion?plan=${encodeURIComponent(plan.id)}${isAnnual ? "&billing=annual" : ""}`}
-                      >
-                        {isAnnual ? "Elegir plan anual" : "Elegir este plan"}{" "}
-                        <ArrowUpRight size={17} />
-                      </Link>
-                    ) : (
-                      <a
-                        className="button outlined"
-                        href="mailto:contact@vendame.app?subject=Consulta%20sobre%20planes%20Pro"
-                      >
-                        Consultar contratación
-                      </a>
                     )}
                     <small>
-                      Requiere una tienda habilitada. El precio final se confirma
-                      al generar tu solicitud de pago.
+                      Requiere una tienda habilitada. Puedes cancelar en
+                      cualquier momento desde tu panel.
                     </small>
                   </article>
                 );
               })}
             </div>
           )}
-          {market === "international" && contactPlan && (
+          {contactPlan && (
             <div id="contacto-ventas-pro">
               <ProSalesContact
                 key={contactPlan.id}
@@ -564,11 +542,10 @@ export function ProLanding({
             </div>
           )}
           <p className="pro-pricing-note">
-            {market === "BO"
-              ? "En Bolivia, contrata tu suscripción en BOB mediante QR BNB."
-              : "Fuera de Bolivia, contacta con ventas para coordinar la contratación en USD. El pago en línea internacional aún no está habilitado."}{" "}
-            Tus productos se pagan directamente a tu tienda; Vendame no custodia
-            esos pagos.
+            Pago en línea seguro en USD disponible para cualquier país. Si
+            prefieres otro método de pago local, usa el botón de contacto con
+            ventas. Tus productos se pagan directamente a tu tienda; Véndame no
+            custodia esos pagos.
           </p>
         </section>
         <section className="pro-comparison">

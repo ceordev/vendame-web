@@ -16,7 +16,7 @@ export function ProSalesContact({
   const { user } = useShop();
   const initial = String(user?.user_metadata?.country_code || "");
   const [country, setCountry] = useState(
-      initial && initial !== "BO" && Object.hasOwn(countries, initial)
+      initial && Object.hasOwn(countries, initial)
         ? countries[initial as keyof typeof countries].name
         : "",
     ),
@@ -108,18 +108,16 @@ export function ProSalesContact({
               list="pro-sales-countries"
               value={country}
               onChange={(event) => setCountry(event.target.value)}
-              placeholder="Por ejemplo, Perú"
+              placeholder="Por ejemplo, Bolivia, Perú o Colombia"
             />
           </label>
           <datalist id="pro-sales-countries">
-            {Object.entries(countries)
-              .filter(([code]) => code !== "BO")
-              .map(([code, data]) => (
-                <option key={code} value={data.name} />
-              ))}
+            {Object.entries(countries).map(([code, data]) => (
+              <option key={code} value={data.name} />
+            ))}
           </datalist>
           <label>
-            Cuéntanos sobre tu negocio
+            ¿Qué método de pago prefieres? Cuéntanos sobre tu negocio
             <textarea
               aria-label="Cuéntanos sobre tu negocio"
               required
@@ -128,7 +126,7 @@ export function ProSalesContact({
               rows={4}
               value={message}
               onChange={(event) => setMessage(event.target.value)}
-              placeholder="Qué vendes, desde dónde operas y cómo podemos ayudarte."
+              placeholder="Qué método de pago prefieres usar (QR local, transferencia, etc.) y desde dónde operas."
             />
           </label>
           {error && (
@@ -141,7 +139,6 @@ export function ProSalesContact({
             disabled={
               busy ||
               country.trim().length < 2 ||
-              ["bo", "bolivia"].includes(country.trim().toLowerCase()) ||
               message.trim().length < 10
             }
           >

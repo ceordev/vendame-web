@@ -114,6 +114,16 @@ export function Account() {
           },
         });
         if (error) throw error;
+        if (
+          data.user &&
+          Array.isArray(data.user.identities) &&
+          data.user.identities.length === 0
+        ) {
+          setError(
+            "Este correo ya tiene una cuenta registrada. Inicia sesión o recupera tu contraseña.",
+          );
+          return;
+        }
         if (!data.session) {
           sessionStorage.setItem(
             "vendame-pending-email",

@@ -11,14 +11,27 @@ import {
   TriangleAlert,
   ShieldCheck,
   RefreshCw,
-  Download,
+  CreditCard,
+  MessageCircle,
+  ExternalLink,
+  Loader2,
+  FileText,
+  RotateCcw,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
+import {
+  checkSubscriptionPayment,
+  openBillingPortal,
+  previewSubscriptionRefund,
+  requestSubscriptionRefund,
+  setSubscriptionCancelAtPeriodEnd,
+  startSubscriptionCheckout,
+  type RefundPreview,
+} from "@/lib/billing";
 import { useShop } from "./providers";
 import { money } from "@/lib/types";
 import { usePublicOffer } from "./public-offer-provider";
 import { ProPlanPrices } from "./pro-workspace-hero";
-import { ProMarketSelector } from "./pro-market-selector";
 import { ProSalesContact } from "./pro-sales-contact";
 import { Dialog } from "./dialog";
 import type { PublicPlan } from "@/lib/public-offer";
@@ -29,7 +42,6 @@ type Payment = {
   environment: string;
   amount: number;
   interval_months?: number;
-  qr_image?: string;
   expires_at: string;
   voucher_id?: string;
   period_start?: string;
@@ -45,6 +57,12 @@ type PaymentHistoryItem = {
   status: string;
   provider: string;
   voucher_id?: string | null;
+  receipt_url?: string | null;
+  invoice_pdf_url?: string | null;
+  refunded_amount?: number | null;
+  refunded_at?: string | null;
+  managed_payments_enabled?: boolean;
+  can_refund?: boolean;
   period_start?: string | null;
   period_end?: string | null;
   paid_at?: string | null;
@@ -66,6 +84,11 @@ type SubscriptionOverview = {
   grace_ends_at?: string | null;
   days_remaining?: number;
   grace_days_remaining?: number;
+  billing_provider?: string | null;
+  auto_renew?: boolean;
+  cancel_at_period_end?: boolean;
+  billing_status?: string | null;
+  can_manage_portal?: boolean;
   quota?: {
     used: number;
     total_products: number;
@@ -110,6 +133,8 @@ const paymentStatusMeta: Record<string, { label: string; tone: string }> = {
   pending: { label: "Pendiente", tone: "pending" },
   initializing: { label: "En proceso", tone: "pending" },
   review: { label: "En revisión", tone: "pending" },
+  refund_pending: { label: "Reembolso en revisión", tone: "pending" },
+  refunded: { label: "Reembolsado", tone: "muted" },
   expired: { label: "Vencido", tone: "muted" },
   failed: { label: "No completado", tone: "muted" },
 };
@@ -121,28 +146,38 @@ export function ProSubscription({
   planId?: string;
   initialBilling?: "monthly" | "annual";
 } = {}) {
-  const workspace = usePathname().startsWith("/mi-tienda");
+  const pathname = usePathname();
+  const workspace = pathname.startsWith("/mi-tienda");
   const {
     offer: publicOffer,
     loading: plansLoading,
     error: plansError,
     refresh: refreshPlans,
-    market,
   } = usePublicOffer();
   const { user, ready } = useShop();
-  const international = market === "international";
   const [offer, setOffer] = useState<Offer | null>(null),
     [payment, setPayment] = useState<Payment | null>(null),
     [overview, setOverview] = useState<SubscriptionOverview | null>(null);
   const [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
-    [creating, setCreating] = useState(false),
+    [portalBusy, setPortalBusy] = useState(false),
+    [checkingReturn, setCheckingReturn] = useState(false),
+    [notice, setNotice] = useState(""),
     [error, setError] = useState(""),
     [billing, setBilling] = useState<"monthly" | "annual">(initialBilling),
-    [qrModalOpen, setQrModalOpen] = useState(false),
     [salesPlan, setSalesPlan] = useState<PublicPlan | null>(null);
-  const lock = useRef(false),
-    generation = useRef(0);
+  const [refundTarget, setRefundTarget] = useState<PaymentHistoryItem | null>(
+      null,
+    ),
+    [refundPreview, setRefundPreview] = useState<RefundPreview | null>(null),
+    [refundLoading, setRefundLoading] = useState(false),
+    [refundSubmitting, setRefundSubmitting] = useState(false),
+    [refundReason, setRefundReason] = useState(""),
+    [refundError, setRefundError] = useState("");
+  const [cancelModalOpen, setCancelModalOpen] = useState(false),
+    [cancelBusy, setCancelBusy] = useState(false);
+  const generation = useRef(0);
+  const returnHandled = useRef(false);
 
   const load = useCallback(async () => {
     const version = ++generation.current;
@@ -151,7 +186,6 @@ export function ProSubscription({
     setOverview(null);
     setError("");
     setLoading(true);
-    setBusy(false);
     if (!user) {
       setLoading(false);
       return;
@@ -188,67 +222,224 @@ export function ProSubscription({
     };
   }, [load]);
 
-  const call = useCallback(
-    async (action: string, body: Record<string, string>) => {
-      if (lock.current || !user || (action === "create" && international))
+  // Verify checkout return (?checkout=return&payment_id=...&session_id=...)
+  useEffect(() => {
+    if (!user || returnHandled.current || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const checkoutState = params.get("checkout");
+    if (!checkoutState) return;
+
+    const clearCheckoutParams = () => {
+      const next = new URLSearchParams(window.location.search);
+      next.delete("checkout");
+      next.delete("payment_id");
+      next.delete("session_id");
+      const qs = next.toString();
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${qs ? `?${qs}` : ""}`,
+      );
+    };
+
+    if (checkoutState === "canceled") {
+      returnHandled.current = true;
+      clearCheckoutParams();
+      setNotice(
+        "El pago fue cancelado. Puedes intentarlo nuevamente o contactar con ventas si prefieres otro método de pago.",
+      );
+      return;
+    }
+
+    if (checkoutState === "return") {
+      const paymentId = params.get("payment_id") || undefined;
+      const sessionId = params.get("session_id") || undefined;
+      if (!paymentId && !sessionId) {
+        clearCheckoutParams();
         return;
-      lock.current = true;
-      setBusy(true);
-      if (action === "create") setCreating(true);
-      setError("");
-      const version = generation.current;
-      try {
-        const { data, error } = await getSupabase()!.functions.invoke(
-          "mesadepagos-subscription",
-          { body: { action, ...body } },
-        );
-        if (error) {
-          let message =
-            "No se pudo consultar el pago por QR. Vuelve a verificar el estado antes de generar otro QR.";
-          try {
-            const detail = await error.context?.json();
-            if (detail?.error) message = detail.error;
-          } catch {}
-          throw new Error(message);
-        }
-        if (!data?.payment) throw new Error("El servicio no devolvió el pago.");
-        if (version !== generation.current) return;
-        setPayment(data.payment);
-        if (action === "create") {
-          setQrModalOpen(true);
-        }
-        if (data.payment.status === "paid") {
-          const [offerRes, overviewRes] = await Promise.all([
-            getSupabase()!.rpc("get_my_pro_offer"),
-            getSupabase()!.rpc("get_my_subscription_overview"),
-          ]);
-          if (version === generation.current) {
-            if (!offerRes.error) setOffer(offerRes.data);
-            if (!overviewRes.error)
-              setOverview(overviewRes.data as SubscriptionOverview | null);
+      }
+
+      let cancelled = false;
+      setCheckingReturn(true);
+      setNotice("Confirmando tu pago…");
+
+      (async () => {
+        try {
+          for (let attempt = 0; attempt < 5; attempt++) {
+            if (cancelled) return;
+            const res = await checkSubscriptionPayment({
+              paymentId,
+              sessionId,
+            });
+            const status = String(res.payment?.status || "");
+            if (status === "paid" || status === "review") {
+              if (!cancelled) {
+                returnHandled.current = true;
+                clearCheckoutParams();
+                setPayment(res.payment as Payment);
+                setNotice(
+                  status === "paid"
+                    ? "¡Pago confirmado! Tu suscripción Véndame Pro ya está activa."
+                    : "Pago recibido y registrado en revisión.",
+                );
+                await load();
+              }
+              return;
+            }
+            await new Promise((r) => setTimeout(r, 2000));
           }
-        }
-      } catch (e) {
-        if (version === generation.current) {
-          setError((e as Error).message);
-          if (action === "create") {
-            const latest = await getSupabase()!.rpc(
-              "get_my_subscription_payment",
+          if (!cancelled) {
+            returnHandled.current = true;
+            clearCheckoutParams();
+            setNotice(
+              "Tu pago está siendo procesado. Si ya pagaste, actualiza en unos segundos para ver tu plan activo.",
             );
-            if (!latest.error && version === generation.current)
-              setPayment(latest.data);
+            await load();
           }
+        } catch (e) {
+          if (!cancelled) {
+            returnHandled.current = true;
+            clearCheckoutParams();
+            setNotice("");
+            setError((e as Error).message);
+          }
+        } finally {
+          if (!cancelled) setCheckingReturn(false);
         }
+      })();
+
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [user, load]);
+
+  const handleCheckout = useCallback(
+    async (targetPlanId: string) => {
+      if (busy || !user) return;
+      setBusy(true);
+      setError("");
+      setNotice("");
+      let redirecting = false;
+      try {
+        const countryCode =
+          typeof user.user_metadata?.country_code === "string"
+            ? user.user_metadata.country_code
+            : null;
+        const result = await startSubscriptionCheckout({
+          planId: targetPlanId,
+          billing,
+          returnPath: pathname || "/mi-tienda/suscripcion",
+          countryCode,
+        });
+        if (result.checkout.kind === "redirect" && result.checkout.url) {
+          redirecting = true;
+          window.location.assign(result.checkout.url);
+          return;
+        }
+        setPayment(result.payment as Payment);
+      } catch (e) {
+        setError((e as Error).message);
       } finally {
-        lock.current = false;
-        if (version === generation.current) {
-          setBusy(false);
-          setCreating(false);
-        }
+        if (!redirecting) setBusy(false);
       }
     },
-    [user, international],
+    [busy, user, billing, pathname],
   );
+
+  const handleOpenPortal = useCallback(async () => {
+    if (portalBusy || !user) return;
+    setPortalBusy(true);
+    setError("");
+    try {
+      const url = await openBillingPortal(
+        pathname || "/mi-tienda/suscripcion",
+      );
+      window.location.assign(url);
+    } catch (e) {
+      setError((e as Error).message);
+      setPortalBusy(false);
+    }
+  }, [portalBusy, user, pathname]);
+
+  const handleToggleAutoRenew = useCallback(
+    async (cancelAtPeriodEnd: boolean) => {
+      if (cancelBusy || !user) return;
+      setCancelBusy(true);
+      setError("");
+      try {
+        const res = await setSubscriptionCancelAtPeriodEnd(cancelAtPeriodEnd);
+        setCancelModalOpen(false);
+        setNotice(
+          cancelAtPeriodEnd
+            ? `Renovación automática cancelada. Conservarás todos los beneficios de Véndame Pro hasta el ${dateShort(res.ends_at || overview?.ends_at)}.`
+            : "Renovación automática reactivada. Tu suscripción se renovará automáticamente al vencer el periodo.",
+        );
+        await load();
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        setCancelBusy(false);
+      }
+    },
+    [cancelBusy, user, overview?.ends_at, load],
+  );
+
+  const openRefundModal = useCallback(async (item: PaymentHistoryItem) => {
+    setRefundTarget(item);
+    setRefundPreview(null);
+    setRefundReason("");
+    setRefundError("");
+    setRefundLoading(true);
+    try {
+      const preview = await previewSubscriptionRefund(item.id);
+      setRefundPreview(preview);
+    } catch (e) {
+      setRefundError((e as Error).message);
+    } finally {
+      setRefundLoading(false);
+    }
+  }, []);
+
+  const closeRefundModal = useCallback(() => {
+    if (refundSubmitting) return;
+    setRefundTarget(null);
+    setRefundPreview(null);
+    setRefundReason("");
+    setRefundError("");
+  }, [refundSubmitting]);
+
+  const handleConfirmRefund = useCallback(async () => {
+    if (!refundTarget || refundSubmitting) return;
+    setRefundSubmitting(true);
+    setRefundError("");
+    try {
+      const res = await requestSubscriptionRefund(
+        refundTarget.id,
+        refundReason.trim(),
+      );
+      setRefundTarget(null);
+      setRefundPreview(null);
+      setRefundReason("");
+      if (res.mode === "manual_review") {
+        setNotice(
+          res.message ||
+            "Tu solicitud de reembolso fue enviada a revisión administrativa.",
+        );
+      } else {
+        const refundedAmt = Number(res.refund?.refund_amount ?? 0);
+        const hiddenCount = Number(res.refund?.products_hidden ?? 0);
+        setNotice(
+          `Reembolso procesado por ${money(refundedAmt, refundTarget.currency)}. Tu suscripción Pro fue cancelada de inmediato${hiddenCount > 0 ? ` y ${hiddenCount} producto(s) excedente(s) pasaron a oculto.` : "."}`,
+        );
+      }
+      await load();
+    } catch (e) {
+      setRefundError((e as Error).message);
+    } finally {
+      setRefundSubmitting(false);
+    }
+  }, [refundTarget, refundSubmitting, refundReason, load]);
 
   const selectedPlan = planId
     ? publicOffer?.plans.find((plan) => plan.id === planId && plan.can_checkout)
@@ -257,22 +448,6 @@ export function ProSubscription({
   const regionalPlan = publicOffer?.plans.find(
     (plan) => plan.id === effectivePlan?.id,
   );
-  const waiting =
-    !!payment && ["initializing", "pending"].includes(payment.status);
-
-  useEffect(() => {
-    if (!qrModalOpen || !waiting || !payment) return;
-    const check = () => {
-      if (document.visibilityState === "visible")
-        void call("check", { payment_id: payment.id });
-    };
-    const timer = setInterval(check, 12000);
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, [waiting, payment?.id, call]);
 
   const subState = overview?.state || "never";
   const hasProHistory =
@@ -300,12 +475,17 @@ export function ProSubscription({
         </section>
       ) : (
         <div className="sub-dashboard-stack">
+          {notice && (
+            <div className="form-status" role="status">
+              {notice}
+            </div>
+          )}
           {error && (
             <div className="form-status form-error" role="alert">
               {error}
               <button
                 className="text-link"
-                disabled={busy}
+                disabled={loading}
                 onClick={() => void load()}
               >
                 Volver a cargar
@@ -356,14 +536,54 @@ export function ProSubscription({
                         : overview.plan_name || "Véndame Pro"}
                     </h1>
                     <p className="sub-status-copy">
-                      {subState === "active"
-                        ? `Tu plan está vigente hasta el ${dateShort(overview.ends_at)}. Al vencer, contarás con un margen de 10 días para renovar antes de perder tu personalización o productos extra.`
-                        : subState === "grace"
-                          ? `Tu periodo venció el ${dateShort(overview.ends_at)}, pero conservas todos tus beneficios Pro hasta el ${dateShort(overview.grace_ends_at)}. Si no renuevas antes de esa fecha, se ocultarán los productos más antiguos y quedarán visibles los ${overview.quota?.free_limit ?? 6} más recientes.`
-                          : `Tu plan venció el ${dateShort(overview.ends_at)} y el margen de 10 días finalizó el ${dateShort(overview.grace_ends_at)}. Tus productos antiguos se ocultaron de forma segura y siguen visibles los ${overview.quota?.free_limit ?? 6} más recientes. Al reactivar Pro recuperas tu personalización y capacidad completa.`}
+                      {subState === "active" && overview.cancel_at_period_end
+                        ? `Cancelaste la renovación automática. Conservarás todos tus beneficios de Véndame Pro hasta el ${dateShort(overview.ends_at)}; después de esa fecha no se realizarán más cobros.`
+                        : subState === "active"
+                          ? `Tu plan está vigente hasta el ${dateShort(overview.ends_at)}. Al vencer, contarás con un margen de 10 días para renovar antes de perder tu personalización o productos extra.`
+                          : subState === "grace"
+                            ? `Tu periodo venció el ${dateShort(overview.ends_at)}, pero conservas todos tus beneficios Pro hasta el ${dateShort(overview.grace_ends_at)}. Si no renuevas antes de esa fecha, se ocultarán los productos más antiguos y quedarán visibles los ${overview.quota?.free_limit ?? 6} más recientes.`
+                            : `Tu plan venció el ${dateShort(overview.ends_at)} y el margen de 10 días finalizó el ${dateShort(overview.grace_ends_at)}. Tus productos antiguos se ocultaron de forma segura y siguen visibles los ${overview.quota?.free_limit ?? 6} más recientes. Al reactivar Pro recuperas tu personalización y capacidad completa.`}
                     </p>
                   </div>
                   <div className="sub-status-actions">
+                    {overview.can_manage_portal && (
+                      <button
+                        type="button"
+                        className="button primary"
+                        disabled={portalBusy || loading}
+                        onClick={() => void handleOpenPortal()}
+                      >
+                        <CreditCard size={15} aria-hidden="true" />
+                        {portalBusy
+                          ? "Abriendo portal…"
+                          : "Gestionar suscripción"}
+                        <ExternalLink size={14} aria-hidden="true" />
+                      </button>
+                    )}
+                    {subState === "active" &&
+                      overview.auto_renew &&
+                      !overview.cancel_at_period_end && (
+                        <button
+                          type="button"
+                          className="button outlined"
+                          disabled={cancelBusy || loading}
+                          onClick={() => setCancelModalOpen(true)}
+                        >
+                          Cancelar suscripción
+                        </button>
+                      )}
+                    {subState === "active" && overview.cancel_at_period_end && (
+                      <button
+                        type="button"
+                        className="button outlined"
+                        disabled={cancelBusy || loading}
+                        onClick={() => void handleToggleAutoRenew(false)}
+                      >
+                        {cancelBusy
+                          ? "Reactivando…"
+                          : "Reactivar renovación"}
+                      </button>
+                    )}
                     <Link
                       href={workspace ? "/mi-tienda/pro" : "/pro/herramientas"}
                       className="button outlined"
@@ -374,7 +594,7 @@ export function ProSubscription({
                     <button
                       type="button"
                       className="button outlined"
-                      disabled={busy}
+                      disabled={loading || checkingReturn}
                       onClick={() => void load()}
                       aria-label="Actualizar estado de suscripción"
                     >
@@ -397,7 +617,7 @@ export function ProSubscription({
                     </strong>
                     <small>
                       {overview.price
-                        ? `${money(overview.price)} / ${overview.interval_months === 1 ? "mes" : `${overview.interval_months} meses`}`
+                        ? `${money(overview.price, overview.billing_provider === "mesadepagos" ? "BOB" : "USD")} / ${overview.interval_months === 1 ? "mes" : `${overview.interval_months} meses`}`
                         : "Sin costo mensual"}
                     </small>
                   </div>
@@ -458,10 +678,10 @@ export function ProSubscription({
                     </span>
                     <h1>Elige el plan ideal para tu tienda</h1>
                     <p className="sub-pro-upgrade-sub">
-                      En <strong>Bolivia</strong> se paga en bolivianos (
-                      <strong>Bs</strong>) por QR con activación inmediata. Para{" "}
-                      <strong>otros países</strong> se cotiza en dólares (
-                      <strong>USD</strong>) con nuestro equipo de ventas.
+                      Activa <strong>Véndame Pro</strong> al instante con pago
+                      en línea seguro en <strong>USD</strong> y renovación
+                      automática. Si prefieres otro método de pago en tu país,
+                      nuestro equipo de ventas puede ayudarte.
                     </p>
                     <div className="sub-controls-bar">
                       {regionalPlan?.annual_enabled &&
@@ -491,7 +711,6 @@ export function ProSubscription({
                             </button>
                           </div>
                         )}
-                      <ProMarketSelector disabled={loading || busy} />
                     </div>
                   </div>
 
@@ -548,24 +767,13 @@ export function ProSubscription({
                       const planIsAnnual =
                         billing === "annual" &&
                         planItem.annual_enabled &&
-                        planItem.annual_price !== null;
-                      const itemPrice = international
-                        ? planIsAnnual
-                          ? planItem.annual_international_price
-                          : planItem.international_price
-                        : planIsAnnual
-                          ? planItem.annual_price
-                          : planItem.price;
-                      const itemBase = international
-                        ? planIsAnnual
-                          ? planItem.annual_international_base_price
-                          : planItem.international_base_price
-                        : planIsAnnual
-                          ? planItem.annual_base_price
-                          : planItem.base_price &&
-                              planItem.base_price > planItem.price
-                            ? planItem.base_price
-                            : null;
+                        planItem.annual_international_price !== null;
+                      const itemPrice = planIsAnnual
+                        ? planItem.annual_international_price
+                        : planItem.international_price;
+                      const itemBase = planIsAnnual
+                        ? planItem.annual_international_base_price
+                        : planItem.international_base_price;
 
                       return (
                         <article
@@ -607,18 +815,12 @@ export function ProSubscription({
                                 itemPrice !== null &&
                                 itemBase > itemPrice && (
                                   <s className="pro-price-strike">
-                                    {money(
-                                      itemBase,
-                                      international ? "USD" : "BOB",
-                                    )}
+                                    {money(itemBase, "USD")}
                                   </s>
                                 )}
                               <strong>
                                 {itemPrice !== null
-                                  ? money(
-                                      itemPrice,
-                                      international ? "USD" : "BOB",
-                                    )
+                                  ? money(itemPrice, "USD")
                                   : "Consultar"}
                               </strong>
                               <span>
@@ -664,16 +866,7 @@ export function ProSubscription({
                           </div>
 
                           <div style={{ display: "grid", gap: 10 }}>
-                            {international || !planItem.can_checkout ? (
-                              <button
-                                type="button"
-                                className="button primary"
-                                style={{ width: "100%" }}
-                                onClick={() => setSalesPlan(planItem)}
-                              >
-                                Contactar con ventas (USD)
-                              </button>
-                            ) : (
+                            {planItem.can_checkout && itemPrice !== null ? (
                               <button
                                 type="button"
                                 className="button primary"
@@ -684,20 +877,25 @@ export function ProSubscription({
                                   plansLoading ||
                                   plansError
                                 }
-                                onClick={() =>
-                                  void call("create", {
-                                    plan_id: planItem.id,
-                                    billing,
-                                  })
-                                }
+                                onClick={() => void handleCheckout(planItem.id)}
                               >
-                                {creating
-                                  ? "Generando QR…"
+                                <CreditCard size={16} aria-hidden="true" />
+                                {busy
+                                  ? "Redirigiendo al pago…"
                                   : planIsAnnual
-                                    ? "Pagar plan anual por QR (Bs)"
-                                    : "Suscribirse por QR (Bs)"}
+                                    ? "Suscribirse al plan anual (USD)"
+                                    : "Suscribirse a Pro (USD)"}
                               </button>
-                            )}
+                            ) : null}
+                            <button
+                              type="button"
+                              className="button outlined"
+                              style={{ width: "100%" }}
+                              onClick={() => setSalesPlan(planItem)}
+                            >
+                              <MessageCircle size={15} aria-hidden="true" />
+                              ¿Tienes otro método de pago? Contacta con ventas
+                            </button>
                           </div>
                         </article>
                       );
@@ -713,7 +911,11 @@ export function ProSubscription({
                     </Link>
                   </div>
                 </section>
-              ) : (
+              ) : !(
+                  subState === "active" &&
+                  overview?.auto_renew &&
+                  !overview.cancel_at_period_end
+                ) ? (
                 <section className="content-card form-stack sub-renewal-card">
                   <div className="sub-renewal-head">
                     <div>
@@ -728,14 +930,13 @@ export function ProSubscription({
                       </h2>
                       <p className="field-hint">
                         {billing === "annual" && regionalPlan?.annual_enabled
-                          ? "Plan anual: pagas 11 meses al precio vigente (incluyendo promos activas) y recibes 12 meses completos."
-                          : subState === "active"
-                            ? "Cada pago confirmado suma 1 mes completo conservando todos los días que ya tienes vigentes."
-                            : "Pago único en bolivianos por QR. Se activa automáticamente al confirmarse."}
+                          ? "Plan anual: pagas 11 meses al precio vigente y recibes 12 meses completos con renovación automática."
+                          : overview?.auto_renew && !overview.cancel_at_period_end
+                            ? "Tu suscripción tiene renovación automática activa. Puedes cambiar tu tarjeta o cancelar desde el portal de gestión."
+                            : "Pago seguro en línea en USD con activación automática al confirmarse."}
                       </p>
                     </div>
                     <div className="sub-renewal-pricing">
-                      <ProMarketSelector currency disabled={loading || busy} />
                       {regionalPlan?.annual_enabled &&
                         regionalPlan.interval_months === 1 && (
                           <div
@@ -766,41 +967,16 @@ export function ProSubscription({
                       {regionalPlan ? (
                         <ProPlanPrices
                           plan={{ ...regionalPlan, price: effectivePlan.price }}
-                          international={international}
                           billing={billing}
                         />
                       ) : (
                         <p className="sub-renewal-price">
-                          {international
-                            ? "Consulta con ventas"
-                            : money(effectivePlan.price)}{" "}
+                          {money(effectivePlan.price, "USD")}{" "}
                           <small>/ mes</small>
                         </p>
                       )}
                     </div>
                   </div>
-
-                  {!hasProHistory &&
-                    !waiting &&
-                    payment?.status !== "paid" &&
-                    payment?.status !== "review" && (
-                      <>
-                        <ul>
-                          <li>
-                            Hasta {effectivePlan.product_limit} productos
-                            activos, {regionalPlan?.variant_limit ?? 4}{" "}
-                            variantes y {regionalPlan?.image_limit ?? 5}{" "}
-                            imágenes por producto
-                          </li>
-                          <li>Logo, banner, colores e identidad comercial</li>
-                          <li>Ubicaciones y puntos de recojo</li>
-                          <li>Analítica de ventas y productos</li>
-                          <li>
-                            Soporte prioritario y margen de 10 días al renovar
-                          </li>
-                        </ul>
-                      </>
-                    )}
 
                   {!offer?.can_subscribe && (
                     <p>
@@ -835,22 +1011,13 @@ export function ProSubscription({
                       {payment &&
                         ["expired", "failed"].includes(payment.status) && (
                           <p className="field-hint">
-                            El QR anterior venció o no pudo completarse. Puedes
-                            generar uno nuevo cuando gustes.
+                            El intento de pago anterior venció o no pudo
+                            completarse. Puedes iniciar uno nuevo cuando gustes.
                           </p>
                         )}
-                      {international ? (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
                         <button
                           type="button"
-                          className="button primary"
-                          onClick={() =>
-                            regionalPlan && setSalesPlan(regionalPlan)
-                          }
-                        >
-                          Contactar con ventas
-                        </button>
-                      ) : (
-                        <button
                           className={
                             subState === "active"
                               ? "button outlined"
@@ -862,178 +1029,75 @@ export function ProSubscription({
                             plansLoading ||
                             plansError
                           }
-                          onClick={() =>
-                            void call("create", {
-                              plan_id: effectivePlan.id,
-                              billing,
-                            })
-                          }
+                          onClick={() => void handleCheckout(effectivePlan.id)}
                         >
-                          {creating
-                            ? "Generando QR…"
+                          <CreditCard size={16} aria-hidden="true" />
+                          {busy
+                            ? "Redirigiendo al pago…"
                             : billing === "annual" &&
                                 regionalPlan?.annual_enabled
-                              ? "Pagar plan anual por QR"
+                              ? "Suscribirse al plan anual (USD)"
                               : subState === "active"
-                                ? "Extender un mes por QR"
+                                ? "Contratar / renovar en línea (USD)"
                                 : subState === "grace"
-                                  ? "Renovar ahora por QR"
+                                  ? "Renovar ahora (USD)"
                                   : subState === "expired"
-                                    ? "Reactivar Pro por QR"
-                                    : "Suscribirse · pagar por QR"}
+                                    ? "Reactivar Pro (USD)"
+                                    : "Suscribirse a Pro (USD)"}
                         </button>
-                      )}
+                        {regionalPlan && (
+                          <button
+                            type="button"
+                            className="button outlined"
+                            onClick={() => setSalesPlan(regionalPlan)}
+                          >
+                            <MessageCircle size={15} aria-hidden="true" />
+                            ¿Tienes otro método de pago? Contacta con ventas
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )}
                 </section>
-              )}
+              ) : null}
 
               <Dialog
-                open={qrModalOpen && !!payment}
-                onClose={() => setQrModalOpen(false)}
+                open={busy || portalBusy}
+                onClose={() => {}}
                 title={
-                  payment?.status === "paid"
-                    ? "Pago confirmado"
-                    : `Pagar ${effectivePlan.name} · ${
-                        payment?.interval_months === 12
-                          ? "Anual (12 meses)"
-                          : "Mensual (1 mes)"
-                      }`
+                  portalBusy
+                    ? "Abriendo portal de suscripción"
+                    : "Preparando tu pago seguro"
                 }
-                busy={busy}
-                style={{ maxWidth: 460 }}
+                style={{ maxWidth: 420 }}
               >
-                {payment?.status === "paid" ? (
-                  <div
-                    className="form-stack"
-                    style={{ textAlign: "center", padding: "8px 0" }}
-                  >
-                    <CheckCircle2
-                      size={44}
-                      aria-hidden="true"
-                      style={{
-                        margin: "0 auto",
-                        color: "var(--success, #16a34a)",
-                      }}
-                    />
-                    <strong>¡Suscripción Véndame Pro activa!</strong>
-                    <p className="field-hint">
-                      Comprobante: {payment.voucher_id} · Periodo:{" "}
-                      {dateShort(payment.period_start)} a{" "}
-                      {dateShort(payment.period_end)}
-                    </p>
-                    <button
-                      type="button"
-                      className="button primary"
-                      onClick={() => setQrModalOpen(false)}
-                    >
-                      Continuar
-                    </button>
-                  </div>
-                ) : payment?.status === "review" ? (
-                  <div
-                    className="form-stack"
-                    style={{ textAlign: "center", padding: "8px 0" }}
-                  >
-                    <p role="status" className="form-status">
-                      Pago de prueba recibido (sandbox). No activa membresía
-                      real en producción.
-                    </p>
-                    <button
-                      type="button"
-                      className="button outlined"
-                      onClick={() => setQrModalOpen(false)}
-                    >
-                      Cerrar
-                    </button>
-                  </div>
-                ) : payment ? (
-                  <div
-                    className="sub-qr-checkout-box"
-                    style={{ border: "none", padding: 0, margin: 0 }}
-                  >
-                    <div style={{ textAlign: "center" }}>
-                      <p className="field-hint" style={{ marginBottom: 4 }}>
-                        Monto exacto a pagar
-                      </p>
-                      <h3 style={{ fontSize: "1.6rem", margin: 0 }}>
-                        {money(payment.amount)}
-                      </h3>
-                    </div>
-
-                    {payment.qr_image ? (
-                      <div
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                          gap: 12,
-                          padding: 16,
-                          borderRadius: 16,
-                          background: "#ffffff",
-                          border: "1px solid var(--border, #e5e7eb)",
-                        }}
-                      >
-                        <img
-                          alt="QR para pagar la suscripción Pro"
-                          src={`data:image/png;base64,${payment.qr_image}`}
-                          width={240}
-                          height={240}
-                          className="sub-qr-image"
-                        />
-                        <a
-                          className="button outlined"
-                          download={`vendame-pro-${payment.id}.png`}
-                          href={`data:image/png;base64,${payment.qr_image}`}
-                        >
-                          <Download size={16} aria-hidden="true" />
-                          Descargar QR
-                        </a>
-                      </div>
-                    ) : (
-                      <p role="status">
-                        Estamos recuperando tu QR. No generes otro pago.
-                      </p>
-                    )}
-
-                    <p
-                      className="field-hint"
-                      style={{ textAlign: "center", margin: 0 }}
-                    >
-                      Escanea el código desde tu app bancaria.
-                      <br />
-                      Vence: {dateFull(payment.expires_at)} (Bolivia).
-                    </p>
-
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 8,
-                        width: "100%",
-                      }}
-                    >
-                      <button
-                        type="button"
-                        className="button primary"
-                        disabled={busy}
-                        onClick={() =>
-                          void call("check", { payment_id: payment.id })
-                        }
-                      >
-                        {busy ? "Consultando…" : "Ya pagué · verificar"}
-                      </button>
-                      <button
-                        type="button"
-                        className="button outlined"
-                        disabled={busy}
-                        onClick={() => setQrModalOpen(false)}
-                      >
-                        Cancelar
-                      </button>
-                    </div>
-                  </div>
-                ) : null}
+                <div
+                  className="form-stack"
+                  style={{
+                    marginTop: 0,
+                    textAlign: "center",
+                    padding: "12px 8px",
+                    alignItems: "center",
+                  }}
+                >
+                  <Loader2
+                    size={36}
+                    aria-hidden="true"
+                    style={{
+                      color: "var(--primary, #5E17EB)",
+                      animation: "spin 1s linear infinite",
+                    }}
+                  />
+                  <strong>
+                    {portalBusy
+                      ? "Conectando con el portal de gestión…"
+                      : "Redirigiendo a la pasarela de pago…"}
+                  </strong>
+                  <p className="field-hint" style={{ margin: 0 }}>
+                    Espera un momento, por favor no cierres ni recargues esta
+                    ventana.
+                  </p>
+                </div>
               </Dialog>
 
               {salesPlan && (
@@ -1090,7 +1154,71 @@ export function ProSubscription({
                             {item.voucher_id
                               ? ` · Comprobante: ${item.voucher_id}`
                               : ""}
+                            {item.refunded_amount
+                              ? ` · Reembolsado: ${money(item.refunded_amount, item.currency)}`
+                              : ""}
                           </small>
+                          {(item.invoice_pdf_url ||
+                            item.receipt_url ||
+                            item.can_refund) && (
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: 12,
+                                marginTop: 6,
+                                fontSize: "0.85rem",
+                              }}
+                            >
+                              {item.invoice_pdf_url && (
+                                <a
+                                  href={item.invoice_pdf_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-link"
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 4,
+                                  }}
+                                >
+                                  <FileText size={14} aria-hidden="true" />
+                                  Factura PDF
+                                </a>
+                              )}
+                              {item.receipt_url && (
+                                <a
+                                  href={item.receipt_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-link"
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 4,
+                                  }}
+                                >
+                                  <ExternalLink size={14} aria-hidden="true" />
+                                  Ver recibo
+                                </a>
+                              )}
+                              {item.can_refund && (
+                                <button
+                                  type="button"
+                                  className="text-link"
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 4,
+                                  }}
+                                  onClick={() => void openRefundModal(item)}
+                                >
+                                  <RotateCcw size={14} aria-hidden="true" />
+                                  Solicitar reembolso
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                         <div className="sub-payment-right">
                           <strong>{money(item.amount, item.currency)}</strong>
@@ -1104,11 +1232,284 @@ export function ProSubscription({
                 </div>
               ) : (
                 <p className="field-hint">
-                  Todavía no hay pagos por QR registrados (tu membresía actual
-                  fue asignada directamente).
+                  Todavía no hay pagos registrados (tu membresía actual fue
+                  asignada directamente).
                 </p>
               )}
             </section>
+          )}
+
+          {cancelModalOpen && overview && (
+            <Dialog
+              open={cancelModalOpen}
+              onClose={() => {
+                if (!cancelBusy) setCancelModalOpen(false);
+              }}
+              title="Cancelar suscripción"
+              style={{ maxWidth: 460 }}
+            >
+              <div className="form-stack" style={{ marginTop: 0 }}>
+                <p style={{ margin: 0 }}>
+                  Si cancelas tu suscripción,{" "}
+                  <strong>no se realizará ningún cobro en el siguiente periodo</strong>.
+                </p>
+                <div className="form-status" style={{ fontSize: "0.9rem" }}>
+                  Conservarás todos tus beneficios de{" "}
+                  <strong>Véndame Pro</strong> hasta el{" "}
+                  <strong>{dateShort(overview.ends_at)}</strong>. Puedes
+                  reactivar la renovación automática en cualquier momento antes
+                  de esa fecha.
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    gap: 10,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="button outlined"
+                    disabled={cancelBusy}
+                    onClick={() => setCancelModalOpen(false)}
+                  >
+                    Mantener Pro
+                  </button>
+                  <button
+                    type="button"
+                    className="button primary"
+                    disabled={cancelBusy}
+                    onClick={() => void handleToggleAutoRenew(true)}
+                  >
+                    {cancelBusy
+                      ? "Cancelando…"
+                      : "Sí, cancelar renovación"}
+                  </button>
+                </div>
+              </div>
+            </Dialog>
+          )}
+
+          {refundTarget && (
+            <Dialog
+              open={!!refundTarget}
+              onClose={closeRefundModal}
+              title="Solicitar reembolso"
+              style={{ maxWidth: 480 }}
+            >
+              <div className="form-stack" style={{ marginTop: 0 }}>
+                {refundLoading ? (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      padding: "12px 0",
+                    }}
+                  >
+                    <Loader2
+                      size={20}
+                      aria-hidden="true"
+                      style={{ animation: "spin 1s linear infinite" }}
+                    />
+                    <span>Calculando monto de reembolso…</span>
+                  </div>
+                ) : refundError ? (
+                  <p className="form-status form-error" role="alert">
+                    {refundError}
+                  </p>
+                ) : refundPreview && !refundPreview.eligible ? (
+                  <p className="form-status form-error" role="alert">
+                    {refundPreview.ineligible_reason ||
+                      "Este pago no es elegible para reembolso."}
+                  </p>
+                ) : refundPreview ? (
+                  <>
+                    <div
+                      style={{
+                        display: "grid",
+                        gap: 6,
+                        padding: 12,
+                        borderRadius: 10,
+                        background: "var(--surface-subtle, #f6f4fb)",
+                        fontSize: "0.92rem",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <span>Monto pagado</span>
+                        <strong>
+                          {money(
+                            refundPreview.original_amount ?? 0,
+                            refundPreview.currency || "USD",
+                          )}
+                        </strong>
+                      </div>
+                      {(refundPreview.usage_deduction ?? 0) > 0 && (
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                          }}
+                        >
+                          <span>
+                            Días utilizados ({refundPreview.days_elapsed} de{" "}
+                            {refundPreview.total_period_days} días)
+                          </span>
+                          <span>
+                            -
+                            {money(
+                              refundPreview.usage_deduction ?? 0,
+                              refundPreview.currency || "USD",
+                            )}
+                          </span>
+                        </div>
+                      )}
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <span>
+                          Comisión de gestión ({refundPreview.fee_percent ?? 10}
+                          %)
+                        </span>
+                        <span>
+                          -
+                          {money(
+                            refundPreview.fee_amount ?? 0,
+                            refundPreview.currency || "USD",
+                          )}
+                        </span>
+                      </div>
+                      <hr
+                        style={{
+                          border: 0,
+                          borderTop: "1px solid var(--border, #e5e0f0)",
+                          margin: "4px 0",
+                        }}
+                      />
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          fontSize: "1rem",
+                        }}
+                      >
+                        <strong>Total a reembolsar</strong>
+                        <strong>
+                          {money(
+                            refundPreview.refund_amount ?? 0,
+                            refundPreview.currency || "USD",
+                          )}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div
+                      className="form-status"
+                      style={{
+                        display: "grid",
+                        gap: 6,
+                        fontSize: "0.88rem",
+                      }}
+                    >
+                      <strong>Consecuencias inmediatas del reembolso:</strong>
+                      <span>
+                        • Tu suscripción <strong>Véndame Pro</strong> se cancela
+                        de inmediato y vuelves al Plan Gratis.
+                      </span>
+                      {(refundPreview.products_to_hide ?? 0) > 0 ? (
+                        <span>
+                          • Tienes{" "}
+                          <strong>
+                            {refundPreview.visible_products} productos visibles
+                          </strong>
+                          . Se conservarán visibles los{" "}
+                          <strong>
+                            {refundPreview.free_product_limit} más recientes
+                          </strong>{" "}
+                          y los{" "}
+                          <strong>
+                            {refundPreview.products_to_hide} restantes pasarán a
+                            oculto
+                          </strong>{" "}
+                          automáticamente.
+                        </span>
+                      ) : (
+                        <span>
+                          • Tu catálogo actual está dentro del límite del Plan
+                          Gratis ({refundPreview.free_product_limit ?? 6}{" "}
+                          productos).
+                        </span>
+                      )}
+                    </div>
+
+                    {refundPreview.requires_admin_review && (
+                      <p
+                        className="field-hint"
+                        style={{
+                          margin: 0,
+                          color: "var(--warning-text, #92400e)",
+                        }}
+                      >
+                        <strong>Revisión administrativa:</strong>{" "}
+                        {refundPreview.frequent_refund_reason ||
+                          "Tu cuenta registra reembolsos recientes."}{" "}
+                        Esta solicitud quedará pendiente de aprobación manual
+                        por el equipo de Véndame.
+                      </p>
+                    )}
+
+                    <label className="field">
+                      <span>Motivo del reembolso (opcional)</span>
+                      <textarea
+                        rows={3}
+                        maxLength={1000}
+                        placeholder="Cuéntanos brevemente por qué solicitas el reembolso…"
+                        value={refundReason}
+                        onChange={(e) => setRefundReason(e.target.value)}
+                        disabled={refundSubmitting}
+                      />
+                    </label>
+
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "flex-end",
+                        gap: 10,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="button outlined"
+                        onClick={closeRefundModal}
+                        disabled={refundSubmitting}
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        className="button primary"
+                        onClick={() => void handleConfirmRefund()}
+                        disabled={refundSubmitting}
+                      >
+                        {refundSubmitting
+                          ? "Procesando…"
+                          : refundPreview.requires_admin_review
+                            ? "Enviar a revisión"
+                            : "Confirmar reembolso"}
+                      </button>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            </Dialog>
           )}
         </div>
       )}

@@ -35,6 +35,12 @@ export function countryCurrencyCode(countryCode: string): string {
   if (upper === "PE") return "PEN";
   if (upper === "CL") return "CLP";
   if (upper === "AR") return "ARS";
+  if (upper === "CO") return "COP";
+  if (upper === "PY") return "PYG";
+  if (upper === "UY") return "UYU";
+  if (upper === "BR") return "BRL";
+  if (upper === "MX") return "MXN";
+  if (upper === "EC" || upper === "VE") return "USD";
   return "BOB";
 }
 

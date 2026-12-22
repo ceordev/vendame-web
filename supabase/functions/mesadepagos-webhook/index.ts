@@ -79,20 +79,27 @@ Deno.serve(async (request) => {
       unknown
     >;
     const tx = (
-      payload.data && typeof payload.data === "object"
-        ? payload.data
-        : payload.transaction && typeof payload.transaction === "object"
-          ? payload.transaction
-          : payload
+      payload.details && typeof payload.details === "object"
+        ? payload.details
+        : payload.data && typeof payload.data === "object"
+          ? payload.data
+          : payload.transaction && typeof payload.transaction === "object"
+            ? payload.transaction
+            : payload
     ) as Record<string, unknown>;
 
     const referenceId = String(
-      tx.referenceId ?? tx.reference_id ?? payload.referenceId ?? "",
+      payload.externalReference ??
+        tx.externalReference ??
+        tx.referenceId ??
+        tx.reference_id ??
+        payload.referenceId ??
+        "",
     ).trim();
     const transactionId = String(
-      tx.id ??
-        tx.transactionId ??
+      tx.transactionId ??
         tx.transaction_id ??
+        tx.id ??
         payload.transactionId ??
         "",
     ).trim();
@@ -118,21 +125,39 @@ Deno.serve(async (request) => {
 
     const payment = found.data as Record<string, unknown>;
     const eventOrStatus =
-      tx.status ?? payload.event ?? payload.type ?? tx.event ?? "";
+      payload.status ??
+      tx.status ??
+      payload.event ??
+      payload.type ??
+      tx.event ??
+      "";
     const state = normalizeMdpStatus(eventOrStatus);
 
     if (state === "paid") {
       const amountRaw = tx.fiatAmount ?? tx.amount ?? payment.amount;
       const currencyRaw =
         tx.fiatCurrency ?? tx.currency ?? payment.currency ?? "BOB";
+      const payer =
+        tx.payer && typeof tx.payer === "object"
+          ? (tx.payer as Record<string, unknown>)
+          : null;
+      const sourceBank =
+        typeof payer?.bankName === "string" && payer.bankName.trim()
+          ? payer.bankName.trim()
+          : "Mesa de Pagos QR";
+      const paidAt =
+        typeof tx.paidAt === "string"
+          ? tx.paidAt
+          : typeof payload.timestamp === "string"
+            ? payload.timestamp
+            : new Date().toISOString();
       const settled = await service.rpc("settle_mesadepagos_subscription", {
         p_id: payment.id,
         p_reference: transactionId || String(payment.qr_id || payment.id),
         p_amount: Number(amountRaw),
         p_currency: String(currencyRaw),
-        p_source_bank: "Mesa de Pagos QR",
-        p_paid_at:
-          typeof tx.paidAt === "string" ? tx.paidAt : new Date().toISOString(),
+        p_source_bank: sourceBank,
+        p_paid_at: paidAt,
       });
       if (settled.error) {
         return jsonResponse({ error: settled.error.message }, 400);
