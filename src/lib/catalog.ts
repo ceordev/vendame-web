@@ -169,22 +169,16 @@ export async function queryStores(): Promise<Store[]> {
   await enrichStores(data || []);
   return (data || []).map(mapStore);
 }
-export const getCachedStores = unstable_cache(
-  async (): Promise<Store[]> => queryStores(),
-  ["vendame-live-stores-v1"],
-  { revalidate: 45 },
-);
-export const getCatalog = unstable_cache(
-  async (): Promise<Catalog> => {
-    const [catalog, stores] = await Promise.all([
-      queryCatalog(),
-      getCachedStores().catch(() => undefined),
-    ]);
-    return stores ? { ...catalog, stores } : catalog;
-  },
-  ["vendame-live-catalog-v2"],
-  { revalidate: 30 },
-);
+export async function getCachedStores(): Promise<Store[]> {
+  return queryStores();
+}
+export async function getCatalog(): Promise<Catalog> {
+  const [catalog, stores] = await Promise.all([
+    queryCatalog(),
+    queryStores().catch(() => undefined),
+  ]);
+  return stores ? { ...catalog, stores } : catalog;
+}
 const getCachedProductById = unstable_cache(
   async (id: string): Promise<Product | null> => {
     const { data, error } = await publicDatabase()

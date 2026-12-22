@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { getCatalog } from "@/lib/catalog";
 import { Marketplace } from "@/components/marketplace";
+
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Explorar productos",
   description:

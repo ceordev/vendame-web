@@ -30,15 +30,10 @@ export async function GET(request: Request) {
     },
     token,
   );
-  const isPublic = !token;
   return Response.json(result, {
     status: result.error ? 503 : 200,
     headers: {
-      "Cache-Control": result.error
-        ? "no-store"
-        : isPublic
-          ? "public, s-maxage=30, stale-while-revalidate=60"
-          : "private, no-store",
+      "Cache-Control": "no-store",
       Vary: "Authorization",
     },
   });

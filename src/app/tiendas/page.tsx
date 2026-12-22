@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { getCachedStores } from "@/lib/catalog";
 import { StoresDirectory } from "@/components/stores-directory";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Descubre tiendas",
   description:
