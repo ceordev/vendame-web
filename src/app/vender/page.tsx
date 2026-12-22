@@ -120,14 +120,14 @@ const onboardingSteps = [
     icon: Fingerprint,
     title: "Verifica tu identidad",
     description:
-      "Registra tu documento de identidad (y NIT si eres empresa). Tus archivos son privados y muestran tu titular verificado para dar confianza al cobrar.",
+      "Registra tu documento de identidad (y registro fiscal si eres empresa). Tus archivos son privados y muestran tu titular verificado para dar confianza al cobrar.",
   },
   {
     number: "03",
     icon: Truck,
     title: "Configura envíos y cobros",
     description:
-      "Elige si vendes solo en tu ciudad, a nivel nacional o internacional. Opcionalmente carga tu QR o cuenta bancaria para recibir pagos directos.",
+      "Elige si vendes solo en tu ciudad, a nivel nacional o internacional. Configura tus cuentas bancarias, QR o billeteras digitales para recibir pagos directos.",
   },
   {
     number: "04",

@@ -16,8 +16,11 @@ import {
   Share2,
   MessageCircle,
   ShoppingBag,
+  Check,
   CheckCircle2,
   Crown,
+  Globe,
+  Handshake,
   Lock,
   MapPin,
   Palette,
@@ -288,6 +291,103 @@ export function SellerDashboard({
       : [storeCountryCode];
     return [...new Set([storeCountryCode, ...raw])];
   });
+  const [otherCountriesOpen, setOtherCountriesOpen] = useState(false);
+  const [otherCountryPick, setOtherCountryPick] = useState("");
+  const extraShippingCountriesCatalog = useMemo(
+    () => [
+      ["US", "Estados Unidos"],
+      ["ES", "España"],
+      ["PA", "Panamá"],
+      ["CR", "Costa Rica"],
+      ["GT", "Guatemala"],
+      ["DO", "República Dominicana"],
+      ["SV", "El Salvador"],
+      ["HN", "Honduras"],
+      ["NI", "Nicaragua"],
+      ["CA", "Canadá"],
+      ["GB", "Reino Unido"],
+      ["FR", "Francia"],
+      ["DE", "Alemania"],
+      ["IT", "Italia"],
+      ["PT", "Portugal"],
+      ["CH", "Suiza"],
+      ["NL", "Países Bajos"],
+      ["JP", "Japón"],
+      ["CN", "China"],
+      ["AU", "Australia"],
+    ] as const,
+    [],
+  );
+  const mainCountryCodes = useMemo(
+    () => new Set(andeanCountries.map((c) => c.code)),
+    [],
+  );
+  const selectedExtraCountries = useMemo(
+    () => shippingCountries.filter((code) => !mainCountryCodes.has(code)),
+    [shippingCountries, mainCountryCodes],
+  );
+  const extraCountryName = (code: string) =>
+    extraShippingCountriesCatalog.find(([c]) => c === code)?.[1] || code;
+  const [deliveryOptions, setDeliveryOptions] = useState<string[]>(() =>
+    Array.isArray(store?.delivery_options) && store.delivery_options.length > 0
+      ? (store.delivery_options as string[])
+      : ["carrier", "local_delivery", "store_pickup", "pickup"],
+  );
+  const [deliveryWarning, setDeliveryWarning] = useState("");
+  const [pickupPointsCount, setPickupPointsCount] = useState(0);
+  useEffect(() => {
+    if (!store?.id) {
+      setPickupPointsCount(0);
+      return;
+    }
+    let cancelled = false;
+    void getSupabase()
+      ?.from("store_pickup_points")
+      .select("id", { count: "exact", head: true })
+      .eq("store_id", store.id)
+      .eq("is_active", true)
+      .then(({ count }) => {
+        if (!cancelled) setPickupPointsCount(Number(count || 0));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [store?.id, presentationTab]);
+  const hasPhysicalOrPickup =
+    Boolean(address.trim() && location) || pickupPointsCount > 0;
+  useEffect(() => {
+    if (hasPhysicalOrPickup) setDeliveryWarning("");
+  }, [hasPhysicalOrPickup]);
+  function toggleDeliveryOption(code: string) {
+    setDeliveryWarning("");
+    const requiresLocation = code === "store_pickup" || code === "pickup";
+    if (
+      requiresLocation &&
+      !deliveryOptions.includes(code) &&
+      !hasPhysicalOrPickup
+    ) {
+      setDeliveryWarning(
+        "Necesitas agregar por lo menos un punto de recojo o una tienda física.",
+      );
+      return;
+    }
+    setDeliveryOptions((prev) =>
+      prev.includes(code)
+        ? prev.length > 1
+          ? prev.filter((item) => item !== code)
+          : prev
+        : [...prev, code],
+    );
+  }
+  useEffect(() => {
+    if (!store) return;
+    if (
+      Array.isArray(store.delivery_options) &&
+      store.delivery_options.length > 0
+    ) {
+      setDeliveryOptions(store.delivery_options as string[]);
+    }
+  }, [store]);
   useEffect(() => {
     if (!store) return;
     const code = String(store.country_code || "BO").toUpperCase();
@@ -395,6 +495,19 @@ export function SellerDashboard({
         );
         if (rpcError) throw rpcError;
       }
+      const needsLocationOption =
+        deliveryOptions.includes("store_pickup") ||
+        deliveryOptions.includes("pickup");
+      const willHavePhysical = Boolean(value("address") && location);
+      if (needsLocationOption && !willHavePhysical && pickupPointsCount === 0) {
+        const msg =
+          "Necesitas agregar por lo menos un punto de recojo o una tienda física.";
+        setDeliveryWarning(msg);
+        setSaveError(msg);
+        notice(msg, "error");
+        setBusy(false);
+        return;
+      }
       const nextShippingCountries =
         shippingScope === "international"
           ? [...new Set([storeCountryCode, ...shippingCountries])]
@@ -404,6 +517,7 @@ export function SellerDashboard({
         .update({
           shipping_scope: shippingScope,
           shipping_countries: nextShippingCountries,
+          delivery_options: deliveryOptions,
         })
         .eq("id", store.id);
       if (shippingError) throw shippingError;
@@ -728,13 +842,14 @@ export function SellerDashboard({
             </>
           )}
           {section === "profile" && (
-            <>
-              <header className="seller-section-heading">
+            <div className="settings-shell">
+              <header className="seller-section-heading settings-page-heading">
                 <div>
+                  <span className="eyebrow muted">PANEL DE NEGOCIO</span>
                   <h1>Configuración de mi tienda</h1>
                   <p>
-                    Administra la información, imagen y ubicaciones de tu
-                    negocio. Puedes revisar cómo se ve desde Vista previa.
+                    Administra la información, marca, ubicaciones, cobros y
+                    canales de tu negocio.
                   </p>
                 </div>
                 <Link
@@ -746,7 +861,7 @@ export function SellerDashboard({
                 </Link>
               </header>
               <nav
-                className="presentation-tabs"
+                className="presentation-tabs is-settings-tabs"
                 aria-label="Secciones de configuración"
               >
                 {(
@@ -754,7 +869,7 @@ export function SellerDashboard({
                     ["general", "General", Store, false],
                     ["identity", "Marca", Palette, true],
                     ["location", "Ubicación y recojo", MapPin, false],
-                    ["payments", "Cobros QR y cuentas", QrCode, false],
+                    ["payments", "Métodos de pago", QrCode, false],
                     ["contact", "Contacto", MessageCircle, false],
                   ] as const
                 ).map(([value, label, Icon, proOnly]) => {
@@ -793,7 +908,11 @@ export function SellerDashboard({
               </nav>
 
               <form
-                className={`content-card form-stack${presentationTab === "identity" && isPro ? " is-brand-studio" : ""}`}
+                className={`content-card form-stack settings-main-card${
+                  presentationTab === "identity" && isPro
+                    ? " is-brand-studio"
+                    : ""
+                }${presentationTab === "payments" ? " is-transparent-host" : ""}`}
                 onSubmit={saveStore}
               >
                 {saveError && (
@@ -810,37 +929,53 @@ export function SellerDashboard({
                   hidden={presentationTab !== "general"}
                   className="presentation-tab-panel form-stack"
                 >
-                  <h2>Información general</h2>
-                  <label>
-                    Moneda del catálogo
-                    <input
-                      readOnly
-                      value={`${store.currency_code} · ${currencyName(store.currency_code)}`}
-                    />
-                  </label>
-                  <p className="field-hint">
-                    Esta es la divisa de los precios de tus productos. La moneda
-                    de tu suscripción Pro se elige por separado.
-                  </p>
-                  <label>
-                    Descripción
-                    <textarea
-                      name="description"
-                      defaultValue={store.description}
-                      rows={4}
-                      minLength={20}
-                      maxLength={600}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Novedad pública
-                    <input
-                      name="public_status"
-                      defaultValue={store.public_status}
-                      maxLength={300}
-                    />
-                  </label>
+                  <div className="settings-section-head">
+                    <span className="settings-section-icon" aria-hidden="true">
+                      <Store size={19} />
+                    </span>
+                    <div>
+                      <h2>Información general</h2>
+                      <p>
+                        Define la descripción y novedad que verán tus
+                        compradores al entrar a tu tienda.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="settings-readonly-banner">
+                    <div>
+                      <small>Moneda del catálogo</small>
+                      <strong>
+                        {store.currency_code} ·{" "}
+                        {currencyName(store.currency_code)}
+                      </strong>
+                    </div>
+                    <span className="settings-readonly-hint">
+                      Divisa de tus precios. La suscripción Pro se elige aparte.
+                    </span>
+                  </div>
+                  <div className="settings-fields-grid">
+                    <label className="settings-field-full">
+                      Descripción de tu tienda
+                      <textarea
+                        name="description"
+                        defaultValue={store.description}
+                        rows={4}
+                        minLength={20}
+                        maxLength={600}
+                        placeholder="Cuenta qué vendes, horarios de atención y qué hace especial a tu negocio."
+                        required
+                      />
+                    </label>
+                    <label className="settings-field-full">
+                      Novedad pública (opcional)
+                      <input
+                        name="public_status"
+                        defaultValue={store.public_status}
+                        placeholder="Ej. Envíos gratis esta semana en compras mayores a Bs 200"
+                        maxLength={300}
+                      />
+                    </label>
+                  </div>
                 </div>
 
                 <div
@@ -900,11 +1035,18 @@ export function SellerDashboard({
                   hidden={presentationTab !== "location"}
                   className="presentation-tab-panel form-stack"
                 >
-                  <h2>Ubicación principal</h2>
-                  <p className="field-hint">
-                    Si tienes tienda física o punto de entrega fijo, escribe tu
-                    dirección y marca el punto exacto en el mapa.
-                  </p>
+                  <div className="settings-section-head">
+                    <span className="settings-section-icon" aria-hidden="true">
+                      <MapPin size={19} />
+                    </span>
+                    <div>
+                      <h2>Ubicación principal</h2>
+                      <p>
+                        Si tienes tienda física o punto de entrega fijo, escribe
+                        tu dirección y marca el punto exacto en el mapa.
+                      </p>
+                    </div>
+                  </div>
                   <label>
                     Dirección física (opcional)
                     <input
@@ -925,11 +1067,17 @@ export function SellerDashboard({
                       onChange={setLocation}
                     />
                   )}
-                  <div className="shipping-coverage-box">
-                    <h3>Alcance de envíos de tu tienda</h3>
-                    <p className="field-hint">
-                      Define a qué zonas realizas envíos para mostrarte a compradores de tu cobertura y avisar a quienes están fuera de ella.
-                    </p>
+                  <div className="shipping-coverage-box settings-subpanel">
+                    <div className="settings-subpanel-head">
+                      <Truck size={17} aria-hidden="true" />
+                      <div>
+                        <h3>Alcance de envíos de tu tienda</h3>
+                        <p className="field-hint" style={{ margin: 0 }}>
+                          Define a qué zonas realizas envíos para mostrarte a
+                          compradores de tu cobertura.
+                        </p>
+                      </div>
+                    </div>
                     <label>
                       Cobertura de envíos
                       <select
@@ -959,40 +1107,175 @@ export function SellerDashboard({
                       </select>
                     </label>
                     {shippingScope === "international" && (
-                      <fieldset className="shipping-countries-fieldset">
-                        <legend>Países donde realizas envíos</legend>
-                        <div className="shipping-countries-grid">
+                      <div className="shipping-countries-pills-wrap">
+                        <span className="shipping-countries-label">
+                          Países donde realizas envíos
+                        </span>
+                        <div className="payment-method-chips">
                           {andeanCountries.map((c) => {
                             const isOrigin = c.code === storeCountryCode;
-                            const checked =
+                            const active =
                               isOrigin || shippingCountries.includes(c.code);
                             return (
-                              <label
+                              <button
                                 key={c.code}
-                                className={`shipping-country-chip${checked ? " is-checked" : ""}`}
+                                type="button"
+                                disabled={isOrigin}
+                                aria-pressed={active}
+                                className={`payment-method-chip${active ? " is-active" : ""}`}
+                                onClick={() => {
+                                  if (isOrigin) return;
+                                  setShippingCountries((current) =>
+                                    current.includes(c.code)
+                                      ? current.filter((x) => x !== c.code)
+                                      : [...new Set([...current, c.code])],
+                                  );
+                                }}
                               >
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  disabled={isOrigin}
-                                  onChange={(e) => {
-                                    if (isOrigin) return;
-                                    setShippingCountries((current) =>
-                                      e.target.checked
-                                        ? [...new Set([...current, c.code])]
-                                        : current.filter((x) => x !== c.code),
-                                    );
-                                  }}
-                                />
                                 <span>
                                   {c.name}
                                   {isOrigin ? " (origen)" : ""}
                                 </span>
-                              </label>
+                                {active && <Check size={14} aria-hidden="true" />}
+                              </button>
                             );
                           })}
+                          {selectedExtraCountries.map((code) => (
+                            <button
+                              key={code}
+                              type="button"
+                              aria-pressed={true}
+                              className="payment-method-chip is-active"
+                              onClick={() =>
+                                setShippingCountries((current) =>
+                                  current.filter((x) => x !== code),
+                                )
+                              }
+                              title="Quitar país"
+                            >
+                              <Globe size={14} aria-hidden="true" />
+                              <span>{extraCountryName(code)}</span>
+                              <X size={13} aria-hidden="true" />
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            className={`payment-method-chip${otherCountriesOpen ? " is-active" : ""}`}
+                            aria-expanded={otherCountriesOpen}
+                            onClick={() =>
+                              setOtherCountriesOpen((cur) => !cur)
+                            }
+                          >
+                            <Globe size={14} aria-hidden="true" />
+                            <span>Otros</span>
+                            <Plus size={14} aria-hidden="true" />
+                          </button>
                         </div>
-                      </fieldset>
+
+                        {otherCountriesOpen && (
+                          <div className="other-countries-picker">
+                            <select
+                              aria-label="Seleccionar otro país"
+                              value={otherCountryPick}
+                              onChange={(e) =>
+                                setOtherCountryPick(e.target.value)
+                              }
+                            >
+                              <option value="">
+                                Elige un país para agregar…
+                              </option>
+                              {extraShippingCountriesCatalog
+                                .filter(
+                                  ([code]) =>
+                                    !shippingCountries.includes(code),
+                                )
+                                .map(([code, label]) => (
+                                  <option key={code} value={code}>
+                                    {label}
+                                  </option>
+                                ))}
+                            </select>
+                            <button
+                              type="button"
+                              className="button outlined small"
+                              disabled={!otherCountryPick}
+                              onClick={() => {
+                                if (!otherCountryPick) return;
+                                setShippingCountries((current) => [
+                                  ...new Set([...current, otherCountryPick]),
+                                ]);
+                                setOtherCountryPick("");
+                              }}
+                            >
+                              <Plus size={14} aria-hidden="true" />
+                              Agregar
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="settings-subpanel">
+                    <div className="settings-subpanel-head">
+                      <Handshake size={17} aria-hidden="true" />
+                      <div>
+                        <h3>Modalidades de entrega que ofreces</h3>
+                        <p className="field-hint" style={{ margin: 0 }}>
+                          El cliente elegirá entre estas opciones en el
+                          checkout. El pago en efectivo o contra entrega solo se
+                          habilita para recojo, encuentro o delivery local.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="payment-method-chips">
+                      {(
+                        [
+                          ["local_delivery", "Delivery local", MapPin],
+                          [
+                            "store_pickup",
+                            "Recojo en tienda / punto",
+                            Store,
+                          ],
+                          ["pickup", "Encuentro en persona", Handshake],
+                          [
+                            "carrier",
+                            "Envío nacional / encomienda",
+                            Truck,
+                          ],
+                        ] as const
+                      ).map(([code, label, Icon]) => {
+                        const active = deliveryOptions.includes(code);
+                        return (
+                          <button
+                            key={code}
+                            type="button"
+                            className={`payment-method-chip${active ? " is-active" : ""}`}
+                            aria-pressed={active}
+                            onClick={() => toggleDeliveryOption(code)}
+                          >
+                            <Icon size={16} aria-hidden="true" />
+                            <span>{label}</span>
+                            {active && <Check size={14} aria-hidden="true" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {deliveryWarning && (
+                      <div
+                        className="editor-image-alert is-dismissible"
+                        role="alert"
+                      >
+                        <span>{deliveryWarning}</span>
+                        <button
+                          type="button"
+                          className="editor-image-alert-close"
+                          aria-label="Cerrar aviso"
+                          onClick={() => setDeliveryWarning("")}
+                        >
+                          <X size={15} aria-hidden="true" />
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1001,25 +1284,65 @@ export function SellerDashboard({
                   hidden={presentationTab !== "contact"}
                   className="presentation-tab-panel form-stack"
                 >
-                  <h2>Canales de contacto</h2>
-                  {[
-                    ["instagram", "Instagram", store.instagram_url],
-                    ["facebook", "Facebook", store.facebook_url],
-                    ["tiktok", "TikTok", store.tiktok_url],
-                    ["whatsapp", "WhatsApp", store.whatsapp_url],
-                    ["website", "Sitio web", store.website_url],
-                  ].map(([name, label, value]) => (
-                    <label key={name}>
-                      {label}
-                      <input
-                        name={name}
-                        defaultValue={value}
-                        type="url"
-                        placeholder="https://"
-                        maxLength={500}
-                      />
-                    </label>
-                  ))}
+                  <div className="settings-section-head">
+                    <span className="settings-section-icon" aria-hidden="true">
+                      <MessageCircle size={19} />
+                    </span>
+                    <div>
+                      <h2>Canales de contacto y redes</h2>
+                      <p>
+                        Los enlaces que completes aparecerán como accesos
+                        directos en tu tienda pública.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="settings-social-grid">
+                    {(
+                      [
+                        [
+                          "instagram",
+                          "Instagram",
+                          store.instagram_url,
+                          "https://instagram.com/tu_tienda",
+                        ],
+                        [
+                          "facebook",
+                          "Facebook",
+                          store.facebook_url,
+                          "https://facebook.com/tu_tienda",
+                        ],
+                        [
+                          "tiktok",
+                          "TikTok",
+                          store.tiktok_url,
+                          "https://tiktok.com/@tu_tienda",
+                        ],
+                        [
+                          "whatsapp",
+                          "WhatsApp",
+                          store.whatsapp_url,
+                          "https://wa.me/591...",
+                        ],
+                        [
+                          "website",
+                          "Sitio web",
+                          store.website_url,
+                          "https://tutienda.com",
+                        ],
+                      ] as const
+                    ).map(([name, label, value, placeholder]) => (
+                      <label key={name}>
+                        {label}
+                        <input
+                          name={name}
+                          defaultValue={value}
+                          type="url"
+                          placeholder={placeholder}
+                          maxLength={500}
+                        />
+                      </label>
+                    ))}
+                  </div>
                 </div>
 
                 <div
@@ -1027,13 +1350,30 @@ export function SellerDashboard({
                   className="presentation-tab-panel"
                 >
                   {presentationTab === "payments" && (
-                    <SellerPaymentSettings store={store} onSaved={load} />
+                    <SellerPaymentSettings
+                      store={store}
+                      onSaved={load}
+                      onOpenSellerType={() => {
+                        setPresentationTab("general");
+                        requestAnimationFrame(() => {
+                          document
+                            .getElementById("tipo-de-vendedor")
+                            ?.scrollIntoView({
+                              behavior: "smooth",
+                              block: "start",
+                            });
+                        });
+                      }}
+                    />
                   )}
                 </div>
 
                 {!(presentationTab === "identity" && !isPro) &&
                   presentationTab !== "payments" && (
                   <div className="presentation-save-bar">
+                    <span className="settings-save-hint">
+                      Los cambios se aplican al instante en tu tienda pública.
+                    </span>
                     <button className="button primary" disabled={busy}>
                       {busy ? "Guardando…" : "Guardar cambios"}
                     </button>
@@ -1042,7 +1382,7 @@ export function SellerDashboard({
               </form>
 
               {presentationTab === "general" && (
-                <div className="pro-subsection-block">
+                <div id="tipo-de-vendedor" className="pro-subsection-block">
                   <SellerTypeManager
                     store={store}
                     isPro={isPro}
@@ -1092,7 +1432,7 @@ export function SellerDashboard({
                   )}
                 </div>
               )}
-            </>
+            </div>
           )}
           {section === "products" && (
             <>

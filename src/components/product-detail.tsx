@@ -27,6 +27,7 @@ import {
   type Product,
   type ProductReviewItem,
 } from "@/lib/types";
+import { formatPaymentMethodLabel } from "@/lib/payment-methods";
 import { storeBrandStyle } from "@/lib/brand-palette";
 import { ProductCard, ProductImage } from "./product-card";
 import { useShop } from "./providers";
@@ -502,18 +503,11 @@ export function ProductDetail({
                   <Wallet size={14} aria-hidden="true" />
                   Acepta:
                 </span>
-                {p.store.acceptedPaymentMethods.map((method) => {
-                  const labels: Record<string, string> = {
-                    cash: "Efectivo",
-                    qr: "QR",
-                    bank_transfer: "Transferencia",
-                  };
-                  return (
-                    <span className="detail-payment-pill" key={method}>
-                      {labels[method] || method}
-                    </span>
-                  );
-                })}
+                {p.store.acceptedPaymentMethods.map((method) => (
+                  <span className="detail-payment-pill" key={method}>
+                    {formatPaymentMethodLabel(method)}
+                  </span>
+                ))}
               </div>
             )}
           <ShippingZoneNotice

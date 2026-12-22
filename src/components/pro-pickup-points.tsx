@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { MapPin } from "lucide-react";
+import { MapPin, Plus } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { requirePro } from "@/lib/pro-access";
 import { useShop } from "./providers";
@@ -23,7 +23,8 @@ type Point = {
 export function ProPickupPoints({ storeId }: { storeId: string }) {
   const { user } = useShop();
   const [points, setPoints] = useState<Point[]>([]),
-    [editing, setEditing] = useState<Point | null>(null);
+    [editing, setEditing] = useState<Point | null>(null),
+    [formOpen, setFormOpen] = useState(false);
   const [pointLocation, setPointLocation] = useState<StoreLocation | null>(
     null,
   );
@@ -132,6 +133,7 @@ export function ProPickupPoints({ storeId }: { storeId: string }) {
         );
       if (result.error) throw result.error;
       setEditing(null);
+      setFormOpen(false);
       setPointLocation(null);
       setLatText("");
       setLngText("");
@@ -188,7 +190,10 @@ export function ProPickupPoints({ storeId }: { storeId: string }) {
               type="button"
               className="text-link"
               disabled={busy}
-              onClick={() => setEditing(p)}
+              onClick={() => {
+                setEditing(p);
+                setFormOpen(true);
+              }}
             >
               Editar
             </button>
@@ -219,12 +224,29 @@ export function ProPickupPoints({ storeId }: { storeId: string }) {
           </article>
         ))
       )}
-      <form key={editing?.id || "new"} className="form-stack" onSubmit={save}>
-        <h3>{editing ? "Editar punto de recojo" : "Añadir punto de recojo"}</h3>
-        <fieldset
-          disabled={busy || loading || (!editing && points.length >= 10)}
-          className="pro-form-grid"
-        >
+      {!formOpen && !editing ? (
+        <div className="pickup-add-trigger-row">
+          <button
+            type="button"
+            className="button outlined"
+            disabled={busy || loading || points.length >= 10}
+            onClick={() => {
+              setEditing(null);
+              setError("");
+              setFormOpen(true);
+            }}
+          >
+            <Plus size={16} aria-hidden="true" />
+            Agregar nuevo punto de recojo
+          </button>
+        </div>
+      ) : (
+        <form key={editing?.id || "new"} className="form-stack pickup-editor-form" onSubmit={save}>
+          <h3>{editing ? "Editar punto de recojo" : "Nuevo punto de recojo"}</h3>
+          <fieldset
+            disabled={busy || loading || (!editing && points.length >= 10)}
+            className="pro-form-grid"
+          >
           {[
             ["name", "Nombre", editing?.name, 2, 90],
             ["city", "Ciudad", editing?.city, 2, 90],
@@ -295,22 +317,26 @@ export function ProPickupPoints({ storeId }: { storeId: string }) {
             />
             Punto activo
           </label>
-          <div className="pro-wide">
-            <button className="button primary">
-              {busy ? "Guardando…" : "Guardar punto"}
-            </button>
-          </div>
-        </fieldset>
-        {editing && (
-          <button
-            type="button"
-            className="text-link"
-            onClick={() => setEditing(null)}
-          >
-            Cancelar edición
-          </button>
-        )}
-      </form>
+            <div className="pro-wide action-row">
+              <button className="button primary">
+                {busy ? "Guardando…" : "Guardar punto"}
+              </button>
+              <button
+                type="button"
+                className="button outlined"
+                disabled={busy}
+                onClick={() => {
+                  setEditing(null);
+                  setFormOpen(false);
+                  setError("");
+                }}
+              >
+                Cancelar
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      )}
     </section>
   );
 }

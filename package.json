@@ -8,7 +8,7 @@
     "start": "next start --hostname 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "check:deployment": "node scripts/check-deployment.mjs",
-    "test:checks": "node --test tests/deployment-check.test.mjs tests/build-config.test.mjs tests/registration.test.mjs tests/welcome-email.test.mjs tests/welcome-database.test.mjs tests/pro-pricing.test.mjs tests/identity-sides.test.mjs tests/storefront-status.test.mjs tests/order-tracking-database.test.mjs tests/dispute-reasons.test.mjs tests/dispute-matrix.test.mjs tests/free-product-limit.test.mjs tests/variant-limits.test.mjs tests/quota-email.test.mjs tests/quota-email-database.test.mjs tests/product-publication.test.mjs tests/order-progress.test.mjs tests/message-unread.test.mjs tests/self-chat.test.mjs tests/billing-stripe-adapter.test.mjs tests/unified-billing-database.test.mjs",
+    "test:checks": "node --test tests/deployment-check.test.mjs tests/build-config.test.mjs tests/registration.test.mjs tests/payment-methods.test.mjs tests/welcome-email.test.mjs tests/welcome-database.test.mjs tests/pro-pricing.test.mjs tests/identity-sides.test.mjs tests/storefront-status.test.mjs tests/order-tracking-database.test.mjs tests/dispute-reasons.test.mjs tests/dispute-matrix.test.mjs tests/free-product-limit.test.mjs tests/variant-limits.test.mjs tests/quota-email.test.mjs tests/quota-email-database.test.mjs tests/product-publication.test.mjs tests/order-progress.test.mjs tests/message-unread.test.mjs tests/self-chat.test.mjs tests/billing-stripe-adapter.test.mjs tests/unified-billing-database.test.mjs",
     "test": "playwright test",
     "test:e2e": "playwright test"
   },

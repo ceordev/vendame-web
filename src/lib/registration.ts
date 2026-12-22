@@ -283,6 +283,122 @@ export const countries = {
   },
 } as const;
 export type RegistrationCountry = keyof typeof countries;
+
+export type CountryDocumentLabels = {
+  idShort: string;
+  idLabel: string;
+  idPlaceholder: string;
+  taxShort: string;
+  taxLabel: string;
+  taxPlaceholder: string;
+};
+
+const COUNTRY_DOCUMENTS: Record<RegistrationCountry, CountryDocumentLabels> = {
+  BO: {
+    idShort: "CI",
+    idLabel: "Cédula de identidad (CI)",
+    idPlaceholder: "Número y extensión del documento",
+    taxShort: "NIT",
+    taxLabel: "NIT",
+    taxPlaceholder: "Ej. 1020304025",
+  },
+  PE: {
+    idShort: "DNI",
+    idLabel: "Documento Nacional de Identidad (DNI)",
+    idPlaceholder: "Ej. 45678912",
+    taxShort: "RUC",
+    taxLabel: "RUC",
+    taxPlaceholder: "Ej. 20123456789",
+  },
+  CL: {
+    idShort: "RUT / Cédula",
+    idLabel: "Cédula de identidad (RUT)",
+    idPlaceholder: "Ej. 12.345.678-9",
+    taxShort: "RUT tributario",
+    taxLabel: "RUT de empresa",
+    taxPlaceholder: "Ej. 76.123.456-7",
+  },
+  AR: {
+    idShort: "DNI",
+    idLabel: "Documento Nacional de Identidad (DNI)",
+    idPlaceholder: "Ej. 34567890",
+    taxShort: "CUIT",
+    taxLabel: "CUIT",
+    taxPlaceholder: "Ej. 30-71234567-8",
+  },
+  CO: {
+    idShort: "Cédula",
+    idLabel: "Cédula de ciudadanía",
+    idPlaceholder: "Ej. 1020304050",
+    taxShort: "NIT",
+    taxLabel: "NIT",
+    taxPlaceholder: "Ej. 900123456-7",
+  },
+  EC: {
+    idShort: "Cédula",
+    idLabel: "Cédula de identidad",
+    idPlaceholder: "Ej. 1712345678",
+    taxShort: "RUC",
+    taxLabel: "RUC",
+    taxPlaceholder: "Ej. 1791234567001",
+  },
+  PY: {
+    idShort: "CI",
+    idLabel: "Cédula de identidad (CI)",
+    idPlaceholder: "Ej. 4123456",
+    taxShort: "RUC",
+    taxLabel: "RUC",
+    taxPlaceholder: "Ej. 80012345-6",
+  },
+  UY: {
+    idShort: "CI",
+    idLabel: "Cédula de identidad (CI)",
+    idPlaceholder: "Ej. 4.123.456-7",
+    taxShort: "RUT",
+    taxLabel: "RUT",
+    taxPlaceholder: "Ej. 211234560012",
+  },
+  VE: {
+    idShort: "Cédula",
+    idLabel: "Cédula de identidad",
+    idPlaceholder: "Ej. V-20123456",
+    taxShort: "RIF",
+    taxLabel: "RIF",
+    taxPlaceholder: "Ej. J-40123456-7",
+  },
+  BR: {
+    idShort: "RG / CPF",
+    idLabel: "Documento de identidad (RG o CPF)",
+    idPlaceholder: "Ej. 123.456.789-00",
+    taxShort: "CNPJ",
+    taxLabel: "CNPJ",
+    taxPlaceholder: "Ej. 12.345.678/0001-99",
+  },
+  MX: {
+    idShort: "INE / CURP",
+    idLabel: "Identificación oficial (INE)",
+    idPlaceholder: "Número o clave de identificación",
+    taxShort: "RFC",
+    taxLabel: "RFC",
+    taxPlaceholder: "Ej. XAXX010101000",
+  },
+};
+
+export function countryDocumentLabels(
+  countryCode?: string | null,
+): CountryDocumentLabels {
+  const upper = String(countryCode || "").toUpperCase() as RegistrationCountry;
+  return (
+    COUNTRY_DOCUMENTS[upper] || {
+      idShort: "Documento de identidad",
+      idLabel: "Documento de identidad",
+      idPlaceholder: "Número de tu documento de identidad",
+      taxShort: "Registro fiscal",
+      taxLabel: "Registro tributario / fiscal",
+      taxPlaceholder: "Número de registro fiscal",
+    }
+  );
+}
 export function validEmail(value: string) {
   const email = value.trim();
   const [local, domain, extra] = email.split("@");

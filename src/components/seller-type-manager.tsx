@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
+import { countryDocumentLabels } from "@/lib/registration";
 import { Dialog } from "./dialog";
 import { useShop } from "./providers";
 
@@ -43,27 +44,27 @@ const TYPE_META: Record<
 > = {
   casual: {
     label: "Vendedor casual",
-    short: "Persona natural (CI)",
+    short: "Persona natural (documento de identidad)",
     summary:
-      "Ideal para ventas ocasionales o artículos personales con identidad verificada por CI.",
+      "Ideal para ventas ocasionales o artículos personales con documento de identidad verificado.",
     identityRule:
       "Tu tienda se muestra públicamente con tu nombre legal verificado.",
     Icon: UserCheck,
   },
   entrepreneur: {
     label: "Emprendedor",
-    short: "Negocio personal (CI)",
+    short: "Negocio personal (documento de identidad)",
     summary:
-      "Pensado para emprendimientos en crecimiento verificados con tu cédula de identidad.",
+      "Pensado para emprendimientos en crecimiento verificados con tu documento de identidad.",
     identityRule:
       "En Plan Gratis se muestra tu nombre legal verificado. Con Véndame Pro puedes usar nombre comercial y tu nombre verificado aparece debajo como respaldo.",
     Icon: Briefcase,
   },
   store: {
-    label: "Tienda registrada (NIT)",
-    short: "Empresa o negocio formal (CI + NIT)",
+    label: "Tienda registrada (empresa)",
+    short: "Empresa o negocio formal (identidad + registro fiscal)",
     summary:
-      "Negocio formal con NIT y razón social verificados ante Véndame.",
+      "Negocio formal con registro fiscal y razón social verificados ante Véndame.",
     identityRule:
       "Puedes usar tu razón social como nombre de tienda, o elegir un nombre comercial mostrando tu razón social verificada debajo.",
     Icon: Building2,
@@ -75,28 +76,28 @@ function normalizeSellerType(raw?: string | null): SellerType {
   return "entrepreneur";
 }
 
-function translateRpcError(raw: string): string {
+function translateRpcError(raw: string, taxShort = "registro fiscal"): string {
   const lower = raw.toLowerCase();
   if (lower.includes("ya está registrado en otra tienda"))
     return `${raw} También puedes escribirnos a contact@vendame.app.`;
   if (lower.includes("identity_verifications_unique_nit_idx"))
-    return "Este NIT ya está registrado en otra tienda. Si necesitas ayuda o recuperar tu acceso, contáctanos por Soporte o escribe a contact@vendame.app.";
+    return `Este ${taxShort} ya está registrado en otra tienda. Si necesitas ayuda o recuperar tu acceso, contáctanos por Soporte o escribe a contact@vendame.app.`;
   if (lower.includes("already pending"))
     return "Ya tienes una solicitud de cambio en revisión.";
   if (lower.includes("already active"))
     return "Ese tipo de cuenta ya está activo en tu tienda.";
   if (lower.includes("contact support"))
-    return "Para cambiar una tienda registrada con NIT a vendedor personal, escríbenos desde Soporte.";
+    return "Para cambiar una tienda registrada como empresa a vendedor personal, escríbenos desde Soporte.";
   if (lower.includes("owner name"))
     return "Indica el nombre completo del titular (entre 3 y 120 caracteres).";
   if (lower.includes("payment recipient"))
-    return "Indica la razón social exactamente como figura en el NIT.";
+    return `Indica la razón social exactamente como figura en tu ${taxShort}.`;
   if (lower.includes("store name"))
     return "El nombre de la tienda debe tener entre 3 y 80 caracteres.";
   if (lower.includes("invalid nit"))
-    return "Ingresa un número de NIT válido.";
+    return `Ingresa un número de ${taxShort} válido.`;
   if (lower.includes("valid nit document"))
-    return "Adjunta una fotografía o certificado legible del NIT.";
+    return `Adjunta una fotografía o certificado legible de tu ${taxShort}.`;
   return raw || "No se pudo enviar la solicitud. Intenta nuevamente.";
 }
 
@@ -108,6 +109,7 @@ export function SellerTypeManager({
   store: {
     id: string;
     name: string;
+    country_code?: string;
     seller_type?: string;
     uses_nit?: boolean;
     payment_recipient_name?: string;
@@ -118,6 +120,7 @@ export function SellerTypeManager({
   isPro: boolean;
   onUpdated: () => Promise<void> | void;
 }) {
+  const docLabels = countryDocumentLabels(store.country_code);
   const { user, notice } = useShop();
   const currentType = normalizeSellerType(store.seller_type);
   const meta = TYPE_META[currentType];
@@ -196,7 +199,9 @@ export function SellerTypeManager({
 
     if (isUpgradeToStore) {
       if (cleanLegal.length < 3) {
-        setFormError("Escribe la razón social exactamente como figura en el NIT.");
+        setFormError(
+          `Escribe la razón social exactamente como figura en tu ${docLabels.taxShort}.`,
+        );
         return;
       }
       if (cleanStore.length < 3) {
@@ -204,11 +209,13 @@ export function SellerTypeManager({
         return;
       }
       if (cleanNit.replace(/[^0-9A-Za-z]/g, "").length < 5) {
-        setFormError("Ingresa un número de NIT válido.");
+        setFormError(`Ingresa un número de ${docLabels.taxShort} válido.`);
         return;
       }
       if (!nitFile) {
-        setFormError("Adjunta una fotografía o certificado legible del NIT.");
+        setFormError(
+          `Adjunta una fotografía o certificado legible de tu ${docLabels.taxShort}.`,
+        );
         return;
       }
     }
@@ -238,7 +245,7 @@ export function SellerTypeManager({
       notice(
         applied
           ? `Tu modalidad cambió a ${TYPE_META[modalTarget].label}.`
-          : "Solicitud enviada. Revisaremos tu NIT y te avisaremos cuando quede aprobada.",
+          : `Solicitud enviada. Revisaremos tu ${docLabels.taxShort} y te avisaremos cuando quede aprobada.`,
         "success",
       );
       setModalTarget(null);
@@ -253,7 +260,7 @@ export function SellerTypeManager({
           : typeof err === "object" && err !== null && "message" in err
             ? String((err as { message?: unknown }).message || "")
             : "";
-      setFormError(translateRpcError(raw));
+      setFormError(translateRpcError(raw, docLabels.taxShort));
     } finally {
       setBusy(false);
     }
@@ -341,7 +348,7 @@ export function SellerTypeManager({
             </strong>
             <small>
               Enviada el{" "}
-              {new Date(latestRequest.created_at).toLocaleDateString("es-BO", {
+              {new Date(latestRequest.created_at).toLocaleDateString("es-419", {
                 day: "numeric",
                 month: "short",
                 year: "numeric",
@@ -385,7 +392,7 @@ export function SellerTypeManager({
               onClick={() => openChangeModal("store")}
             >
               <Building2 size={15} aria-hidden="true" />
-              Pasar a Tienda registrada (NIT)
+              Pasar a Tienda registrada ({docLabels.taxShort})
             </button>
           </>
         )}
@@ -398,7 +405,7 @@ export function SellerTypeManager({
               onClick={() => openChangeModal("store")}
             >
               <Building2 size={15} aria-hidden="true" />
-              Pasar a Tienda registrada (NIT)
+              Pasar a Tienda registrada ({docLabels.taxShort})
             </button>
             <button
               type="button"
@@ -413,8 +420,8 @@ export function SellerTypeManager({
         )}
         {currentType === "store" && (
           <p className="field-hint" style={{ margin: 0 }}>
-            Tu cuenta ya está registrada como tienda formal con NIT. Si
-            necesitas cambiar la razón social o volver a vendedor personal,
+            Tu cuenta ya está registrada como empresa formal ({docLabels.taxShort}
+            ). Si necesitas cambiar la razón social o volver a vendedor personal,
             escríbenos desde{" "}
             <Link href="/mi-tienda/soporte" className="text-link">
               Soporte
@@ -430,7 +437,7 @@ export function SellerTypeManager({
         busy={busy}
         title={
           modalTarget === "store"
-            ? "Pasar a Tienda registrada (NIT)"
+            ? `Pasar a Tienda registrada (${docLabels.taxShort})`
             : modalTarget
               ? `Cambiar a ${TYPE_META[modalTarget].label}`
               : ""
@@ -440,7 +447,7 @@ export function SellerTypeManager({
           <form className="form-stack" onSubmit={handleSubmit}>
             <p className="field-hint" style={{ marginTop: 0 }}>
               {modalTarget === "store"
-                ? "Verificaremos tu NIT y razón social. Una vez aprobado, podrás usar tu razón social como nombre de tienda o elegir un nombre comercial con tu razón social verificada debajo."
+                ? `Verificaremos tu ${docLabels.taxShort} y razón social. Una vez aprobado, podrás usar tu razón social como nombre de tienda o elegir un nombre comercial con tu razón social verificada debajo.`
                 : "Este cambio entre Vendedor casual y Emprendedor se aplica al instante."}
             </p>
 
@@ -459,11 +466,11 @@ export function SellerTypeManager({
             {modalTarget === "store" && (
               <>
                 <label>
-                  Razón social (como figura en el NIT)
+                  Razón social (como figura en tu {docLabels.taxShort})
                   <input
                     value={legalName}
                     onChange={(e) => setLegalName(e.target.value)}
-                    placeholder="Ej. Nómada Comercial S.R.L."
+                    placeholder="Ej. Nómada Comercial S.A."
                     minLength={3}
                     maxLength={160}
                     required
@@ -502,11 +509,11 @@ export function SellerTypeManager({
                 )}
 
                 <label>
-                  Número de NIT
+                  Número de {docLabels.taxLabel}
                   <input
                     value={nitNumber}
                     onChange={(e) => setNitNumber(e.target.value)}
-                    placeholder="Ej. 1020304025"
+                    placeholder={docLabels.taxPlaceholder}
                     minLength={5}
                     maxLength={40}
                     required
@@ -515,7 +522,7 @@ export function SellerTypeManager({
                 </label>
 
                 <label>
-                  Certificado o fotografía del NIT (JPG, PNG o WebP)
+                  Certificado o fotografía de tu {docLabels.taxShort} (JPG, PNG o WebP)
                   <div className="seller-type-file-box">
                     <FileUp size={16} aria-hidden="true" />
                     <span>

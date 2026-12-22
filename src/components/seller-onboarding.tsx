@@ -16,8 +16,17 @@ import {
 import { Dialog } from "./dialog";
 import { getSupabase } from "@/lib/supabase";
 import { categories, categoryLabel } from "@/lib/types";
-import { countries, type RegistrationCountry } from "@/lib/registration";
+import {
+  countries,
+  countryDocumentLabels,
+  type RegistrationCountry,
+} from "@/lib/registration";
 import { countryCurrencyCode } from "@/lib/shipping-coverage";
+import {
+  getPaymentProvider,
+  getPaymentProvidersForCountry,
+  toOnboardLegacyMethods,
+} from "@/lib/payment-methods";
 import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
 import { useShop } from "./providers";
 import {
@@ -42,11 +51,6 @@ const steps = [
     Icon: Wallet,
   },
 ];
-const paymentMethods = [
-  ["cash", "Efectivo"],
-  ["qr", "QR"],
-  ["bank_transfer", "Transferencia bancaria"],
-] as const;
 export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
   const { user } = useShop();
   const [step, setStep] = useState(0),
@@ -65,6 +69,7 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
       ? user!.user_metadata.country_code
       : "BO",
   );
+  const docLabels = countryDocumentLabels(country);
   const [fields, setFields] = useState({
     store_name: "",
     owner_name: String(user?.user_metadata?.full_name || ""),
@@ -163,19 +168,19 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
     )
       return "Escribe el nombre y la dirección del punto de recojo, y márcalo en el mapa.";
     if (index === 2 && fields.ci_number.replace(/[^a-z0-9]/gi, "").length < 5)
-      return "Ingresa un número de CI válido, incluyendo su extensión si corresponde.";
+      return `Ingresa un número de ${docLabels.idShort} válido.`;
     if (index === 2 && !ciFile)
-      return "Adjunta una foto legible del anverso del CI.";
+      return `Adjunta una foto legible del anverso de tu ${docLabels.idShort}.`;
     if (index === 2 && !ciBackFile)
-      return "Adjunta una foto legible del reverso del CI.";
+      return `Adjunta una foto legible del reverso de tu ${docLabels.idShort}.`;
     if (
       index === 2 &&
       type === "store" &&
       (!nitFile ||
-        fields.nit_number.length < 5 ||
+        fields.nit_number.replace(/[^a-z0-9]/gi, "").length < 5 ||
         fields.legal_name.trim().length < 3)
     )
-      return "Completa la razón social, el NIT y su documento.";
+      return `Completa la razón social, el número de ${docLabels.taxShort} y su documento.`;
     if (index === 3 && (!methods.length || !terms))
       return "Selecciona un método de pago y acepta los términos para vendedores.";
     return "";
@@ -232,7 +237,7 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
           if (check.nit_taken) {
             setDuplicateDocKind("nit");
             setError(
-              "Este NIT ya está registrado en otra tienda en Véndame.",
+              `Este registro fiscal (${docLabels.taxShort}) ya está registrado en otra tienda en Véndame.`,
             );
             return;
           }
@@ -294,7 +299,7 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
           p_ci_back_document_path: ciBack.path,
           p_nit_legal_name: type === "store" ? fields.legal_name.trim() : null,
           p_seller_type: type,
-          p_accepted_payment_methods: methods,
+          p_accepted_payment_methods: toOnboardLegacyMethods(methods),
           p_physical_address:
             locationMode === "physical" ? fields.address.trim() : null,
           p_latitude: locationMode === "physical" ? location!.latitude : null,
@@ -304,6 +309,9 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
       if (error) throw error;
       if (user?.id) {
         const nextCurrency = countryCurrencyCode(country);
+        const holderName = (
+          type === "store" ? fields.legal_name : fields.owner_name
+        ).trim();
         await getSupabase()!
           .from("stores")
           .update({
@@ -312,6 +320,33 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
             shipping_countries: [country],
           })
           .eq("owner_id", user.id);
+
+        const initialConfig = methods
+          .map((code) => {
+            const def = getPaymentProvider(code);
+            if (!def) return null;
+            return {
+              id: `init-${code}`,
+              provider_code: def.code,
+              category: def.category,
+              label: def.label,
+              holder_name: holderName,
+              identifier_type: def.identifierType,
+              currency_code:
+                def.scope === "international"
+                  ? def.defaultCurrencies[0] || "USD"
+                  : nextCurrency,
+              active: true,
+            };
+          })
+          .filter(Boolean);
+
+        if (initialConfig.length > 0) {
+          await getSupabase()!.rpc("set_my_store_initial_payment_methods", {
+            p_accepted_methods: methods,
+            p_payment_methods_config: initialConfig,
+          });
+        }
       }
       if (locationMode === "pickup" && createdStoreId && location) {
         await getSupabase()!.rpc("save_initial_pickup_point", {
@@ -367,7 +402,7 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
         setDuplicateDocKind(isNit ? "nit" : "ci");
         setError(
           isNit
-            ? "Este NIT ya está registrado en otra tienda en Véndame."
+            ? `Este registro fiscal (${docLabels.taxShort}) ya está registrado en otra tienda en Véndame.`
             : "Este documento de identidad ya está registrado en otra tienda en Véndame.",
         );
         return;
@@ -482,13 +517,15 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
                 <option value="entrepreneur">
                   Emprendedor · Tengo un negocio
                 </option>
-                <option value="store">Tienda · Tengo un negocio con NIT</option>
+                <option value="store">
+                  Tienda · Tengo un negocio registrado (empresa / registro fiscal)
+                </option>
               </select>
             </label>
             <p className="field-hint">
               {type === "store"
-                ? "Necesitarás ambas caras del CI del representante y el documento de NIT de la tienda."
-                : "Necesitarás ambas caras del CI del titular. No se requiere NIT para este tipo de vendedor."}
+                ? `Necesitarás ambas caras del documento de identidad del representante y el documento fiscal (${docLabels.taxShort}) de la empresa.`
+                : "Necesitarás ambas caras del documento de identidad del titular. No se requiere registro fiscal para este tipo de vendedor."}
             </p>
             <label>
               Nombre de tu tienda o catálogo
@@ -551,7 +588,15 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
                   aria-label="País de despacho"
                   value={country}
                   onChange={(e) => {
-                    setCountry(e.target.value as RegistrationCountry);
+                    const nextCountry = e.target.value as RegistrationCountry;
+                    setCountry(nextCountry);
+                    const { local, international } =
+                      getPaymentProvidersForCountry(nextCountry);
+                    const allowed = new Set([
+                      ...local.map((p) => p.code),
+                      ...international.map((p) => p.code),
+                    ]);
+                    setMethods((prev) => prev.filter((m) => allowed.has(m)));
                     update("city", "");
                     setLocation(null);
                   }}
@@ -657,7 +702,7 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
                     onChange={(e) => update("pickup_name", e.target.value)}
                     minLength={2}
                     maxLength={80}
-                    placeholder="Ej. Oficina Sopocachi, Galería Central, Taller Zona Sur"
+                    placeholder="Ej. Oficina Central, Galería Comercial, Taller Zona Norte"
                   />
                 </label>
                 <label>
@@ -716,20 +761,20 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
               </p>
             </div>
             <label>
-              Número de CI y extensión
+              Número de {docLabels.idLabel}
               <input
                 value={fields.ci_number}
                 onChange={(e) => update("ci_number", e.target.value)}
                 minLength={5}
                 maxLength={40}
                 required
-                placeholder="Número y extensión del documento"
+                placeholder={docLabels.idPlaceholder}
               />
             </label>
             <label className="document-upload">
-              Anverso del carnet (CI)
+              Anverso del documento de identidad ({docLabels.idShort})
               <input
-                aria-label="Anverso del carnet (CI)"
+                aria-label={`Anverso del documento de identidad (${docLabels.idShort})`}
                 aria-describedby="ci-front-formats"
                 aria-required="true"
                 type="file"
@@ -746,9 +791,9 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
               </small>
             </label>
             <label className="document-upload">
-              Reverso del carnet (CI)
+              Reverso del documento de identidad ({docLabels.idShort})
               <input
-                aria-label="Reverso del carnet (CI)"
+                aria-label={`Reverso del documento de identidad (${docLabels.idShort})`}
                 aria-describedby="ci-back-formats"
                 aria-required="true"
                 type="file"
@@ -779,23 +824,25 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
                   />
                 </label>
                 <label>
-                  Número de NIT
+                  Número de registro fiscal ({docLabels.taxLabel})
                   <input
                     value={fields.nit_number}
-                    inputMode="numeric"
-                    pattern="[0-9]{5,}"
                     minLength={5}
                     maxLength={40}
                     required
+                    placeholder={docLabels.taxPlaceholder}
                     onChange={(e) =>
-                      update("nit_number", e.target.value.replace(/\D/g, ""))
+                      update(
+                        "nit_number",
+                        e.target.value.replace(/[^0-9A-Za-z.\-/ ]/g, ""),
+                      )
                     }
                   />
                 </label>
                 <label className="document-upload">
-                  Documento de NIT
+                  Documento de registro fiscal ({docLabels.taxShort})
                   <input
-                    aria-label="Documento de NIT"
+                    aria-label={`Documento de registro fiscal (${docLabels.taxShort})`}
                     aria-describedby="nit-formats"
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
@@ -807,7 +854,7 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
                   <small>
                     {nitFile
                       ? `Archivo seleccionado: ${nitFile.name}`
-                      : "Fotografía o certificado con el NIT y la razón social legibles."}
+                      : `Fotografía o certificado con el ${docLabels.taxShort} y la razón social legibles.`}
                   </small>
                 </label>
               </>
@@ -816,30 +863,82 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
           <fieldset hidden={step !== 3} disabled={busy || step !== 3}>
             <legend className="sr-only">Pagos y confirmación</legend>
             <h3>Pagos que aceptas coordinar</h3>
-            <div className="onboarding-payment-options">
-              {paymentMethods.map(([value, label]) => (
-                <label key={value} className="check-label">
-                  <input
-                    type="checkbox"
-                    checked={methods.includes(value)}
-                    onChange={(e) =>
-                      setMethods((current) =>
-                        e.target.checked
-                          ? [...current, value]
-                          : current.filter((item) => item !== value),
-                      )
-                    }
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
+            <p className="field-hint" style={{ marginTop: 0 }}>
+              Elige los métodos que gestionas directamente (hasta 8). Luego
+              podrás cargar tus números, QR o tags en{" "}
+              <strong>Mi tienda → Cobros</strong>.
+            </p>
+            {(() => {
+              const { local, international } =
+                getPaymentProvidersForCountry(country);
+              const toggleMethod = (code: string, checked: boolean) => {
+                setMethods((current) => {
+                  if (checked) {
+                    if (current.includes(code) || current.length >= 8)
+                      return current;
+                    return [...current, code];
+                  }
+                  return current.filter((item) => item !== code);
+                });
+              };
+              return (
+                <div className="onboarding-payment-sections">
+                  <div className="onboarding-payment-group">
+                    <h4 className="onboarding-payment-group-title">
+                      Disponibles en {countries[country].name}
+                    </h4>
+                    <div className="onboarding-payment-options">
+                      {local.map((provider) => (
+                        <label key={provider.code} className="check-label">
+                          <input
+                            type="checkbox"
+                            checked={methods.includes(provider.code)}
+                            disabled={
+                              !methods.includes(provider.code) &&
+                              methods.length >= 8
+                            }
+                            onChange={(e) =>
+                              toggleMethod(provider.code, e.target.checked)
+                            }
+                          />
+                          <span>{provider.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="onboarding-payment-group">
+                    <h4 className="onboarding-payment-group-title">
+                      Billeteras internacionales / USD (opcional)
+                    </h4>
+                    <div className="onboarding-payment-options">
+                      {international.map((provider) => (
+                        <label key={provider.code} className="check-label">
+                          <input
+                            type="checkbox"
+                            checked={methods.includes(provider.code)}
+                            disabled={
+                              !methods.includes(provider.code) &&
+                              methods.length >= 8
+                            }
+                            onChange={(e) =>
+                              toggleMethod(provider.code, e.target.checked)
+                            }
+                          />
+                          <span>{provider.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
             <p className="field-hint">
               Los cobros deben ir a nombre de{" "}
               {type === "store"
                 ? fields.legal_name || "la razón social"
                 : fields.owner_name || "el titular verificado"}
-              . Vendame no recibe ni custodia estos pagos.
+              . Véndame no recibe ni custodia estos pagos y mostrará al cliente
+              una puntuación de verificabilidad según el método elegido.
             </p>
             <div className="onboarding-review">
               <h3>Así comenzará tu tienda</h3>
@@ -852,7 +951,7 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
                   <dt>Tipo de vendedor</dt>
                   <dd>
                     {type === "store"
-                      ? "Tienda con NIT"
+                      ? `Tienda registrada (${docLabels.taxShort})`
                       : type === "casual"
                         ? "Casual"
                         : "Emprendedor"}
@@ -902,8 +1001,8 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
                   <dt>Verificación</dt>
                   <dd>
                     {type === "store"
-                      ? "CI (anverso y reverso) y NIT adjuntos"
-                      : "CI (anverso y reverso) adjunto"}
+                      ? `${docLabels.idShort} (anverso y reverso) y ${docLabels.taxShort} adjuntos`
+                      : `${docLabels.idShort} (anverso y reverso) adjunto`}
                   </dd>
                 </div>
               </dl>
@@ -1018,7 +1117,7 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
             e.preventDefault();
             const docLabel =
               duplicateDocKind === "nit"
-                ? "NIT ya registrado"
+                ? `Registro fiscal (${docLabels.taxShort}) ya registrado`
                 : "Documento de identidad ya registrado";
             const subject = `${docLabel} (${countries[country].name})`;
             const body = [
@@ -1046,7 +1145,7 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
             <input
               value={
                 duplicateDocKind === "nit"
-                  ? "NIT ya registrado en otra tienda"
+                  ? `Registro fiscal (${docLabels.taxShort}) ya registrado en otra tienda`
                   : "Documento de identidad ya registrado en otra tienda"
               }
               readOnly

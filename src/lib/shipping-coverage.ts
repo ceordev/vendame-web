@@ -25,9 +25,17 @@ export function citiesMatch(storeCity: string, targetCity: string): boolean {
 
 export function countryNameByCode(code: string): string {
   const upper = code.toUpperCase();
-  return (
-    andeanCountries.find((c) => c.code === upper)?.name || upper
-  );
+  const known = andeanCountries.find((c) => c.code === upper)?.name;
+  if (known) return known;
+  try {
+    if (typeof Intl !== "undefined" && "DisplayNames" in Intl) {
+      const dn = new Intl.DisplayNames(["es"], { type: "region" });
+      return dn.of(upper) || upper;
+    }
+  } catch {
+    /* ignore */
+  }
+  return upper;
 }
 
 export function countryCurrencyCode(countryCode: string): string {

@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   QrCode,
   Landmark,
   Banknote,
+  Wallet,
+  Zap,
+  Globe,
   Copy,
   Check,
   Download,
@@ -18,17 +21,29 @@ import { getSupabase } from "@/lib/supabase";
 import { uploadImage } from "@/lib/media";
 import { money } from "@/lib/types";
 import { storeBrandStyle } from "@/lib/brand-palette";
+import {
+  computePaymentMethodTrustScore,
+  getPaymentProvider,
+  resolveStorePaymentMethods,
+  safePaymentMediaUrl,
+  type PaymentCategory,
+  type StorePaymentMethodConfig,
+} from "@/lib/payment-methods";
 import { Dialog } from "./dialog";
 import type { StoreBankAccount } from "./seller-payment-settings";
 
 type PaymentDetails = {
   request_id: string;
   store_name: string;
+  country_code?: string | null;
   currency_code: string;
   total_amount: number;
+  preferred_payment_method?: string | null;
+  preferred_payment_provider?: string | null;
   recipient_name?: string | null;
   recipient_verified: boolean;
   accepted_payment_methods: string[];
+  payment_methods_config?: StorePaymentMethodConfig[];
   qr_url?: string | null;
   qr_bank_name?: string | null;
   qr_expires_at?: string | null;
@@ -38,6 +53,14 @@ type PaymentDetails = {
   brand_accent_color?: string | null;
   brand_emphasis_color?: string | null;
 };
+
+function tabIcon(category: PaymentCategory) {
+  if (category === "qr") return QrCode;
+  if (category === "bank_transfer") return Landmark;
+  if (category === "cash") return Banknote;
+  if (category === "instant_transfer") return Zap;
+  return Wallet;
+}
 
 export function PurchasePaymentModal({
   requestId,
@@ -54,9 +77,7 @@ export function PurchasePaymentModal({
   const [loading, setLoading] = useState(false);
   const [details, setDetails] = useState<PaymentDetails | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [method, setMethod] = useState<"qr" | "bank_transfer" | "cash" | "other">(
-    "qr",
-  );
+  const [selectedId, setSelectedId] = useState<string>("fallback");
   const [reference, setReference] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [confirmed, setConfirmed] = useState(false);
@@ -67,6 +88,21 @@ export function PurchasePaymentModal({
   useEffect(() => {
     if (defaultOpen) setOpen(true);
   }, [defaultOpen]);
+
+  const resolvedMethods = useMemo<StorePaymentMethodConfig[]>(() => {
+    if (!details) return [];
+    return resolveStorePaymentMethods({
+      country_code: details.country_code,
+      currency_code: details.currency_code,
+      payment_recipient_name: details.recipient_name,
+      payment_methods_config: details.payment_methods_config,
+      payment_qr_url: details.qr_url,
+      payment_qr_bank_name: details.qr_bank_name,
+      payment_qr_expires_at: details.qr_expires_at,
+      payment_bank_accounts: details.bank_accounts,
+      accepted_payment_methods: details.accepted_payment_methods,
+    }).filter((m) => m.active);
+  }, [details]);
 
   useEffect(() => {
     if (!open) return;
@@ -91,24 +127,34 @@ export function PurchasePaymentModal({
         }
         const payload = res.data as unknown as PaymentDetails;
         setDetails(payload);
-        const allowQr = Boolean(
-          payload.qr_url &&
-            (!payload.accepted_payment_methods?.length ||
-              payload.accepted_payment_methods.includes("qr")),
-        );
-        const allowBanks = Boolean(
-          payload.bank_accounts?.length &&
-            (!payload.accepted_payment_methods?.length ||
-              payload.accepted_payment_methods.includes("bank_transfer")),
-        );
-        if (allowQr) {
-          setMethod("qr");
-        } else if (allowBanks) {
-          setMethod("bank_transfer");
-        } else if (payload.accepted_payment_methods?.includes("cash")) {
-          setMethod("cash");
+        const list = resolveStorePaymentMethods({
+          country_code: payload.country_code,
+          currency_code: payload.currency_code,
+          payment_recipient_name: payload.recipient_name,
+          payment_methods_config: payload.payment_methods_config,
+          payment_qr_url: payload.qr_url,
+          payment_qr_bank_name: payload.qr_bank_name,
+          payment_qr_expires_at: payload.qr_expires_at,
+          payment_bank_accounts: payload.bank_accounts,
+          accepted_payment_methods: payload.accepted_payment_methods,
+        }).filter((m) => m.active);
+
+        if (list.length > 0) {
+          const preferred =
+            list.find(
+              (m) =>
+                payload.preferred_payment_provider &&
+                m.provider_code === payload.preferred_payment_provider,
+            ) ||
+            list.find(
+              (m) =>
+                payload.preferred_payment_method &&
+                m.category === payload.preferred_payment_method,
+            ) ||
+            list[0];
+          setSelectedId(preferred.id);
         } else {
-          setMethod("other");
+          setSelectedId("fallback");
         }
       })
       .finally(() => {
@@ -118,6 +164,11 @@ export function PurchasePaymentModal({
       cancelled = true;
     };
   }, [open, requestId]);
+
+  const activeMethod = useMemo(
+    () => resolvedMethods.find((m) => m.id === selectedId) || null,
+    [resolvedMethods, selectedId],
+  );
 
   async function copyText(key: string, value: string) {
     try {
@@ -142,13 +193,20 @@ export function PurchasePaymentModal({
         const uploaded = await uploadImage(proofFile, "chat");
         proofUrl = uploaded.url;
       }
+      const def = activeMethod
+        ? getPaymentProvider(activeMethod.provider_code)
+        : undefined;
+      const paymentCategory = activeMethod?.category || "other";
       const { error } = await getSupabase()!.rpc(
         "mark_direct_purchase_request_paid",
         {
           p_request_id: requestId,
-          p_payment_method: method,
+          p_payment_method: paymentCategory,
           p_reference: reference.trim() || null,
           p_proof_url: proofUrl,
+          p_payment_provider: activeMethod?.provider_code || null,
+          p_payment_provider_label:
+            def?.shortLabel || activeMethod?.label || null,
         },
       );
       if (error) {
@@ -172,19 +230,6 @@ export function PurchasePaymentModal({
     }
   }
 
-  const hasQr = Boolean(
-    details?.qr_url &&
-      (!details?.accepted_payment_methods?.length ||
-        details.accepted_payment_methods.includes("qr")),
-  );
-  const hasBanks = Boolean(
-    details?.bank_accounts?.length &&
-      (!details?.accepted_payment_methods?.length ||
-        details.accepted_payment_methods.includes("bank_transfer")),
-  );
-  const acceptsCash = Boolean(
-    details?.accepted_payment_methods?.includes("cash"),
-  );
   const brandStyle = details
     ? storeBrandStyle({
         primaryColor: details.brand_primary_color || undefined,
@@ -193,6 +238,24 @@ export function PurchasePaymentModal({
       })
     : {};
   const hasBrand = Object.keys(brandStyle).length > 0;
+
+  const activeDef = activeMethod
+    ? getPaymentProvider(activeMethod.provider_code)
+    : undefined;
+  const activeTrust =
+    activeMethod && details
+      ? computePaymentMethodTrustScore(activeMethod, {
+          recipientName: details.recipient_name,
+          recipientVerified: details.recipient_verified,
+        })
+      : null;
+
+  const activeSafeQrUrl = safePaymentMediaUrl(activeMethod?.qr_url);
+  const activeQrExpired = Boolean(
+    activeSafeQrUrl &&
+      activeMethod?.qr_expires_at &&
+      new Date(activeMethod.qr_expires_at).getTime() < Date.now(),
+  );
 
   return (
     <>
@@ -270,8 +333,8 @@ export function PurchasePaymentModal({
                     :
                   </strong>{" "}
                   Pagar únicamente a favor de{" "}
-                  <strong>{details.recipient_name}</strong>. No pagues si el QR
-                  o cuenta muestra otro nombre. Véndame no recibe tu dinero.
+                  <strong>{details.recipient_name}</strong>. No pagues si la app
+                  o banco muestra otro nombre. Véndame no recibe tu dinero.
                 </span>
               </div>
             )}
@@ -281,119 +344,222 @@ export function PurchasePaymentModal({
               role="tablist"
               aria-label="Opciones de pago"
             >
-              {hasQr && (
+              {resolvedMethods.map((m) => {
+                const def = getPaymentProvider(m.provider_code);
+                const Icon = tabIcon(m.category);
+                const isIntl = def?.scope === "international";
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selectedId === m.id}
+                    className={`payment-modal-tab${selectedId === m.id ? " is-active" : ""}`}
+                    onClick={() => setSelectedId(m.id)}
+                  >
+                    {isIntl ? (
+                      <Globe size={14} aria-hidden="true" />
+                    ) : (
+                      <Icon size={15} aria-hidden="true" />
+                    )}
+                    <span>{def?.shortLabel || m.label}</span>
+                  </button>
+                );
+              })}
+              {resolvedMethods.length === 0 && (
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={method === "qr"}
-                  className={`payment-modal-tab${method === "qr" ? " is-active" : ""}`}
-                  onClick={() => setMethod("qr")}
-                >
-                  <QrCode size={15} aria-hidden="true" />
-                  QR bancario
-                </button>
-              )}
-              {hasBanks && (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={method === "bank_transfer"}
-                  className={`payment-modal-tab${method === "bank_transfer" ? " is-active" : ""}`}
-                  onClick={() => setMethod("bank_transfer")}
-                >
-                  <Landmark size={15} aria-hidden="true" />
-                  Transferencia
-                </button>
-              )}
-              {(acceptsCash || (!hasQr && !hasBanks)) && (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={method === "cash" || method === "other"}
-                  className={`payment-modal-tab${method === "cash" || method === "other" ? " is-active" : ""}`}
-                  onClick={() => setMethod(acceptsCash ? "cash" : "other")}
+                  aria-selected={selectedId === "fallback"}
+                  className="payment-modal-tab is-active"
+                  onClick={() => setSelectedId("fallback")}
                 >
                   <Banknote size={15} aria-hidden="true" />
-                  {acceptsCash ? "Efectivo / acuerdo" : "Coordinar en chat"}
+                  Coordinar en chat
                 </button>
               )}
             </div>
 
-            {method === "qr" && details.qr_url && (
-              <div className="payment-qr-panel">
-                <div className="payment-qr-frame">
-                  <img
-                    src={details.qr_url}
-                    alt={`QR de cobro de ${details.store_name}`}
-                  />
+            {activeMethod && activeTrust && (
+              <div className="payment-method-detail-card">
+                <div className="payment-method-detail-head">
+                  <div>
+                    <strong>{activeDef?.label || activeMethod.label}</strong>
+                    {activeMethod.bank_name && (
+                      <small>
+                        {activeMethod.bank_name}
+                        {activeMethod.account_type
+                          ? ` · ${activeMethod.account_type}`
+                          : ""}
+                        {activeMethod.currency_code
+                          ? ` · ${activeMethod.currency_code}`
+                          : ""}
+                      </small>
+                    )}
+                    {!activeMethod.bank_name && activeMethod.currency_code && (
+                      <small>Moneda: {activeMethod.currency_code}</small>
+                    )}
+                  </div>
+                  <span
+                    className={`payment-trust-badge trust-${activeTrust.tier}`}
+                    title={activeTrust.reason}
+                  >
+                    <ShieldCheck size={13} aria-hidden="true" />
+                    {activeTrust.badgeLabel}
+                  </span>
                 </div>
-                {details.qr_bank_name && (
-                  <p className="payment-qr-meta">
-                    Entidad: <strong>{details.qr_bank_name}</strong>
+
+                <p className="field-hint payment-trust-reason">
+                  {activeTrust.reason}
+                </p>
+
+                {activeMethod.category !== "cash" && (
+                  <div className="payment-verifiable-rows">
+                    {activeMethod.holder_name && (
+                      <div className="payment-verifiable-row">
+                        <div>
+                          <small>Titular de la cuenta / billetera</small>
+                          <strong>{activeMethod.holder_name}</strong>
+                        </div>
+                        <button
+                          type="button"
+                          className="payment-copy-btn"
+                          onClick={() =>
+                            void copyText(
+                              `holder-${activeMethod.id}`,
+                              activeMethod.holder_name,
+                            )
+                          }
+                        >
+                          {copiedKey === `holder-${activeMethod.id}` ? (
+                            <>
+                              <Check size={13} aria-hidden="true" />
+                              Copiado
+                            </>
+                          ) : (
+                            <>
+                              <Copy size={13} aria-hidden="true" />
+                              Copiar
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
+
+                    {activeMethod.identifier_value && (
+                      <div className="payment-verifiable-row">
+                        <div>
+                          <small>
+                            {activeDef?.identifierLabel ||
+                              "Número, alias o tag"}
+                          </small>
+                          <code className="payment-bank-number">
+                            {activeMethod.identifier_value}
+                          </code>
+                        </div>
+                        <button
+                          type="button"
+                          className="payment-copy-btn"
+                          onClick={() =>
+                            void copyText(
+                              `id-${activeMethod.id}`,
+                              activeMethod.identifier_value || "",
+                            )
+                          }
+                        >
+                          {copiedKey === `id-${activeMethod.id}` ? (
+                            <>
+                              <Check size={13} aria-hidden="true" />
+                              Copiado
+                            </>
+                          ) : (
+                            <>
+                              <Copy size={13} aria-hidden="true" />
+                              Copiar
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
+
+                    {activeMethod.holder_document_id && (
+                      <div className="payment-verifiable-row">
+                        <div>
+                          <small>
+                            {activeDef?.documentIdLabel ||
+                              "Documento del titular"}
+                          </small>
+                          <code className="payment-bank-number">
+                            {activeMethod.holder_document_id}
+                          </code>
+                        </div>
+                        <button
+                          type="button"
+                          className="payment-copy-btn"
+                          onClick={() =>
+                            void copyText(
+                              `doc-${activeMethod.id}`,
+                              activeMethod.holder_document_id || "",
+                            )
+                          }
+                        >
+                          {copiedKey === `doc-${activeMethod.id}` ? (
+                            <>
+                              <Check size={13} aria-hidden="true" />
+                              Copiado
+                            </>
+                          ) : (
+                            <>
+                              <Copy size={13} aria-hidden="true" />
+                              Copiar
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {activeSafeQrUrl && !activeQrExpired && (
+                  <div className="payment-qr-panel">
+                    <div className="payment-qr-frame">
+                      <img
+                        src={activeSafeQrUrl}
+                        alt={`QR de ${activeDef?.shortLabel || activeMethod.label} de ${details.store_name}`}
+                      />
+                    </div>
+                    <a
+                      href={activeSafeQrUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      download={`qr-${details.store_name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.jpg`}
+                      className="button outlined small"
+                    >
+                      <Download size={15} aria-hidden="true" />
+                      Abrir / descargar QR
+                    </a>
+                  </div>
+                )}
+
+                {activeQrExpired && (
+                  <p className="field-hint">
+                    El QR guardado expiró. Usa el número/alias arriba o pide un
+                    QR actualizado en el chat.
                   </p>
                 )}
-                <p className="field-hint">
-                  Escanea o descarga este QR en tu app bancaria e ingresa el
-                  monto exacto:{" "}
-                  <strong>
-                    {money(details.total_amount, details.currency_code)}
-                  </strong>
-                  .
-                </p>
-                <a
-                  href={details.qr_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  download={`qr-${details.store_name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.jpg`}
-                  className="button outlined small"
-                >
-                  <Download size={15} aria-hidden="true" />
-                  Abrir / descargar QR
-                </a>
+
+                {activeDef?.buyerInstructions && (
+                  <p className="field-hint">{activeDef.buyerInstructions}</p>
+                )}
+                {activeMethod.note && (
+                  <p className="field-hint">
+                    <strong>Nota de la tienda:</strong> {activeMethod.note}
+                  </p>
+                )}
               </div>
             )}
 
-            {method === "bank_transfer" && hasBanks && (
-              <div className="payment-banks-panel">
-                {details.bank_accounts.map((acc) => (
-                  <div className="payment-bank-item" key={acc.id}>
-                    <div className="payment-bank-item-head">
-                      <div>
-                        <strong>{acc.bank_name}</strong>
-                        <small>
-                          {acc.account_type} · {acc.currency_code}
-                        </small>
-                      </div>
-                      <button
-                        type="button"
-                        className="payment-copy-btn"
-                        onClick={() =>
-                          void copyText(`acc-${acc.id}`, acc.account_number)
-                        }
-                      >
-                        {copiedKey === `acc-${acc.id}` ? (
-                          <>
-                            <Check size={13} aria-hidden="true" />
-                            Copiado
-                          </>
-                        ) : (
-                          <>
-                            <Copy size={13} aria-hidden="true" />
-                            Copiar
-                          </>
-                        )}
-                      </button>
-                    </div>
-                    <code className="payment-bank-number">
-                      {acc.account_number}
-                    </code>
-                    {acc.note && <p className="field-hint">{acc.note}</p>}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {(method === "cash" || method === "other") && (
+            {!activeMethod && (
               <div className="payment-fallback-panel">
                 {details.qr_expired && (
                   <p className="field-hint">
@@ -401,17 +567,11 @@ export function PurchasePaymentModal({
                     actualizados en el chat o coordina el pago directo.
                   </p>
                 )}
-                {!hasQr && !hasBanks && !details.qr_expired && (
+                {!details.qr_expired && (
                   <p className="field-hint">
-                    Esta tienda aún no cargó un QR fijo ni cuenta bancaria en su
-                    perfil. Coordina el pago por el chat y confirma aquí cuando
-                    esté listo.
-                  </p>
-                )}
-                {acceptsCash && (
-                  <p className="field-hint">
-                    Si acordaste pago en efectivo o contra entrega, confírmalo
-                    abajo para que la tienda pueda preparar tu pedido.
+                    Esta tienda aún no cargó sus datos de cobro detallados.
+                    Coordina el pago por el chat y confirma aquí cuando esté
+                    listo.
                   </p>
                 )}
               </div>
@@ -424,15 +584,15 @@ export function PurchasePaymentModal({
                 aria-busy={busy}
               >
                 <fieldset disabled={busy}>
-                  {method !== "cash" && (
+                  {activeMethod?.category !== "cash" && (
                     <div className="payment-proof-upload-box">
                       <span className="payment-proof-label">
                         Comprobante de pago (recomendado)
                       </span>
                       <p className="field-hint">
-                        Sube aquí la captura de tu transferencia o QR (o envíala
-                        en el chat) para que la tienda verifique tu pago más
-                        rápido.
+                        Sube aquí la captura de tu transferencia, billetera o QR
+                        (o envíala en el chat) para que la tienda verifique tu
+                        pago más rápido.
                       </p>
                       {proofFile ? (
                         <div className="payment-proof-selected">
@@ -469,7 +629,7 @@ export function PurchasePaymentModal({
                       maxLength={120}
                       value={reference}
                       onChange={(e) => setReference(e.target.value)}
-                      placeholder="Ej. Comprobante #48291 o banco de origen"
+                      placeholder="Ej. Comprobante #48291 o banco/billetera de origen"
                     />
                   </label>
                   <label className="check-label">

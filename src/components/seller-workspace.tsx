@@ -53,6 +53,7 @@ export type OwnStore = {
   payment_qr_bank_name?: string | null;
   payment_qr_expires_at?: string | null;
   payment_bank_accounts?: unknown;
+  payment_methods_config?: unknown;
   accepted_payment_methods?: string[];
   direct_confirmation_enabled?: boolean;
   delivery_options?: string[];
@@ -205,7 +206,7 @@ export function SellerWorkspace({ children }: { children: React.ReactNode }) {
         db
           .from("stores")
           .select(
-            `${storeSelect},status,seller_type,uses_nit,payment_recipient_name,payment_qr_url,payment_qr_bank_name,payment_qr_expires_at,payment_bank_accounts,accepted_payment_methods,direct_confirmation_enabled,delivery_options`,
+            `${storeSelect},status,seller_type,uses_nit,payment_recipient_name,payment_qr_url,payment_qr_bank_name,payment_qr_expires_at,payment_bank_accounts,payment_methods_config,accepted_payment_methods,direct_confirmation_enabled,delivery_options`,
           )
           .eq("owner_id", user.id)
           .maybeSingle(),

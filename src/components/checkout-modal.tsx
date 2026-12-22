@@ -10,12 +10,20 @@ import {
   QrCode,
   Landmark,
   Banknote,
+  Wallet,
+  Globe,
   Zap,
   Info,
   ShieldCheck,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { andeanCountries, money } from "@/lib/types";
+import {
+  computePaymentMethodTrustScore,
+  formatPaymentMethodLabel,
+  getPaymentProvider,
+  type PaymentCategory,
+} from "@/lib/payment-methods";
 import { storeBrandStyle } from "@/lib/brand-palette";
 import { Dialog } from "./dialog";
 import { useShop } from "./providers";
@@ -26,6 +34,18 @@ type CheckoutPickupPoint = {
   city: string;
   address: string;
   instructions?: string | null;
+};
+
+type CheckoutPaymentSummary = {
+  id: string;
+  provider_code: string;
+  category: PaymentCategory;
+  label: string;
+  currency_code: string;
+  holder_name?: string | null;
+  has_document_id?: boolean;
+  has_identifier?: boolean;
+  has_qr?: boolean;
 };
 
 type StoreCheckoutOptions = {
@@ -40,6 +60,7 @@ type StoreCheckoutOptions = {
   recipient_name?: string | null;
   recipient_verified: boolean;
   accepted_payment_methods: string[];
+  payment_method_summaries?: CheckoutPaymentSummary[];
   delivery_options: string[];
   direct_confirmation_enabled: boolean;
   has_qr: boolean;
@@ -60,7 +81,53 @@ export type CheckoutSummaryItem = {
 };
 
 type DeliveryChoice = "local_delivery" | "store_pickup" | "pickup" | "carrier";
-type PaymentChoice = "qr" | "bank_transfer" | "cash";
+type PaymentChoice = PaymentCategory;
+
+function buildFallbackSummaries(
+  data: StoreCheckoutOptions,
+): CheckoutPaymentSummary[] {
+  const accepted = data.accepted_payment_methods?.length
+    ? data.accepted_payment_methods
+    : ["qr", "bank_transfer", "cash"];
+  const list: CheckoutPaymentSummary[] = [];
+  for (const code of accepted) {
+    const def = getPaymentProvider(code);
+    if (def) {
+      list.push({
+        id: `fallback-${code}`,
+        provider_code: def.code,
+        category: def.category,
+        label: def.shortLabel,
+        currency_code:
+          def.scope === "international"
+            ? def.defaultCurrencies[0] || "USD"
+            : data.currency_code || "BOB",
+        holder_name: data.recipient_name || null,
+        has_qr: def.category === "qr" ? data.has_qr : false,
+        has_identifier:
+          def.category === "bank_transfer" ? data.has_bank_accounts : false,
+      });
+    } else if (
+      code === "qr" ||
+      code === "bank_transfer" ||
+      code === "cash" ||
+      code === "digital_wallet" ||
+      code === "instant_transfer"
+    ) {
+      list.push({
+        id: `fallback-${code}`,
+        provider_code: code,
+        category: code,
+        label: formatPaymentMethodLabel(code),
+        currency_code: data.currency_code || "BOB",
+        holder_name: data.recipient_name || null,
+        has_qr: code === "qr" ? data.has_qr : false,
+        has_identifier: code === "bank_transfer" ? data.has_bank_accounts : false,
+      });
+    }
+  }
+  return list;
+}
 
 export function CheckoutModal({
   open,
@@ -96,6 +163,7 @@ export function CheckoutModal({
   const [loadError, setLoadError] = useState("");
   const [delivery, setDelivery] = useState<DeliveryChoice>("local_delivery");
   const [payment, setPayment] = useState<PaymentChoice>("qr");
+  const [paymentProvider, setPaymentProvider] = useState<string>("");
   const [city, setCity] = useState(defaultCity);
   const [address, setAddress] = useState("");
   const [pickupPointId, setPickupPointId] = useState("");
@@ -143,17 +211,22 @@ export function CheckoutModal({
           setPickupPointId("");
         }
 
-        const acceptedPay = (
-          data.accepted_payment_methods?.length
-            ? data.accepted_payment_methods
-            : ["qr", "bank_transfer", "cash"]
-        ).filter((m): m is PaymentChoice =>
-          ["qr", "bank_transfer", "cash"].includes(m),
+        const summaries =
+          data.payment_method_summaries &&
+          data.payment_method_summaries.length > 0
+            ? data.payment_method_summaries
+            : buildFallbackSummaries(data);
+        const validPay = summaries.filter(
+          (m) => !(m.category === "cash" && firstDelivery === "carrier"),
         );
-        const validPay = acceptedPay.filter(
-          (m) => !(m === "cash" && firstDelivery === "carrier"),
-        );
-        setPayment(validPay[0] || "qr");
+        const firstPay = validPay[0] || summaries[0];
+        if (firstPay) {
+          setPayment(firstPay.category);
+          setPaymentProvider(firstPay.provider_code);
+        } else {
+          setPayment("qr");
+          setPaymentProvider("");
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -165,17 +238,25 @@ export function CheckoutModal({
 
   const cashAllowed = delivery !== "carrier";
 
+  const resolvedSummaries = options
+    ? options.payment_method_summaries &&
+      options.payment_method_summaries.length > 0
+      ? options.payment_method_summaries
+      : buildFallbackSummaries(options)
+    : [];
+
   function handleSelectDelivery(next: DeliveryChoice) {
     setDelivery(next);
     setSubmitError("");
     if (next === "carrier" && payment === "cash") {
-      const accepted = options?.accepted_payment_methods || [
-        "qr",
-        "bank_transfer",
-      ];
-      if (accepted.includes("qr")) setPayment("qr");
-      else if (accepted.includes("bank_transfer")) setPayment("bank_transfer");
-      else setPayment("qr");
+      const nonCash = resolvedSummaries.find((m) => m.category !== "cash");
+      if (nonCash) {
+        setPayment(nonCash.category);
+        setPaymentProvider(nonCash.provider_code);
+      } else {
+        setPayment("qr");
+        setPaymentProvider("");
+      }
     }
   }
 
@@ -264,6 +345,7 @@ export function CheckoutModal({
             p_delivery_address: resolvedAddress || null,
             p_delivery_notes: notes.trim() || null,
             p_preferred_payment_method: payment,
+            p_preferred_payment_provider: paymentProvider || null,
           },
         );
         if (applyRes.error) throw applyRes.error;
@@ -351,10 +433,6 @@ export function CheckoutModal({
       : ["local_delivery", "store_pickup", "pickup", "carrier"];
     return enabled.includes(item.code);
   });
-
-  const acceptedMethods = options?.accepted_payment_methods?.length
-    ? options.accepted_payment_methods
-    : ["qr", "bank_transfer", "cash"];
 
   const brandStyle = options
     ? storeBrandStyle({
@@ -507,7 +585,18 @@ export function CheckoutModal({
                     required={delivery !== "pickup"}
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    placeholder="Ej. La Paz, Santa Cruz, Cochabamba"
+                    placeholder={`Ej. ${
+                      (
+                        andeanCountries.find(
+                          (c) =>
+                            c.code ===
+                            String(options?.country_code || "BO").toUpperCase(),
+                        )?.cities || []
+                      )
+                        .filter((c) => c !== "Todas las ciudades")
+                        .slice(0, 3)
+                        .join(", ") || "Tu ciudad"
+                    }`}
                   />
                 </label>
                 <label>
@@ -522,8 +611,8 @@ export function CheckoutModal({
                     onChange={(e) => setAddress(e.target.value)}
                     placeholder={
                       delivery === "carrier"
-                        ? "Ej. Terminal / Oficina Flota o dirección exacta"
-                        : "Ej. Av. Arce #2140, Edif. Illimani"
+                        ? "Ej. Agencia de envíos, sucursal de courier o dirección exacta"
+                        : "Ej. Av. Principal #2140, Edif. Central, Depto. 4B"
                     }
                   />
                 </label>
@@ -554,63 +643,104 @@ export function CheckoutModal({
 
             <div className="checkout-section checkout-section-card">
               <h3>2. ¿Cómo realizarás el pago?</h3>
-              <div className="checkout-option-grid">
-                {acceptedMethods.includes("qr") && (
-                  <button
-                    type="button"
-                    className={`checkout-option-card${payment === "qr" ? " is-selected" : ""}`}
-                    aria-pressed={payment === "qr"}
-                    onClick={() => setPayment("qr")}
-                  >
-                    <QrCode size={18} aria-hidden="true" />
-                    <div>
-                      <strong>QR bancario</strong>
-                      <small>
-                        {options.has_qr
-                          ? "QR listo en la orden"
-                          : "Pago por QR directo"}
-                      </small>
-                    </div>
-                  </button>
-                )}
-                {acceptedMethods.includes("bank_transfer") && (
-                  <button
-                    type="button"
-                    className={`checkout-option-card${payment === "bank_transfer" ? " is-selected" : ""}`}
-                    aria-pressed={payment === "bank_transfer"}
-                    onClick={() => setPayment("bank_transfer")}
-                  >
-                    <Landmark size={18} aria-hidden="true" />
-                    <div>
-                      <strong>Transferencia / depósito</strong>
-                      <small>
-                        {options.has_bank_accounts
-                          ? "Cuenta bancaria lista"
-                          : "Depósito directo a la tienda"}
-                      </small>
-                    </div>
-                  </button>
-                )}
-                {acceptedMethods.includes("cash") && (
-                  <button
-                    type="button"
-                    disabled={!cashAllowed}
-                    className={`checkout-option-card${payment === "cash" ? " is-selected" : ""}${!cashAllowed ? " is-disabled" : ""}`}
-                    aria-pressed={payment === "cash"}
-                    onClick={() => cashAllowed && setPayment("cash")}
-                  >
-                    <Banknote size={18} aria-hidden="true" />
-                    <div>
-                      <strong>Efectivo / contra entrega</strong>
-                      <small>
-                        {cashAllowed
-                          ? "Pagas al recibir o recoger"
-                          : "Solo recojo, encuentro o delivery"}
-                      </small>
-                    </div>
-                  </button>
-                )}
-              </div>
+              {(() => {
+                const localList = resolvedSummaries.filter(
+                  (m) =>
+                    getPaymentProvider(m.provider_code)?.scope !==
+                    "international",
+                );
+                const intlList = resolvedSummaries.filter(
+                  (m) =>
+                    getPaymentProvider(m.provider_code)?.scope ===
+                    "international",
+                );
+                const renderCard = (m: CheckoutPaymentSummary) => {
+                  const isCash = m.category === "cash";
+                  const disabled = isCash && !cashAllowed;
+                  const selected =
+                    paymentProvider
+                      ? paymentProvider === m.provider_code
+                      : payment === m.category;
+                  const trust = computePaymentMethodTrustScore(
+                    {
+                      provider_code: m.provider_code,
+                      category: m.category,
+                      holder_name:
+                        m.holder_name || options.recipient_name || "",
+                      holder_document_id: m.has_document_id ? "present" : null,
+                    },
+                    {
+                      recipientName: options.recipient_name,
+                      recipientVerified: options.recipient_verified,
+                    },
+                  );
+                  const Icon =
+                    m.category === "qr"
+                      ? QrCode
+                      : m.category === "bank_transfer"
+                        ? Landmark
+                        : m.category === "cash"
+                          ? Banknote
+                          : m.category === "instant_transfer"
+                            ? Zap
+                            : Wallet;
+                  const def = getPaymentProvider(m.provider_code);
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      disabled={disabled}
+                      className={`checkout-option-card${selected ? " is-selected" : ""}${disabled ? " is-disabled" : ""}`}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        if (disabled) return;
+                        setPayment(m.category);
+                        setPaymentProvider(m.provider_code);
+                      }}
+                    >
+                      <Icon size={18} aria-hidden="true" />
+                      <div>
+                        <strong>{def?.shortLabel || m.label}</strong>
+                        <small>
+                          {disabled
+                            ? "Solo recojo, encuentro o delivery"
+                            : `${trust.score}/10 · ${
+                                m.currency_code || options.currency_code
+                              }`}
+                        </small>
+                      </div>
+                    </button>
+                  );
+                };
+                return (
+                  <div className="checkout-payment-groups">
+                    {localList.length > 0 && (
+                      <div>
+                        {intlList.length > 0 && (
+                          <p className="checkout-payment-group-label">
+                            <MapPin size={12} aria-hidden="true" />
+                            Métodos en {storeCountryName}
+                          </p>
+                        )}
+                        <div className="checkout-option-grid">
+                          {localList.map(renderCard)}
+                        </div>
+                      </div>
+                    )}
+                    {intlList.length > 0 && (
+                      <div>
+                        <p className="checkout-payment-group-label">
+                          <Globe size={12} aria-hidden="true" />
+                          Billeteras internacionales / USD
+                        </p>
+                        <div className="checkout-option-grid">
+                          {intlList.map(renderCard)}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
               {options.recipient_name && (
                 <p className="checkout-holder-hint">
                   <ShieldCheck size={14} aria-hidden="true" />

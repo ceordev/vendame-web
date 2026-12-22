@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import {
   Heart,
   ShoppingCart,
@@ -11,6 +11,7 @@ import {
   Store,
   Home,
   MessageCircle,
+  LogOut,
 } from "lucide-react";
 import { useShop } from "./providers";
 import { usePublicOffer } from "./public-offer-provider";
@@ -21,6 +22,141 @@ import { DeliveryLocationPicker } from "./delivery-location";
 import { HeaderSearch } from "./header-search";
 import { ActivityBell } from "./activity-bell";
 import { useBuyerAlerts } from "@/lib/buyer-alerts";
+import { getSupabase } from "@/lib/supabase";
+
+function AccountMenu({
+  variant,
+  badgeCount = 0,
+}: {
+  variant: "seller" | "buyer";
+  badgeCount?: number;
+}) {
+  const { user, notice } = useShop();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(e: MouseEvent) {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      const db = getSupabase();
+      if (db) {
+        const { error } = await db.auth.signOut({ scope: "local" });
+        if (error) {
+          notice("No se pudo cerrar la sesión.");
+          setSigningOut(false);
+          return;
+        }
+      }
+      setOpen(false);
+      router.push("/");
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
+  if (!user) {
+    if (variant === "seller") {
+      return (
+        <Tooltip label="Mi cuenta personal">
+          <Link href="/cuenta" aria-label="Mi cuenta personal">
+            <UserRound size={20} />
+          </Link>
+        </Tooltip>
+      );
+    }
+    return (
+      <Link href="/cuenta" className="account-link">
+        <span className="account-link-icon-wrap">
+          <UserRound size={22} />
+        </span>
+        <span>Ingresa</span>
+      </Link>
+    );
+  }
+
+  return (
+    <div className="account-menu-wrap" ref={wrapRef}>
+      {variant === "seller" ? (
+        <Tooltip label="Mi cuenta">
+          <button
+            type="button"
+            className="seller-account-trigger"
+            aria-label="Opciones de cuenta"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+          >
+            <UserRound size={20} />
+          </button>
+        </Tooltip>
+      ) : (
+        <button
+          type="button"
+          className="account-link account-menu-trigger"
+          aria-label="Opciones de cuenta"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+        >
+          <span className="account-link-icon-wrap">
+            <UserRound size={22} />
+            {badgeCount > 0 && <b>{badgeCount > 99 ? "99+" : badgeCount}</b>}
+          </span>
+          <span>Mi cuenta</span>
+        </button>
+      )}
+      {open && (
+        <div className="account-menu-popover" role="menu">
+          <Link
+            href="/cuenta"
+            role="menuitem"
+            className="account-menu-item"
+            onClick={() => setOpen(false)}
+          >
+            <UserRound size={16} aria-hidden="true" />
+            <span>Mi cuenta</span>
+            {badgeCount > 0 && (
+              <span className="account-menu-badge">
+                {badgeCount > 99 ? "99+" : badgeCount}
+              </span>
+            )}
+          </Link>
+          <button
+            type="button"
+            role="menuitem"
+            className="account-menu-item is-danger"
+            disabled={signingOut}
+            onClick={handleSignOut}
+          >
+            <LogOut size={16} aria-hidden="true" />
+            <span>{signingOut ? "Cerrando sesión…" : "Cerrar sesión"}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 export function Brand({ onDark = false }: { onDark?: boolean }) {
   return (
     <span
@@ -84,11 +220,7 @@ export function Header() {
               <Link href="/explorar">Ir a comprar</Link>
               <ActivityBell seller />
               <MessageIndicator seller />
-              <Tooltip label="Mi cuenta personal">
-                <Link href="/cuenta" aria-label="Mi cuenta personal">
-                  <UserRound size={20} />
-                </Link>
-              </Tooltip>
+              <AccountMenu variant="seller" />
             </nav>
           </div>
         </header>
@@ -203,15 +335,7 @@ export function Header() {
               </Link>
             </Tooltip>
             <span className="header-divider" />
-            <Link href="/cuenta" className="account-link">
-              <span className="account-link-icon-wrap">
-                <UserRound size={22} />
-                {user && buyerAlerts.total > 0 && (
-                  <b>{buyerAlerts.total > 99 ? "99+" : buyerAlerts.total}</b>
-                )}
-              </span>
-              <span>{user ? "Mi cuenta" : "Ingresa"}</span>
-            </Link>
+            <AccountMenu variant="buyer" badgeCount={buyerAlerts.total} />
             <Link
               href={hasStore ? "/mi-tienda" : "/vender"}
               className="button primary sell-button"

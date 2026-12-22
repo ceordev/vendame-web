@@ -190,10 +190,25 @@ export const cities = [
   "Beni",
   "Pando",
 ];
+const CURRENCY_LOCALES: Record<string, string> = {
+  BOB: "es-BO",
+  PEN: "es-PE",
+  CLP: "es-CL",
+  ARS: "es-AR",
+  COP: "es-CO",
+  PYG: "es-PY",
+  UYU: "es-UY",
+  VES: "es-VE",
+  BRL: "pt-BR",
+  MXN: "es-MX",
+  USD: "es-419",
+};
 export function money(amount: number, currency = "BOB") {
-  return new Intl.NumberFormat("es-BO", {
+  const code = String(currency || "BOB").toUpperCase();
+  const locale = CURRENCY_LOCALES[code] || "es-419";
+  return new Intl.NumberFormat(locale, {
     style: "currency",
-    currency,
+    currency: code,
     maximumFractionDigits: 2,
   }).format(amount);
 }
