@@ -12,6 +12,10 @@ import {
 import { getSupabase } from "@/lib/supabase";
 import { money } from "@/lib/types";
 import { first } from "@/lib/orders";
+import {
+  formatPaymentMethodLabel,
+  safePaymentMediaUrl,
+} from "@/lib/payment-methods";
 import { OrderAction as ActionForm, type ActionField } from "./action-form";
 import { Dialog } from "./dialog";
 import { PurchasePaymentModal } from "./purchase-payment-modal";
@@ -43,9 +47,11 @@ export type PurchaseRequest = {
   delivery_address?: string | null;
   delivery_notes?: string;
   preferred_payment_method?: string | null;
+  preferred_payment_provider?: string | null;
   seller_confirmed_at?: string | null;
   buyer_marked_paid_at?: string | null;
   buyer_payment_method?: string | null;
+  buyer_payment_provider?: string | null;
   buyer_payment_reference?: string | null;
   buyer_payment_proof_url?: string | null;
   cancelled_by_role?: "buyer" | "seller" | null;
@@ -251,21 +257,21 @@ export function PurchaseCard({
   const accepted = r.buyer_accepted_version === r.terms_version;
   const sellerConfirmed = Boolean(r.seller_confirmed_at);
   const buyerPaid = Boolean(r.buyer_marked_paid_at);
-  const paymentMethodLabel = (
-    {
-      qr: "QR bancario",
-      bank_transfer: "Transferencia o depósito",
-      cash: "Efectivo / contra entrega",
-      other: "Pago coordinado en chat",
-    } as Record<string, string>
-  )[r.buyer_payment_method || r.preferred_payment_method || ""] || "Pago directo";
-  const preferredPaymentLabel = (
-    {
-      qr: "QR bancario",
-      bank_transfer: "Transferencia / depósito",
-      cash: "Efectivo / contra entrega",
-    } as Record<string, string>
-  )[r.preferred_payment_method || ""];
+  const paidKey =
+    r.buyer_payment_provider ||
+    r.buyer_payment_method ||
+    r.preferred_payment_provider ||
+    r.preferred_payment_method ||
+    "";
+  const paymentMethodLabel = paidKey
+    ? formatPaymentMethodLabel(paidKey)
+    : "Pago directo";
+  const preferredKey =
+    r.preferred_payment_provider || r.preferred_payment_method || "";
+  const preferredPaymentLabel = preferredKey
+    ? formatPaymentMethodLabel(preferredKey)
+    : undefined;
+  const safeProofUrl = safePaymentMediaUrl(r.buyer_payment_proof_url);
   const deliveryLabel =
     r.delivery_method === "carrier"
       ? "Envío nacional / encomienda"
@@ -571,9 +577,9 @@ export function PurchaseCard({
                 {r.buyer_payment_reference && (
                   <span>Referencia: {r.buyer_payment_reference}</span>
                 )}
-                {r.buyer_payment_proof_url ? (
+                {safeProofUrl ? (
                   <a
-                    href={r.buyer_payment_proof_url}
+                    href={safeProofUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-link"
@@ -608,7 +614,7 @@ export function PurchaseCard({
               {accepted && !sellerConfirmed && (
                 <ActionForm
                   title="Confirmar orden de compra"
-                  description="Confirma que tienes disponibilidad de todos los productos y entregas. Esto habilitará al cliente el botón «Pagar» con tu QR y cuentas."
+                  description="Confirma que tienes disponibilidad de todos los productos y entregas. Esto habilitará al cliente el botón «Pagar» con tus datos de cobro."
                   confirmation="Confirmé stock y condiciones; habilito al cliente para realizar el pago."
                   onSubmit={async () =>
                     rpc("confirm_direct_purchase_request_availability", {
@@ -633,9 +639,9 @@ export function PurchaseCard({
                     {r.buyer_payment_reference && (
                       <span>Referencia: {r.buyer_payment_reference}</span>
                     )}
-                    {r.buyer_payment_proof_url && (
+                    {safeProofUrl && (
                       <a
-                        href={r.buyer_payment_proof_url}
+                        href={safeProofUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-link"
@@ -823,7 +829,7 @@ export function OfferCard({
                 expired: "Oferta vencida",
               } as Record<string, string>
             )[offer.status] || offer.status}{" "}
-        · Vence {new Date(offer.expires_at).toLocaleString("es-BO")}
+        · Vence {new Date(offer.expires_at).toLocaleString("es-419")}
       </p>
       {pending && !seller && (
         <>

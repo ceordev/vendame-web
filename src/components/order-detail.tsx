@@ -14,6 +14,7 @@ import {
   type OrderData,
 } from "@/lib/orders";
 import { money } from "@/lib/types";
+import { formatPaymentMethodLabel } from "@/lib/payment-methods";
 import { uploadImage, type UploadedImage, deleteImage } from "@/lib/media";
 import { useShop } from "./providers";
 import { OrderAction } from "./action-form";
@@ -316,7 +317,7 @@ export function OrderDetail({ id }: { id: string }) {
                   )}
                   <span aria-hidden="true">·</span>
                   <span>
-                    {new Date(order.created_at).toLocaleDateString("es-BO", {
+                    {new Date(order.created_at).toLocaleDateString("es-419", {
                       day: "numeric",
                       month: "short",
                       year: "numeric",
@@ -754,6 +755,18 @@ export function OrderDetail({ id }: { id: string }) {
             <span>Total acordado</span>
             <strong>{money(order.total_amount, order.currency)}</strong>
           </div>
+          {(order.direct_payment_method || order.payment_provider) && (
+            <div className="summary-row">
+              <span>Método de pago</span>
+              <strong>
+                {order.direct_payment_method
+                  ? formatPaymentMethodLabel(order.direct_payment_method)
+                  : order.payment_provider === "qr_manual"
+                    ? "Pago directo"
+                    : formatPaymentMethodLabel(order.payment_provider || "")}
+              </strong>
+            </div>
+          )}
           <p>
             El pago es directo entre comprador y vendedor. Vendame no custodia
             dinero.

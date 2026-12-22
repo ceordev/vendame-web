@@ -407,7 +407,7 @@ export function CommercialMovements() {
     ];
     const rows = filtered.map((m) => {
       const meta = classifyMovement(m);
-      const fecha = new Date(m.occurred_at).toLocaleString("es-BO");
+      const fecha = new Date(m.occurred_at).toLocaleString("es-419");
       const monto = meta.hasAmount ? meta.signedAmount.toFixed(2) : "";
       return [
         fecha,
@@ -841,7 +841,7 @@ export function CommercialMovements() {
                             {meta.badge}
                           </span>
                           <time dateTime={m.occurred_at}>
-                            {new Date(m.occurred_at).toLocaleString("es-BO", {
+                            {new Date(m.occurred_at).toLocaleString("es-419", {
                               day: "numeric",
                               month: "short",
                               year: "numeric",

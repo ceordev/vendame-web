@@ -508,7 +508,7 @@ export function Orders({
                             </span>
                             <span className="order-date-label">
                               {new Date(req.created_at).toLocaleDateString(
-                                "es-BO",
+                                "es-419",
                                 { day: "numeric", month: "short" },
                               )}
                             </span>
@@ -669,7 +669,7 @@ export function Orders({
                         </span>
                         <span className="order-date-label">
                           {new Date(order.created_at).toLocaleDateString(
-                            "es-BO",
+                            "es-419",
                             {
                               day: "numeric",
                               month: "short",

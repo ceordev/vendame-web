@@ -7,9 +7,7 @@ import {
   ArrowUpRight,
   Pause,
   Play,
-  ChartNoAxesCombined,
   Palette,
-  Store,
   MessageCircle,
   Check,
   Smartphone,
@@ -23,8 +21,18 @@ export function HomeCarousel() {
   const [slide, setSlide] = useState(0),
     [playing, setPlaying] = useState(true),
     [interacting, setInteracting] = useState(false);
-  const { offer, market } = usePublicOffer();
-  const plan = offer?.plans.find((p) => p.can_checkout) || offer?.plans[0];
+  const { offer } = usePublicOffer();
+  const plan =
+    offer?.plans.find((p) => p.can_checkout && p.international_price !== null) ||
+    offer?.plans.find((p) => p.international_price !== null) ||
+    offer?.plans[0];
+  const proUsdPrice = plan?.international_price ?? null;
+  const proUsdBase =
+    plan?.international_base_price &&
+    proUsdPrice !== null &&
+    plan.international_base_price > proUsdPrice
+      ? plan.international_base_price
+      : null;
   const hasMainApp = Boolean(offer?.downloads.main.url);
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -178,60 +186,56 @@ export function HomeCarousel() {
               Ya tengo Pro
             </Link>
           </div>
-          {plan && (market === "BO" || plan.international_price !== null) && (
+          {plan && proUsdPrice !== null && (
             <p className="promo-price">
-              {money(
-                market === "international"
-                  ? plan.international_price!
-                  : plan.price,
-                market === "international" ? "USD" : plan.currency,
-              )}{" "}
-              /{" "}
+              {proUsdBase !== null && (
+                <s className="promo-price-base">{money(proUsdBase, "USD")}</s>
+              )}
+              <strong>{money(proUsdPrice, "USD")}</strong> /{" "}
               {plan.interval_months === 1
                 ? "mes"
-                : `${plan.interval_months} meses`}{" "}
-              · Precio del plan vigente
+                : `${plan.interval_months} meses`}
+              {plan.promo_label ? ` · ${plan.promo_label}` : " · Plan vigente"}
             </p>
           )}
         </div>
-        <div className="pro-preview" aria-label="Herramientas incluidas en Pro">
-          <div className="pro-preview-heading">
-            <img src="/brand/isotipo-pro.png" alt="" width={44} height={44} />
-            <span>
-              Tu tienda
-              <strong>
-                Véndame <b>PRO</b>
-              </strong>
-            </span>
-            <i>Web + app</i>
-          </div>
-          <div className="pro-preview-catalog">
-            <Store size={28} />
-            <span>
-              Más espacio para tu catálogo
-              <strong>
-                {plan
-                  ? `Hasta ${plan.product_limit} productos activos`
-                  : "Elige el plan de tu tienda"}
-              </strong>
-            </span>
-          </div>
-          <div className="pro-preview-grid">
-            <div>
-              <ChartNoAxesCombined />
-              <strong>Decide con datos</strong>
-              <span>Ventas, clientes y entregas</span>
+        <div
+          className="promo-shot-collage is-pro"
+          aria-label="Capturas reales de Véndame Pro: tienda con marca propia y estudio de diseño"
+        >
+          <div className="promo-shot-main">
+            <div className="promo-shot-bar">
+              <span className="promo-shot-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="promo-shot-url">vendame.app/tienda/tu-marca</span>
+              <span className="promo-shot-tag">PRO</span>
             </div>
-            <div>
-              <Palette />
-              <strong>Hazla tuya</strong>
-              <span>Logo, banner y colores</span>
-            </div>
+            <img
+              src="/previews/pro-tienda.png"
+              alt="Captura real de una tienda Véndame Pro con logo, portada y colores propios"
+              width={1200}
+              height={760}
+              loading="lazy"
+            />
           </div>
-          <div className="pro-preview-support">
-            <MessageCircle size={20} />
-            Un canal directo de soporte prioritario
+          <div className="promo-shot-secondary">
+            <img
+              src="/previews/pro-diseno.png"
+              alt="Captura real del panel de marca y diseño en Véndame Pro"
+              width={900}
+              height={580}
+              loading="lazy"
+            />
           </div>
+          <span className="promo-shot-chip is-pro-chip">
+            <Palette size={14} aria-hidden="true" />
+            {plan
+              ? `Hasta ${plan.product_limit} productos · Tu marca y analítica`
+              : "Tu marca, portada y analítica Pro"}
+          </span>
         </div>
       </div>
       <div
@@ -254,32 +258,47 @@ export function HomeCarousel() {
             Vendame.
           </p>
           <div className="promo-actions">
-            <Link className="button primary" href="/mi-tienda">
-              Crear o administrar mi tienda <ArrowUpRight size={18} />
+            <Link className="button primary" href="/vender">
+              Conocer cómo vender <ArrowUpRight size={18} />
             </Link>
             <Link href="/tiendas" className="promo-text-link">
               Conocer las tiendas
             </Link>
           </div>
         </div>
-        <div className="store-promo-art">
-          <div className="store-promo-window">
-            <span className="window-dots">● ● ●</span>
-            <Store size={90} strokeWidth={1.2} />
-            <h3>
-              Ese negocio que imaginas,
-              <br />
-              más cerca de tus clientes.
-            </h3>
-            <div>
-              <span>Catálogo</span>
-              <span>Conversaciones</span>
-              <span>Pedidos</span>
+        <div
+          className="promo-shot-collage is-store"
+          aria-label="Capturas reales de una tienda y su panel de gestión en Véndame"
+        >
+          <div className="promo-shot-main">
+            <div className="promo-shot-bar">
+              <span className="promo-shot-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="promo-shot-url">vendame.app/tienda/tu-negocio</span>
             </div>
+            <img
+              src="/previews/store-publica-gratis.png"
+              alt="Captura real de una tienda pública en Véndame con su catálogo"
+              width={1200}
+              height={760}
+              loading="lazy"
+            />
           </div>
-          <span className="store-promo-badge">
-            <img src="/brand/isotipo.png" alt="" width={32} height={32} />
-            Hecho para tu manera de vender.
+          <div className="promo-shot-secondary">
+            <img
+              src="/previews/store-resumen.png"
+              alt="Captura real del panel de resumen y pedidos de Mi tienda"
+              width={900}
+              height={580}
+              loading="lazy"
+            />
+          </div>
+          <span className="promo-shot-chip is-store-chip">
+            <img src="/brand/isotipo.png" alt="" width={20} height={20} />
+            Catálogo, pedidos y chat en un solo lugar
           </span>
         </div>
       </div>

@@ -38,7 +38,7 @@ function formatDateForInput(d: Date) {
 function formatDateReadable(isoDate: string) {
   const parsed = new Date(`${isoDate}T12:00:00`);
   if (Number.isNaN(parsed.getTime())) return isoDate;
-  return new Intl.DateTimeFormat("es-BO", {
+  return new Intl.DateTimeFormat("es-419", {
     day: "numeric",
     month: "short",
     year: "numeric",

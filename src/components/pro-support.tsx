@@ -179,7 +179,7 @@ export function ProSupport({
                   <ProtectedImage url={m.image_url} alt="Adjunto de soporte" />
                 )}
                 <small>
-                  {new Date(m.created_at).toLocaleString("es-BO", {
+                  {new Date(m.created_at).toLocaleString("es-419", {
                     hour: "2-digit",
                     minute: "2-digit",
                     day: "numeric",

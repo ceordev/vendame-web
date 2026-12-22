@@ -179,7 +179,7 @@ export function OrderEventCard({
         </Link>
       )}
       <time dateTime={event.created_at}>
-        {new Date(event.created_at).toLocaleString("es-BO", {
+        {new Date(event.created_at).toLocaleString("es-419", {
           day: "numeric",
           month: "short",
           hour: "2-digit",

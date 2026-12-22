@@ -177,7 +177,7 @@ export function StorefrontReviewsTrigger({ store }: { store: Store }) {
                     </div>
                     {rev.createdAt && (
                       <time className="product-review-date">
-                        {new Date(rev.createdAt).toLocaleDateString("es-BO", {
+                        {new Date(rev.createdAt).toLocaleDateString("es-419", {
                           day: "numeric",
                           month: "short",
                           year: "numeric",
@@ -199,7 +199,7 @@ export function StorefrontReviewsTrigger({ store }: { store: Store }) {
                         {rev.sellerRepliedAt && (
                           <time>
                             {new Date(rev.sellerRepliedAt).toLocaleDateString(
-                              "es-BO",
+                              "es-419",
                               {
                                 day: "numeric",
                                 month: "short",

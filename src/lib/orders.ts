@@ -44,6 +44,8 @@ export type OrderData = {
   delivery_method: string;
   local_delivery_mode: string;
   delivery_notes?: string;
+  payment_provider?: string | null;
+  direct_payment_method?: string | null;
   created_at: string;
   stores: {
     id: string;
@@ -95,7 +97,7 @@ export type OrderData = {
     reviewer_id: string;
   }[];
 };
-export const orderDetailSelect = `id,buyer_id,store_id,status,currency,total_amount,subtotal,shipping_amount,delivery_method,local_delivery_mode,delivery_notes,created_at,stores!orders_store_id_fkey(id,owner_id,name,currency_code,city,country_code,logo_url,logo_position_x,logo_position_y,brand_primary_color,brand_accent_color,brand_emphasis_color),order_items(id,product_id,quantity,unit_price,subtotal,variant_name_snapshot,variant_color_snapshot,products(title,product_images(url))),shipments(carrier,tracking_number,estimated_delivery_text,label_photo_url,package_photo_url,delivery_notes),order_cancellations(status,reason,direct_refund_reference,direct_refund_sent_at,direct_refund_confirmed_at,refund_amount),disputes(id,status,reason,dispute_items(order_item_id),dispute_resolution_proposals(id,resolution_type,amount,notes,status,proposed_by,progress_status,return_shipping_payer,replacement_requires_return,fulfilled_by,refund_reference,return_tracking,return_carrier,replacement_tracking,replacement_carrier)),store_reviews(rating,comment,reviewer_id),buyer_reviews(rating,comment,reviewer_id),product_reviews(product_id,rating,comment,reviewer_id)`;
+export const orderDetailSelect = `id,buyer_id,store_id,status,currency,total_amount,subtotal,shipping_amount,delivery_method,local_delivery_mode,delivery_notes,payment_provider,direct_payment_method,created_at,stores!orders_store_id_fkey(id,owner_id,name,currency_code,city,country_code,logo_url,logo_position_x,logo_position_y,brand_primary_color,brand_accent_color,brand_emphasis_color),order_items(id,product_id,quantity,unit_price,subtotal,variant_name_snapshot,variant_color_snapshot,products(title,product_images(url))),shipments(carrier,tracking_number,estimated_delivery_text,label_photo_url,package_photo_url,delivery_notes),order_cancellations(status,reason,direct_refund_reference,direct_refund_sent_at,direct_refund_confirmed_at,refund_amount),disputes(id,status,reason,dispute_items(order_item_id),dispute_resolution_proposals(id,resolution_type,amount,notes,status,proposed_by,progress_status,return_shipping_payer,replacement_requires_return,fulfilled_by,refund_reference,return_tracking,return_carrier,replacement_tracking,replacement_carrier)),store_reviews(rating,comment,reviewer_id),buyer_reviews(rating,comment,reviewer_id),product_reviews(product_id,rating,comment,reviewer_id)`;
 export function first<T>(value: T | T[] | null | undefined): T | undefined {
   return Array.isArray(value) ? value[0] : value || undefined;
 }

@@ -113,7 +113,7 @@ type Offer = {
 
 const dateShort = (value?: string | null) =>
   value
-    ? new Intl.DateTimeFormat("es-BO", {
+    ? new Intl.DateTimeFormat("es-419", {
         dateStyle: "medium",
         timeZone: "America/La_Paz",
       }).format(new Date(value))
@@ -121,7 +121,7 @@ const dateShort = (value?: string | null) =>
 
 const dateFull = (value?: string | null) =>
   value
-    ? new Intl.DateTimeFormat("es-BO", {
+    ? new Intl.DateTimeFormat("es-419", {
         dateStyle: "medium",
         timeStyle: "short",
         timeZone: "America/La_Paz",
