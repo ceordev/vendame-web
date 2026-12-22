@@ -116,63 +116,73 @@ export function DeliveryLocationPicker({
   const [open, setOpen] = useState(false);
   const [draftCountry, setDraftCountry] = useState(location.countryCode);
   const [draftCity, setDraftCity] = useState(location.city);
-  const [extraCountries, setExtraCountries] = useState<AndeanCountry[]>([]);
+  const [availableCountries, setAvailableCountries] = useState<
+    AndeanCountry[] | null
+  >(null);
 
-  async function refreshExtraCountries() {
+  async function refreshAvailableCountries() {
     try {
       const db = getSupabase();
       if (!db) return;
       const { data, error } = await db
         .from("stores")
-        .select("shipping_countries")
-        .eq("status", "active")
-        .eq("shipping_scope", "international");
+        .select("country_code, shipping_scope, shipping_countries")
+        .eq("status", "active");
       if (error || !Array.isArray(data)) return;
-      const baseCodes = new Set(andeanCountries.map((c) => c.code));
-      const extraCodes = new Set<string>();
+      const codes = new Set<string>();
       for (const row of data) {
-        const list = (row as { shipping_countries?: string[] | null })
-          .shipping_countries;
-        if (!Array.isArray(list)) continue;
-        for (const raw of list) {
-          const code = String(raw || "").trim().toUpperCase();
-          if (/^[A-Z]{2}$/.test(code) && !baseCodes.has(code)) {
-            extraCodes.add(code);
+        const rec = row as {
+          country_code?: string | null;
+          shipping_scope?: string | null;
+          shipping_countries?: string[] | null;
+        };
+        const origin = String(rec.country_code || "").trim().toUpperCase();
+        if (/^[A-Z]{2}$/.test(origin)) codes.add(origin);
+        if (rec.shipping_scope === "international" && Array.isArray(rec.shipping_countries)) {
+          for (const raw of rec.shipping_countries) {
+            const code = String(raw || "").trim().toUpperCase();
+            if (/^[A-Z]{2}$/.test(code)) codes.add(code);
           }
         }
       }
-      const next = [...extraCodes]
-        .map((code) => ({
-          code,
-          name: countryNameByCode(code),
-          cities: ["Todas las ciudades"],
-        }))
+      const next = [...codes]
+        .map((code) => resolveDeliveryCountry(code))
         .sort((a, b) => a.name.localeCompare(b.name, "es"));
-      setExtraCountries(next);
+      setAvailableCountries(next);
     } catch {
       // Ignore transient lookup errors.
     }
   }
 
+  useEffect(() => {
+    void refreshAvailableCountries();
+  }, []);
+
+  const countryOptions = useMemo(() => {
+    if (availableCountries && availableCountries.length > 0) {
+      return availableCountries;
+    }
+    return [resolveDeliveryCountry(draftCountry)];
+  }, [availableCountries, draftCountry]);
+
+  useEffect(() => {
+    if (!open || !availableCountries || availableCountries.length === 0) return;
+    if (!availableCountries.some((c) => c.code === draftCountry)) {
+      const fallback = availableCountries[0];
+      setDraftCountry(fallback.code);
+      setDraftCity(fallback.cities[0]);
+    }
+  }, [open, availableCountries, draftCountry]);
+
   function openModal() {
     setDraftCountry(location.countryCode);
     setDraftCity(location.city);
     setOpen(true);
-    void refreshExtraCountries();
+    void refreshAvailableCountries();
   }
 
-  const allExtraCountries = useMemo(() => {
-    const baseCodes = new Set(andeanCountries.map((c) => c.code));
-    const merged = new Map<string, AndeanCountry>();
-    for (const c of extraCountries) merged.set(c.code, c);
-    const activeCode = String(draftCountry || "").toUpperCase();
-    if (/^[A-Z]{2}$/.test(activeCode) && !baseCodes.has(activeCode) && !merged.has(activeCode)) {
-      merged.set(activeCode, resolveDeliveryCountry(activeCode));
-    }
-    return [...merged.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
-  }, [extraCountries, draftCountry]);
-
-  const activeDraftCountry = resolveDeliveryCountry(draftCountry);
+  const activeDraftCountry =
+    countryOptions.find((c) => c.code === draftCountry) || countryOptions[0];
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -190,6 +200,10 @@ export function DeliveryLocationPicker({
     location.city === "Todas las ciudades"
       ? country.name
       : `${country.name} · ${location.city}`;
+
+  if (availableCountries !== null && availableCountries.length === 0) {
+    return null;
+  }
 
   return (
     <>
@@ -220,38 +234,21 @@ export function DeliveryLocationPicker({
           <label>
             País
             <select
-              value={draftCountry}
+              value={activeDraftCountry.code}
               onChange={(e) => {
                 const nextCode = e.target.value;
                 setDraftCountry(nextCode);
-                const nextCountry = resolveDeliveryCountry(nextCode);
+                const nextCountry =
+                  countryOptions.find((c) => c.code === nextCode) ||
+                  resolveDeliveryCountry(nextCode);
                 setDraftCity(nextCountry.cities[0]);
               }}
             >
-              {allExtraCountries.length > 0 ? (
-                <>
-                  <optgroup label="Países principales">
-                    {andeanCountries.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="Otros destinos con envío internacional">
-                    {allExtraCountries.map((c) => (
-                      <option key={c.code} value={c.code}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                </>
-              ) : (
-                andeanCountries.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.name}
-                  </option>
-                ))
-              )}
+              {countryOptions.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name}
+                </option>
+              ))}
             </select>
           </label>
           <label>

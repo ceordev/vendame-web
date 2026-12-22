@@ -248,6 +248,33 @@ function CatalogView({
     [products, delivery],
   );
   const visibleProducts = showAllRegions ? products : regionalProducts;
+  const presentCategories = useMemo(() => {
+    const baseList =
+      catalog.products.length > 0 ? catalog.products : products;
+    const scoped = showAllRegions
+      ? baseList
+      : baseList.filter(
+          (p) => evaluateShippingCoverage(p.store, delivery, p.shipping).covered,
+        );
+    return new Set(scoped.map((p) => p.category).filter(Boolean));
+  }, [catalog.products, products, showAllRegions, delivery]);
+  const availableCategoryItems = useMemo(
+    () =>
+      categories
+        .map((cat, index) => ({ cat, index }))
+        .filter(
+          ({ cat }) =>
+            cat === "Todos" || cat === category || presentCategories.has(cat),
+        ),
+    [presentCategories, category],
+  );
+  const visibleQuickDiscovery = useMemo(
+    () =>
+      quickDiscovery.filter(
+        (item) => !item.category || presentCategories.has(item.category),
+      ),
+    [presentCategories],
+  );
   const deliveryLabel =
     delivery.city && delivery.city !== "Todas las ciudades"
       ? `${delivery.city}, ${countryNameByCode(delivery.countryCode)}`
@@ -347,39 +374,41 @@ function CatalogView({
     <>
       <div className="container">
         {!explore && <HomeCarousel />}
-        <section className="categories-section">
-          <div className="section-title">
-            <div>
-              <span className="eyebrow muted">ENCUENTRA TU MUNDO</span>
-              <h2>
-                {explore
-                  ? "Explora el marketplace"
-                  : "¿Qué te gustaría descubrir?"}
-              </h2>
+        {availableCategoryItems.length > 1 && (
+          <section className="categories-section">
+            <div className="section-title">
+              <div>
+                <span className="eyebrow muted">ENCUENTRA TU MUNDO</span>
+                <h2>
+                  {explore
+                    ? "Explora el marketplace"
+                    : "¿Qué te gustaría descubrir?"}
+                </h2>
+              </div>
             </div>
-          </div>
-          <div className="category-list">
-            {categories.map((cat, i) => {
-              const Icon = icons[i];
-              return (
-                <button
-                  key={cat}
-                  className={`category ${category === cat ? "selected" : ""}`}
-                  onClick={() => {
-                    setCategory(cat);
-                    setLimit(12);
-                  }}
-                  aria-pressed={category === cat}
-                >
-                  <span className={`category-icon category-color-${i}`}>
-                    <Icon size={27} strokeWidth={1.6} />
-                  </span>
-                  <span>{shortNames[i]}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+            <div className="category-list">
+              {availableCategoryItems.map(({ cat, index: i }) => {
+                const Icon = icons[i];
+                return (
+                  <button
+                    key={cat}
+                    className={`category ${category === cat ? "selected" : ""}`}
+                    onClick={() => {
+                      setCategory(cat);
+                      setLimit(12);
+                    }}
+                    aria-pressed={category === cat}
+                  >
+                    <span className={`category-icon category-color-${i}`}>
+                      <Icon size={27} strokeWidth={1.6} />
+                    </span>
+                    <span>{shortNames[i]}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
         <section className="catalog-section" id="catalogo">
           <div className="section-title catalog-compact-title">
             <div>
@@ -459,31 +488,35 @@ function CatalogView({
               </button>
             )}
           </div>
-          {!explore && !query && category === "Todos" && condition === "Todos" && (
-            <div
-              className="discovery-chips"
-              aria-label="Accesos rápidos para explorar"
-            >
-              <span className="discovery-chips-label">
-                <Compass size={13} aria-hidden="true" />
-                Explora rápido:
-              </span>
-              {quickDiscovery.map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  className="discovery-chip"
-                  onClick={() => {
-                    if (item.category) setCategory(item.category);
-                    if (item.condition) setCondition(item.condition);
-                    setLimit(12);
-                  }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          )}
+          {!explore &&
+            !query &&
+            category === "Todos" &&
+            condition === "Todos" &&
+            visibleQuickDiscovery.length > 0 && (
+              <div
+                className="discovery-chips"
+                aria-label="Accesos rápidos para explorar"
+              >
+                <span className="discovery-chips-label">
+                  <Compass size={13} aria-hidden="true" />
+                  Explora rápido:
+                </span>
+                {visibleQuickDiscovery.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    className="discovery-chip"
+                    onClick={() => {
+                      if (item.category) setCategory(item.category);
+                      if (item.condition) setCondition(item.condition);
+                      setLimit(12);
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
           {filters && (
             <div className="filter-panel">
               <label>

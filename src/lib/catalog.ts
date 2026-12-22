@@ -1,7 +1,6 @@
 import { cache } from "react";
 import { createServerSupabaseClient } from "./supabase-server";
 import { SupabaseConfigurationError } from "./env";
-import { unstable_cache } from "next/cache";
 import type {
   Catalog,
   Product,
@@ -179,114 +178,83 @@ export async function getCatalog(): Promise<Catalog> {
   ]);
   return stores ? { ...catalog, stores } : catalog;
 }
-const getCachedProductById = unstable_cache(
-  async (id: string): Promise<Product | null> => {
-    const { data, error } = await publicDatabase()
-      .from("products")
-      .select(productSelect)
-      .eq("id", id)
-      .eq("is_visible", true)
-      .eq("moderation_status", "approved")
-      .abortSignal(AbortSignal.timeout(12000))
-      .maybeSingle();
-    if (error) throw error;
-    if (!data?.stores) return null;
-    await enrichStores([data.stores as unknown as Record<string, unknown>]);
-    return mapProduct(data as unknown as Record<string, unknown>);
-  },
-  ["vendame-product-by-id-v1"],
-  { revalidate: 30 },
-);
 export const getProduct = cache(async (id: string): Promise<Product | null> => {
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) return null;
-  return getCachedProductById(id);
+  const { data, error } = await publicDatabase()
+    .from("products")
+    .select(productSelect)
+    .eq("id", id)
+    .eq("is_visible", true)
+    .eq("moderation_status", "approved")
+    .abortSignal(AbortSignal.timeout(12000))
+    .maybeSingle();
+  if (error) throw error;
+  if (!data?.stores) return null;
+  await enrichStores([data.stores as unknown as Record<string, unknown>]);
+  return mapProduct(data as unknown as Record<string, unknown>);
 });
-const getCachedRelatedProducts = unstable_cache(
-  async (category: string): Promise<Product[]> => {
-    const result = await queryCatalog({
-      category,
-      limit: 6,
-      includeCount: false,
-    });
-    return result.products;
-  },
-  ["vendame-related-products-v1"],
-  { revalidate: 60 },
-);
 export async function getRelatedProducts(
   category: string,
   excludeId: string,
 ): Promise<Product[]> {
-  const rows = await getCachedRelatedProducts(category);
-  return rows.filter((p) => p.id !== excludeId).slice(0, 4);
+  const result = await queryCatalog({
+    category,
+    limit: 6,
+    includeCount: false,
+  });
+  return result.products.filter((p) => p.id !== excludeId).slice(0, 4);
 }
-const getCachedProductReviews = unstable_cache(
-  async (productId: string): Promise<ProductReviewItem[]> => {
-    try {
-      const { data, error } = await publicDatabase()
-        .rpc("get_product_reviews_public", {
-          p_product_id: productId,
-          p_limit: 20,
-        })
-        .abortSignal(AbortSignal.timeout(8000));
-      if (error || !Array.isArray(data)) return [];
-      return data.map((row: Record<string, unknown>) => ({
-        id: String(row.id),
-        rating: Number(row.rating || 0),
-        comment: String(row.comment || "").trim(),
-        createdAt: String(row.created_at || ""),
-        sellerReply: row.seller_reply
-          ? String(row.seller_reply).trim()
-          : undefined,
-        sellerRepliedAt: row.seller_replied_at
-          ? String(row.seller_replied_at)
-          : undefined,
-        reviewerFirstName: row.reviewer_first_name
-          ? String(row.reviewer_first_name).trim()
-          : undefined,
-        reviewerAvatarUrl: row.reviewer_avatar_url
-          ? String(row.reviewer_avatar_url).trim()
-          : undefined,
-      }));
-    } catch {
-      return [];
-    }
-  },
-  ["vendame-product-reviews-v1"],
-  { revalidate: 60 },
-);
 export async function getProductReviews(
   productId: string,
 ): Promise<ProductReviewItem[]> {
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(productId)) return [];
-  return getCachedProductReviews(productId);
-}
-const getCachedStoreById = unstable_cache(
-  async (id: string): Promise<Store | null> => {
+  try {
     const { data, error } = await publicDatabase()
-      .from("stores")
-      .select(storeSelect)
-      .eq("id", id)
-      .eq("status", "active")
-      .abortSignal(AbortSignal.timeout(12000))
-      .maybeSingle();
-    if (error) throw error;
-    if (!data) return null;
-    await enrichStores([data]);
-    return mapStore(data);
-  },
-  ["vendame-store-by-id-v1"],
-  { revalidate: 30 },
-);
+      .rpc("get_product_reviews_public", {
+        p_product_id: productId,
+        p_limit: 20,
+      })
+      .abortSignal(AbortSignal.timeout(8000));
+    if (error || !Array.isArray(data)) return [];
+    return data.map((row: Record<string, unknown>) => ({
+      id: String(row.id),
+      rating: Number(row.rating || 0),
+      comment: String(row.comment || "").trim(),
+      createdAt: String(row.created_at || ""),
+      sellerReply: row.seller_reply
+        ? String(row.seller_reply).trim()
+        : undefined,
+      sellerRepliedAt: row.seller_replied_at
+        ? String(row.seller_replied_at)
+        : undefined,
+      reviewerFirstName: row.reviewer_first_name
+        ? String(row.reviewer_first_name).trim()
+        : undefined,
+      reviewerAvatarUrl: row.reviewer_avatar_url
+        ? String(row.reviewer_avatar_url).trim()
+        : undefined,
+    }));
+  } catch {
+    return [];
+  }
+}
 export const getStore = cache(async (id: string): Promise<Store | null> => {
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) return null;
-  return getCachedStoreById(id);
+  const { data, error } = await publicDatabase()
+    .from("stores")
+    .select(storeSelect)
+    .eq("id", id)
+    .eq("status", "active")
+    .abortSignal(AbortSignal.timeout(12000))
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  await enrichStores([data]);
+  return mapStore(data);
 });
-export const getStorefrontCatalog = unstable_cache(
-  async (storeId: string): Promise<Catalog> => queryCatalog({ storeId }),
-  ["vendame-storefront-catalog-v1"],
-  { revalidate: 30 },
-);
+export async function getStorefrontCatalog(storeId: string): Promise<Catalog> {
+  return queryCatalog({ storeId });
+}
 export const getStorefrontAvailability = cache(
   async (
     id: string,
@@ -303,40 +271,33 @@ export const getStorefrontAvailability = cache(
       : null;
   },
 );
-const getCachedStorePickupPoints = unstable_cache(
-  async (storeId: string): Promise<StorePickupPoint[]> => {
-    try {
-      const { data, error } = await publicDatabase()
-        .from("store_pickup_points")
-        .select("id,name,city,address,latitude,longitude,instructions")
-        .eq("store_id", storeId)
-        .eq("is_active", true)
-        .order("created_at")
-        .abortSignal(AbortSignal.timeout(8000));
-      if (error || !Array.isArray(data)) return [];
-      return data.map((row) => ({
-        id: String(row.id),
-        name: String(row.name || ""),
-        city: String(row.city || ""),
-        address: String(row.address || ""),
-        latitude: Number.isFinite(Number(row.latitude))
-          ? Number(row.latitude)
-          : undefined,
-        longitude: Number.isFinite(Number(row.longitude))
-          ? Number(row.longitude)
-          : undefined,
-        instructions: String(row.instructions || "").trim() || undefined,
-      }));
-    } catch {
-      return [];
-    }
-  },
-  ["vendame-store-pickup-points-v1"],
-  { revalidate: 60 },
-);
 export async function getStorePickupPoints(
   storeId: string,
 ): Promise<StorePickupPoint[]> {
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(storeId)) return [];
-  return getCachedStorePickupPoints(storeId);
+  try {
+    const { data, error } = await publicDatabase()
+      .from("store_pickup_points")
+      .select("id,name,city,address,latitude,longitude,instructions")
+      .eq("store_id", storeId)
+      .eq("is_active", true)
+      .order("created_at")
+      .abortSignal(AbortSignal.timeout(8000));
+    if (error || !Array.isArray(data)) return [];
+    return data.map((row) => ({
+      id: String(row.id),
+      name: String(row.name || ""),
+      city: String(row.city || ""),
+      address: String(row.address || ""),
+      latitude: Number.isFinite(Number(row.latitude))
+        ? Number(row.latitude)
+        : undefined,
+      longitude: Number.isFinite(Number(row.longitude))
+        ? Number(row.longitude)
+        : undefined,
+      instructions: String(row.instructions || "").trim() || undefined,
+    }));
+  } catch {
+    return [];
+  }
 }
