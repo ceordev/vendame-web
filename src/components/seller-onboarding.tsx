@@ -1,16 +1,19 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
   Check,
+  Copy,
+  Mail,
   Store,
   MapPin,
   ShieldCheck,
   Wallet,
   CheckCircle2,
 } from "lucide-react";
+import { Dialog } from "./dialog";
 import { getSupabase } from "@/lib/supabase";
 import { categories, categoryLabel } from "@/lib/types";
 import { countries, type RegistrationCountry } from "@/lib/registration";
@@ -50,6 +53,12 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
     [type, setType] = useState("entrepreneur"),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
+    [duplicateDocKind, setDuplicateDocKind] = useState<"ci" | "nit" | null>(
+      null,
+    ),
+    [contactOpen, setContactOpen] = useState(false),
+    [contactMessage, setContactMessage] = useState(""),
+    [contactCopied, setContactCopied] = useState(false),
     [created, setCreated] = useState(false);
   const [country, setCountry] = useState<RegistrationCountry>(
     Object.hasOwn(countries, user?.user_metadata?.country_code || "")
@@ -63,11 +72,15 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
     city: "",
     category: categories[1],
     address: "",
+    pickup_name: "",
+    pickup_instructions: "",
     ci_number: "",
     nit_number: "",
     legal_name: "",
   });
-  const [physical, setPhysical] = useState(false),
+  const [locationMode, setLocationMode] = useState<
+      "virtual" | "physical" | "pickup"
+    >("virtual"),
     [location, setLocation] = useState<StoreLocation | null>(null),
     [ciFile, setCiFile] = useState<File | null>(null),
     [ciBackFile, setCiBackFile] = useState<File | null>(null),
@@ -75,12 +88,47 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
     [methods, setMethods] = useState<string[]>([]),
     [terms, setTerms] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null),
-    lock = useRef(false);
-  const update = (key: keyof typeof fields, value: string) =>
+    lock = useRef(false),
+    ownerEdited = useRef(false);
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    void getSupabase()
+      ?.from("profiles")
+      .select("full_name,city")
+      .eq("id", user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        const freshName = String(data.full_name || "").trim();
+        const freshCity = String(data.city || "").trim();
+        setFields((current) => ({
+          ...current,
+          owner_name:
+            !ownerEdited.current && freshName ? freshName : current.owner_name,
+          city:
+            !current.city &&
+            freshCity &&
+            (countries[country].cities as readonly string[]).includes(freshCity)
+              ? freshCity
+              : current.city,
+        }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, country]);
+  const update = (key: keyof typeof fields, value: string) => {
+    if (key === "owner_name") ownerEdited.current = true;
+    if (key === "ci_number" || key === "nit_number") {
+      setDuplicateDocKind(null);
+    }
     setFields((current) => ({ ...current, [key]: value }));
+  };
   function changeStep(next: number) {
     setStep(next);
     setError("");
+    setDuplicateDocKind(null);
     requestAnimationFrame(() => {
       heading.current?.focus();
       heading.current?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -100,8 +148,20 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
       !(countries[country].cities as readonly string[]).includes(fields.city)
     )
       return "Selecciona la ciudad de despacho.";
-    if (index === 1 && physical && (!fields.address.trim() || !location))
+    if (
+      index === 1 &&
+      locationMode === "physical" &&
+      (fields.address.trim().length < 5 || !location)
+    )
       return "Escribe la dirección y marca la ubicación de tu local en el mapa.";
+    if (
+      index === 1 &&
+      locationMode === "pickup" &&
+      (fields.pickup_name.trim().length < 2 ||
+        fields.address.trim().length < 5 ||
+        !location)
+    )
+      return "Escribe el nombre y la dirección del punto de recojo, y márcalo en el mapa.";
     if (index === 2 && fields.ci_number.replace(/[^a-z0-9]/gi, "").length < 5)
       return "Ingresa un número de CI válido, incluyendo su extensión si corresponde.";
     if (index === 2 && !ciFile)
@@ -147,6 +207,42 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
       setError(problem);
       return;
     }
+    if (step === 2) {
+      setBusy(true);
+      setError("");
+      setDuplicateDocKind(null);
+      try {
+        const { data: avail, error: availErr } = await getSupabase()!.rpc(
+          "check_identity_document_available",
+          {
+            p_country_code: country,
+            p_ci_number: fields.ci_number.trim(),
+            p_nit_number: type === "store" ? fields.nit_number.trim() : null,
+          },
+        );
+        if (!availErr && avail && typeof avail === "object") {
+          const check = avail as { ci_taken?: boolean; nit_taken?: boolean };
+          if (check.ci_taken) {
+            setDuplicateDocKind("ci");
+            setError(
+              "Este documento de identidad ya está registrado en otra tienda en Véndame.",
+            );
+            return;
+          }
+          if (check.nit_taken) {
+            setDuplicateDocKind("nit");
+            setError(
+              "Este NIT ya está registrado en otra tienda en Véndame.",
+            );
+            return;
+          }
+        }
+      } finally {
+        setBusy(false);
+      }
+      changeStep(3);
+      return;
+    }
     if (step < 3) {
       changeStep(step + 1);
       return;
@@ -175,32 +271,36 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
         uploads.push(nit);
       }
       submitted = true;
-      const { error } = await getSupabase()!.rpc("onboard_seller", {
-        p_store_name: fields.store_name.trim(),
-        p_owner_name: fields.owner_name.trim(),
-        p_payment_recipient_name: (type === "store"
-          ? fields.legal_name
-          : fields.owner_name
-        ).trim(),
-        p_store_description: fields.description.trim(),
-        p_city: fields.city,
-        p_category: fields.category,
-        p_verification_type: type === "store" ? "nit" : "ci",
-        p_document_number: (type === "store"
-          ? fields.nit_number
-          : fields.ci_number
-        ).trim(),
-        p_document_path: nit?.path || ci.path,
-        p_ci_document_number: fields.ci_number.trim(),
-        p_ci_document_path: ci.path,
-        p_ci_back_document_path: ciBack.path,
-        p_nit_legal_name: type === "store" ? fields.legal_name.trim() : null,
-        p_seller_type: type,
-        p_accepted_payment_methods: methods,
-        p_physical_address: physical ? fields.address.trim() : null,
-        p_latitude: physical ? location!.latitude : null,
-        p_longitude: physical ? location!.longitude : null,
-      });
+      const { data: createdStoreId, error } = await getSupabase()!.rpc(
+        "onboard_seller",
+        {
+          p_store_name: fields.store_name.trim(),
+          p_owner_name: fields.owner_name.trim(),
+          p_payment_recipient_name: (type === "store"
+            ? fields.legal_name
+            : fields.owner_name
+          ).trim(),
+          p_store_description: fields.description.trim(),
+          p_city: fields.city,
+          p_category: fields.category,
+          p_verification_type: type === "store" ? "nit" : "ci",
+          p_document_number: (type === "store"
+            ? fields.nit_number
+            : fields.ci_number
+          ).trim(),
+          p_document_path: nit?.path || ci.path,
+          p_ci_document_number: fields.ci_number.trim(),
+          p_ci_document_path: ci.path,
+          p_ci_back_document_path: ciBack.path,
+          p_nit_legal_name: type === "store" ? fields.legal_name.trim() : null,
+          p_seller_type: type,
+          p_accepted_payment_methods: methods,
+          p_physical_address:
+            locationMode === "physical" ? fields.address.trim() : null,
+          p_latitude: locationMode === "physical" ? location!.latitude : null,
+          p_longitude: locationMode === "physical" ? location!.longitude : null,
+        },
+      );
       if (error) throw error;
       if (user?.id) {
         const nextCurrency = countryCurrencyCode(country);
@@ -213,8 +313,19 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
           })
           .eq("owner_id", user.id);
       }
+      if (locationMode === "pickup" && createdStoreId && location) {
+        await getSupabase()!.rpc("save_initial_pickup_point", {
+          p_store_id: createdStoreId,
+          p_name: fields.pickup_name.trim(),
+          p_city: fields.city,
+          p_address: fields.address.trim(),
+          p_latitude: location.latitude,
+          p_longitude: location.longitude,
+          p_instructions: fields.pickup_instructions.trim() || null,
+        });
+      }
       setCreated(true);
-    } catch {
+    } catch (err) {
       if (submitted) {
         // A lost response can follow a committed registration. Keep documents
         // referenced by a created store, and never erase them on uncertainty.
@@ -237,6 +348,30 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
       await Promise.allSettled(
         uploads.map((image) => deleteImage(image, "identity")),
       );
+      const rawMsg =
+        err instanceof Error
+          ? err.message
+          : typeof err === "object" && err !== null && "message" in err
+            ? String((err as { message?: unknown }).message || "")
+            : "";
+      const errCode =
+        typeof err === "object" && err !== null && "code" in err
+          ? String((err as { code?: unknown }).code || "")
+          : "";
+      const lower = rawMsg.toLowerCase();
+      if (
+        lower.includes("ya está registrado en otra tienda") ||
+        errCode === "23505"
+      ) {
+        const isNit = lower.includes("nit");
+        setDuplicateDocKind(isNit ? "nit" : "ci");
+        setError(
+          isNit
+            ? "Este NIT ya está registrado en otra tienda en Véndame."
+            : "Este documento de identidad ya está registrado en otra tienda en Véndame.",
+        );
+        return;
+      }
       setError(
         "No se pudo completar el alta. Conservamos tus datos en esta pantalla; comprueba tu conexión y vuelve a intentar. Si el problema continúa, contacta con soporte.",
       );
@@ -445,24 +580,52 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
                 </select>
               </label>
             </div>
-            <label className="onboarding-location-toggle">
-              <input
-                type="checkbox"
-                checked={physical}
-                onChange={(e) => {
-                  setPhysical(e.target.checked);
-                  if (!e.target.checked) setLocation(null);
-                }}
-              />
-              <span>
-                <strong>Tengo una dirección física</strong>
-                <small>
-                  Agrega el local si los clientes pueden visitarlo o recoger
-                  pedidos.
-                </small>
-              </span>
-            </label>
-            {physical ? (
+            <div
+              className="onboarding-location-modes"
+              role="radiogroup"
+              aria-label="Modalidad de ubicación de tu tienda"
+            >
+              {(
+                [
+                  [
+                    "virtual",
+                    "Solo tienda virtual",
+                    "Coordinas envíos o entregas por chat sin publicar dirección.",
+                  ],
+                  [
+                    "physical",
+                    "Dirección física (local)",
+                    "Los clientes pueden visitar tu tienda o recoger pedidos ahí.",
+                  ],
+                  [
+                    "pickup",
+                    "Punto de recojo",
+                    "No tienes local al público, pero ofreces un punto fijo de entrega.",
+                  ],
+                ] as const
+              ).map(([modeKey, title, desc]) => (
+                <label
+                  key={modeKey}
+                  className={`onboarding-location-mode${locationMode === modeKey ? " is-selected" : ""}`}
+                >
+                  <input
+                    type="radio"
+                    name="location_mode"
+                    value={modeKey}
+                    checked={locationMode === modeKey}
+                    onChange={() => {
+                      setLocationMode(modeKey);
+                      if (modeKey === "virtual") setLocation(null);
+                    }}
+                  />
+                  <span>
+                    <strong>{title}</strong>
+                    <small>{desc}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {locationMode === "physical" ? (
               <>
                 <label>
                   Dirección del local
@@ -484,6 +647,50 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
                   />
                 )}
               </>
+            ) : locationMode === "pickup" ? (
+              <>
+                <label>
+                  Nombre del punto de recojo
+                  <input
+                    required
+                    value={fields.pickup_name}
+                    onChange={(e) => update("pickup_name", e.target.value)}
+                    minLength={2}
+                    maxLength={80}
+                    placeholder="Ej. Oficina Sopocachi, Galería Central, Taller Zona Sur"
+                  />
+                </label>
+                <label>
+                  Dirección del punto de recojo
+                  <input
+                    required
+                    value={fields.address}
+                    onChange={(e) => update("address", e.target.value)}
+                    minLength={5}
+                    maxLength={250}
+                    autoComplete="street-address"
+                    placeholder="Calle, número y referencias de acceso"
+                  />
+                </label>
+                <label>
+                  Horarios o indicaciones (opcional)
+                  <input
+                    value={fields.pickup_instructions}
+                    onChange={(e) =>
+                      update("pickup_instructions", e.target.value)
+                    }
+                    maxLength={200}
+                    placeholder="Ej. Lunes a viernes 10:00–18:00, avisar antes de pasar"
+                  />
+                </label>
+                {step === 1 && (
+                  <StoreLocationPicker
+                    country={country}
+                    value={location}
+                    onChange={setLocation}
+                  />
+                )}
+              </>
             ) : (
               <div className="onboarding-note">
                 <Store size={24} />
@@ -494,8 +701,9 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
               </div>
             )}
             <p className="field-hint">
-              Este es el local principal de tu negocio. La administración de
-              puntos de recojo adicionales está disponible con Pro vigente.
+              {locationMode === "pickup"
+                ? "Este será tu punto de recojo inicial. Si necesitas administrar varios puntos de recojo adicionales, podrás hacerlo con Véndame Pro."
+                : "Este es el local principal de tu negocio. La administración de puntos de recojo adicionales está disponible con Pro vigente."}
             </p>
           </fieldset>
           <fieldset hidden={step !== 2} disabled={busy || step !== 2}>
@@ -658,13 +866,31 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
                 </div>
                 <div>
                   <dt>Modalidad</dt>
-                  <dd>{physical ? "Virtual y física" : "Virtual"}</dd>
+                  <dd>
+                    {locationMode === "physical"
+                      ? "Virtual y local físico"
+                      : locationMode === "pickup"
+                        ? "Virtual con punto de recojo"
+                        : "Virtual"}
+                  </dd>
                 </div>
-                {physical && (
+                {locationMode === "physical" && (
                   <div>
                     <dt>Local principal</dt>
                     <dd>
                       {fields.address}
+                      <small>
+                        {location?.latitude.toFixed(6)},{" "}
+                        {location?.longitude.toFixed(6)}
+                      </small>
+                    </dd>
+                  </div>
+                )}
+                {locationMode === "pickup" && (
+                  <div>
+                    <dt>Punto de recojo</dt>
+                    <dd>
+                      {fields.pickup_name} — {fields.address}
                       <small>
                         {location?.latitude.toFixed(6)},{" "}
                         {location?.longitude.toFixed(6)}
@@ -717,9 +943,37 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
             </label>
           </fieldset>
           {error && (
-            <p className="form-status form-error" role="alert">
-              {error}
-            </p>
+            <div className="form-status form-error" role="alert">
+              <p style={{ margin: 0 }}>{error}</p>
+              {duplicateDocKind && (
+                <div className="onboarding-duplicate-help">
+                  <p style={{ margin: 0 }}>
+                    Si necesitas ayuda o recuperar tu acceso, escríbenos a{" "}
+                    <a
+                      href="mailto:contact@vendame.app"
+                      className="text-link"
+                      style={{ fontWeight: 700 }}
+                    >
+                      contact@vendame.app
+                    </a>{" "}
+                    o usa nuestro formulario de contacto.
+                  </p>
+                  <div className="onboarding-duplicate-actions">
+                    <button
+                      type="button"
+                      className="button outlined small"
+                      onClick={() => {
+                        setContactCopied(false);
+                        setContactOpen(true);
+                      }}
+                    >
+                      <Mail size={14} aria-hidden="true" />
+                      Abrir formulario de contacto
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
           <div className="onboarding-actions">
             {step > 0 ? (
@@ -753,6 +1007,98 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
           </p>
         </form>
       </div>
+      <Dialog
+        open={contactOpen}
+        onClose={() => setContactOpen(false)}
+        title="Contactar a soporte de Véndame"
+      >
+        <form
+          className="form-stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const docLabel =
+              duplicateDocKind === "nit"
+                ? "NIT ya registrado"
+                : "Documento de identidad ya registrado";
+            const subject = `${docLabel} (${countries[country].name})`;
+            const body = [
+              `Cuenta actual: ${user?.email || "No especificada"}`,
+              `País: ${countries[country].name}`,
+              `Motivo: ${docLabel}`,
+              "",
+              contactMessage.trim() ||
+                "Necesito ayuda con un documento que figura registrado en otra tienda.",
+            ].join("\n");
+            window.location.href = `mailto:contact@vendame.app?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+            setContactOpen(false);
+          }}
+        >
+          <p className="field-hint" style={{ marginTop: 0 }}>
+            Cuéntanos brevemente tu caso y abriremos tu correo dirigido a{" "}
+            <strong>contact@vendame.app</strong> con los datos prellenados.
+          </p>
+          <label>
+            Tu correo de cuenta
+            <input value={user?.email || ""} readOnly />
+          </label>
+          <label>
+            Asunto
+            <input
+              value={
+                duplicateDocKind === "nit"
+                  ? "NIT ya registrado en otra tienda"
+                  : "Documento de identidad ya registrado en otra tienda"
+              }
+              readOnly
+            />
+          </label>
+          <label>
+            Cuéntanos cómo podemos ayudarte
+            <textarea
+              rows={4}
+              required
+              minLength={10}
+              maxLength={800}
+              value={contactMessage}
+              onChange={(e) => setContactMessage(e.target.value)}
+              placeholder="Ej. Perdí acceso a mi correo anterior, cambié de cuenta o necesito verificar la titularidad de mi negocio…"
+            />
+          </label>
+          <div
+            className="action-row"
+            style={{ justifyContent: "space-between", flexWrap: "wrap" }}
+          >
+            <button
+              type="button"
+              className="button outlined small"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText("contact@vendame.app");
+                  setContactCopied(true);
+                } catch {
+                  setContactCopied(false);
+                }
+              }}
+            >
+              <Copy size={14} aria-hidden="true" />
+              {contactCopied ? "Correo copiado" : "Copiar contact@vendame.app"}
+            </button>
+            <div className="action-row">
+              <button
+                type="button"
+                className="button outlined"
+                onClick={() => setContactOpen(false)}
+              >
+                Cancelar
+              </button>
+              <button type="submit" className="button primary">
+                <Mail size={15} aria-hidden="true" />
+                Enviar correo
+              </button>
+            </div>
+          </div>
+        </form>
+      </Dialog>
     </section>
   );
 }

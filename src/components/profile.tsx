@@ -84,16 +84,22 @@ export function Profile() {
     try {
       const file = form.get("avatar") as File;
       if (file?.size) image = await uploadImage(file, "profiles");
-      const { error } = await getSupabase()!
+      const nextFullName = String(form.get("name")).trim();
+      const nextCity = String(form.get("city"));
+      const sb = getSupabase()!;
+      const { error } = await sb
         .from("profiles")
         .update({
-          full_name: String(form.get("name")).trim(),
+          full_name: nextFullName,
           phone: String(form.get("phone")).trim(),
-          city: String(form.get("city")),
+          city: nextCity,
           ...(image ? { avatar_url: image.url } : {}),
         })
         .eq("id", user.id);
       if (error) throw error;
+      void sb.auth
+        .updateUser({ data: { full_name: nextFullName, city: nextCity } })
+        .catch(() => {});
       setAvatarPreview("");
       await load();
       notice("Datos actualizados");

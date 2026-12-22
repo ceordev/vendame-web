@@ -156,7 +156,7 @@ export function DeliveryLocationPicker({
         <form className="delivery-modal-form" onSubmit={handleSave}>
           <p className="field-hint">
             <Globe2 size={14} style={{ display: "inline", verticalAlign: "-2px", marginRight: 6 }} />
-            Priorizamos productos disponibles en tu ciudad y tiendas con envío hacia tu región en el Cono Andino.
+            Priorizamos productos disponibles en tu ciudad y tiendas con envío hacia tu región.
           </p>
           <label>
             País

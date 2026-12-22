@@ -77,6 +77,10 @@ function normalizeSellerType(raw?: string | null): SellerType {
 
 function translateRpcError(raw: string): string {
   const lower = raw.toLowerCase();
+  if (lower.includes("ya está registrado en otra tienda"))
+    return `${raw} También puedes escribirnos a contact@vendame.app.`;
+  if (lower.includes("identity_verifications_unique_nit_idx"))
+    return "Este NIT ya está registrado en otra tienda. Si necesitas ayuda o recuperar tu acceso, contáctanos por Soporte o escribe a contact@vendame.app.";
   if (lower.includes("already pending"))
     return "Ya tienes una solicitud de cambio en revisión.";
   if (lower.includes("already active"))
