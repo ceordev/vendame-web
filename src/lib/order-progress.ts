@@ -13,27 +13,45 @@ export function getOrderSteps(
 ): OrderStep[] {
   const recorded = (type: string) =>
     events.some((event) => event.event_type === type);
-  const paymentDone =
-    recorded("order_payment_received") ||
-    [
-      "payment_received",
-      "processing",
-      "shipped",
-      "delivered",
-      "completed",
-      "refunded",
-    ].includes(order.status);
-  const payment: OrderStep = {
-    key: "payment",
-    title: "Pago confirmado",
-    description: "La tienda confirma que recibió el pago directo.",
-    done: paymentDone,
-  };
-  const cancellation = first(order.order_cancellations);
   const dispute =
     order.disputes.find((item) =>
       item.dispute_resolution_proposals.some((p) => p.status === "accepted"),
     ) || first(order.disputes);
+  const isUnconfirmedPaymentDispute =
+    Boolean(dispute) &&
+    !recorded("order_payment_received") &&
+    events.some(
+      (event) =>
+        event.event_type === "dispute_opened" &&
+        (event.event_data?.source === "cancelled_paid_request" ||
+          String(event.content || "").includes("orden cerrada")),
+    );
+  const paymentDone =
+    !isUnconfirmedPaymentDispute &&
+    (recorded("order_payment_received") ||
+      [
+        "payment_received",
+        "processing",
+        "shipped",
+        "delivered",
+        "completed",
+        "refunded",
+      ].includes(order.status));
+  const payment: OrderStep = isUnconfirmedPaymentDispute
+    ? {
+        key: "payment",
+        title: "Pago informado (sin confirmar por la tienda)",
+        description:
+          "El comprador registró un pago y la orden fue cerrada sin confirmación de la tienda.",
+        done: true,
+      }
+    : {
+        key: "payment",
+        title: "Pago confirmado",
+        description: "La tienda confirma que recibió el pago directo.",
+        done: paymentDone,
+      };
+  const cancellation = first(order.order_cancellations);
   const accepted = dispute?.dispute_resolution_proposals.find(
     (p) => p.status === "accepted",
   );

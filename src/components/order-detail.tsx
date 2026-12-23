@@ -259,6 +259,15 @@ export function OrderDetail({ id }: { id: string }) {
   const localHome =
     order.delivery_method === "local_delivery" &&
     order.local_delivery_mode !== "store_pickup";
+  const isUnconfirmedPaymentDispute =
+    Boolean(dispute) &&
+    !events.some((e) => e.event_type === "order_payment_received") &&
+    events.some(
+      (e) =>
+        e.event_type === "dispute_opened" &&
+        (e.event_data?.source === "cancelled_paid_request" ||
+          String(e.content || "").includes("orden cerrada")),
+    );
   const brandStyle = storeBrandStyle({
     primaryColor: order.stores.brand_primary_color || undefined,
     accentColor: order.stores.brand_accent_color || undefined,
@@ -300,9 +309,18 @@ export function OrderDetail({ id }: { id: string }) {
               )}
               <div className="order-store-hero-copy">
                 <div className="order-store-hero-title-row">
-                  <h1>Pedido #{order.id.slice(0, 8)}</h1>
-                  <span className="order-status-pill">
-                    {orderLabels[order.status] || order.status}
+                  <h1>
+                    {isUnconfirmedPaymentDispute
+                      ? `Reclamo por pago #${order.id.slice(0, 8)}`
+                      : `Pedido #${order.id.slice(0, 8)}`}
+                  </h1>
+                  <span
+                    className={`order-status-pill${dispute && ["chat_resolution", "escalated"].includes(dispute.status) ? " is-danger" : ""}`}
+                  >
+                    {dispute &&
+                    ["chat_resolution", "escalated"].includes(dispute.status)
+                      ? "Reclamo abierto"
+                      : orderLabels[order.status] || order.status}
                   </span>
                 </div>
                 <p className="order-store-hero-meta">
@@ -340,18 +358,32 @@ export function OrderDetail({ id }: { id: string }) {
         </div>
       <div className="cart-layout">
         <div className="order-main">
-          {(order.delivery_method === "pickup" ||
-            order.local_delivery_mode === "store_pickup") && (
-            <StorePickupLocationCard
-              storeId={order.stores.id}
-              storeName={order.stores.name}
-              deliveryAddress={order.delivery_notes}
-              kicker={
-                order.local_delivery_mode === "store_pickup"
-                  ? "Ubicación para recoger tu pedido"
-                  : "Ubicaciones registradas de la tienda"
-              }
-            />
+          {!isUnconfirmedPaymentDispute &&
+            (order.delivery_method === "pickup" ||
+              order.local_delivery_mode === "store_pickup") && (
+              <StorePickupLocationCard
+                storeId={order.stores.id}
+                storeName={order.stores.name}
+                deliveryAddress={order.delivery_notes}
+                kicker={
+                  order.local_delivery_mode === "store_pickup"
+                    ? "Ubicación para recoger tu pedido"
+                    : "Ubicaciones registradas de la tienda"
+                }
+              />
+            )}
+          {isUnconfirmedPaymentDispute && (
+            <div className="close-order-paid-warning" role="status">
+              <div>
+                <strong>Reclamo sobre orden de compra cerrada</strong>
+                <p>
+                  Esta orden fue cerrada sin confirmación de pago de la tienda
+                  (no es un pedido confirmado ni descontó inventario). Usen este
+                  espacio para adjuntar comprobantes de pago, no abono o
+                  reembolso.
+                </p>
+              </div>
+            </div>
           )}
           {seller &&
             ["payment_received", "processing", "shipped"].includes(

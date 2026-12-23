@@ -667,9 +667,9 @@ export function SellerDashboard({
                   </Link>
                   <Link
                     href={
-                      alerts.firstDisputeOrderId
+                      alerts.openDisputes === 1 && alerts.firstDisputeOrderId
                         ? `/mi-tienda/ventas/${alerts.firstDisputeOrderId}`
-                        : "/mi-tienda/ventas?tab=orders"
+                        : "/mi-tienda/ventas?tab=orders&filtro=disputed"
                     }
                     className={`seller-pending-card${alerts.openDisputes > 0 ? " is-danger" : ""}`}
                   >

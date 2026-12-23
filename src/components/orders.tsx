@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   XCircle,
   Package,
+  AlertTriangle,
 } from "lucide-react";
 import { useShop } from "./providers";
 import { getSupabase } from "@/lib/supabase";
@@ -43,6 +44,11 @@ type PendingRequestRow = {
   products?: { title?: string } | { title?: string }[] | null;
 };
 
+type OrderDisputeSummary = {
+  id: string;
+  status: string;
+};
+
 type Order = {
   id: string;
   status: string;
@@ -53,11 +59,22 @@ type Order = {
   delivery_method?: string;
   local_delivery_mode?: string;
   order_items?: OrderItemSummary[];
+  disputes?: OrderDisputeSummary[] | OrderDisputeSummary | null;
 };
+
+function hasOpenDispute(order: Order): boolean {
+  const list = Array.isArray(order.disputes)
+    ? order.disputes
+    : order.disputes
+      ? [order.disputes]
+      : [];
+  return list.some((d) => ["chat_resolution", "escalated"].includes(d.status));
+}
 
 type OrderFilter =
   | "all"
   | "pending_ship"
+  | "disputed"
   | "in_transit"
   | "completed"
   | "cancelled";
@@ -65,24 +82,40 @@ type OrderFilter =
 const validFilters = new Set<OrderFilter>([
   "all",
   "pending_ship",
+  "disputed",
   "in_transit",
   "completed",
   "cancelled",
 ]);
 
-function matchesFilter(status: string, filter: OrderFilter) {
+function matchesFilter(order: Order, filter: OrderFilter) {
+  const openDispute = hasOpenDispute(order);
   if (filter === "all") return true;
+  if (filter === "disputed") return openDispute;
   if (filter === "pending_ship")
-    return ["payment_received", "processing"].includes(status);
+    return (
+      !openDispute &&
+      ["payment_received", "processing"].includes(order.status)
+    );
   if (filter === "in_transit")
-    return ["shipped", "delivered"].includes(status);
-  if (filter === "completed") return status === "completed";
+    return !openDispute && ["shipped", "delivered"].includes(order.status);
+  if (filter === "completed") return order.status === "completed";
   if (filter === "cancelled")
-    return ["cancelled", "refunded"].includes(status);
+    return ["cancelled", "refunded"].includes(order.status);
   return true;
 }
 
-function statusMeta(status: string, seller: boolean) {
+function statusMeta(status: string, seller: boolean, openDispute = false) {
+  if (openDispute) {
+    return {
+      tone: "danger",
+      label: "Reclamo abierto",
+      hint: seller
+        ? "Acción pendiente: responder reclamo y adjuntar comprobantes"
+        : "Reclamo en curso con la tienda",
+      Icon: AlertTriangle,
+    };
+  }
   switch (status) {
     case "payment_received":
     case "processing":
@@ -223,7 +256,7 @@ export function Orders({
           db
             .from("orders")
             .select(
-              "id,status,total_amount,created_at,updated_at,currency,delivery_method,local_delivery_mode,order_items(id,quantity,products(title))",
+              "id,status,total_amount,created_at,updated_at,currency,delivery_method,local_delivery_mode,order_items(id,quantity,products(title)),disputes(id,status)",
             )
             .eq(seller ? "store_id" : "buyer_id", seller ? storeId : user.id)
             .is(seller ? "seller_hidden_at" : "buyer_hidden_at", null)
@@ -270,21 +303,19 @@ export function Orders({
   const counts = useMemo(() => {
     return {
       all: orders.length,
-      pending_ship: orders.filter((o) => matchesFilter(o.status, "pending_ship"))
+      pending_ship: orders.filter((o) => matchesFilter(o, "pending_ship"))
         .length,
-      in_transit: orders.filter((o) => matchesFilter(o.status, "in_transit"))
-        .length,
-      completed: orders.filter((o) => matchesFilter(o.status, "completed"))
-        .length,
-      cancelled: orders.filter((o) => matchesFilter(o.status, "cancelled"))
-        .length,
+      disputed: orders.filter((o) => matchesFilter(o, "disputed")).length,
+      in_transit: orders.filter((o) => matchesFilter(o, "in_transit")).length,
+      completed: orders.filter((o) => matchesFilter(o, "completed")).length,
+      cancelled: orders.filter((o) => matchesFilter(o, "cancelled")).length,
     };
   }, [orders]);
 
   const filteredOrders = useMemo(() => {
     const q = query.trim().toLowerCase();
     return orders.filter((order) => {
-      if (!matchesFilter(order.status, filter)) return false;
+      if (!matchesFilter(order, filter)) return false;
       if (!q) return true;
       if (order.id.toLowerCase().includes(q)) return true;
       const titles = (order.order_items || [])
@@ -581,6 +612,7 @@ export function Orders({
                 [
                   ["all", "Todos"],
                   ["pending_ship", seller ? "Por enviar" : "En preparación"],
+                  ["disputed", "Reclamos abiertos"],
                   ["in_transit", "En camino"],
                   ["completed", "Finalizados"],
                   ["cancelled", "Cancelados"],
@@ -591,7 +623,7 @@ export function Orders({
                   type="button"
                   role="tab"
                   aria-selected={filter === key}
-                  className={`orders-filter-tab${filter === key ? " is-active" : ""}${key === "pending_ship" && counts.pending_ship > 0 ? " has-alert" : ""}`}
+                  className={`orders-filter-tab${filter === key ? " is-active" : ""}${(key === "pending_ship" && counts.pending_ship > 0) || (key === "disputed" && counts.disputed > 0) ? " has-alert" : ""}`}
                   onClick={() => setFilter(key)}
                 >
                   <span>{label}</span>
@@ -628,7 +660,8 @@ export function Orders({
           ) : (
             <div className="orders-cards-list">
               {filteredOrders.map((order) => {
-                const meta = statusMeta(order.status, seller);
+                const openDispute = hasOpenDispute(order);
+                const meta = statusMeta(order.status, seller, openDispute);
                 const delivery = deliveryMeta(
                   order.delivery_method,
                   order.local_delivery_mode,
@@ -644,6 +677,7 @@ export function Orders({
                 );
                 const needsSellerAction =
                   seller &&
+                  !openDispute &&
                   ["payment_received", "processing"].includes(order.status);
                 const href = seller
                   ? `/mi-tienda/ventas/${order.id}`

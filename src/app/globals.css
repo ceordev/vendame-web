@@ -22270,3 +22270,14 @@ input.is-input-error {
     padding: 10px 12px;
   }
 }
+
+.order-card-rich.is-danger {
+  border-color: #fecaca;
+  border-left: 4px solid #dc2626;
+  background: #fffafa;
+}
+.order-status-pill.is-danger {
+  background: #fef2f2 !important;
+  color: #b91c1c !important;
+  border: 1px solid #fecaca !important;
+}
