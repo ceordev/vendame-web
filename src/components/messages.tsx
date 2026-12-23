@@ -37,6 +37,7 @@ import { ProtectedImage } from "./protected-image";
 import { OrderEventCard } from "./order-event-card";
 import { ProSupport } from "./pro-support";
 import { UnreadBadge } from "./message-indicator";
+import { ChatLocationsButton } from "./store-locations-modal";
 import {
   PurchaseCard,
   OfferCard,
@@ -1133,6 +1134,13 @@ export function Messages() {
                 <div
                   className={`chat-security${actionsMenuOpen ? " is-open" : ""}`}
                 >
+                  {!seller && thread?.store_id && (
+                    <ChatLocationsButton
+                      storeId={thread.store_id}
+                      storeName={thread.name}
+                      onOpenModal={() => setActionsMenuOpen(false)}
+                    />
+                  )}
                   {!blocked && hasPendingOrder ? (
                     <Tooltip label="No puedes bloquear mientras exista un pedido pendiente">
                       <button

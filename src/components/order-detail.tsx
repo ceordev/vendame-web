@@ -23,6 +23,7 @@ import { OrderDelivery } from "./order-delivery";
 import { OrderHistory } from "./order-history";
 import { OrderReview } from "./order-review";
 import { ProductItemReview } from "./product-item-review";
+import { StorePickupLocationCard } from "./store-locations-modal";
 import { orderEventSelect, type OrderEvent } from "@/lib/order-events";
 import { buildDisputeReason, disputeReasonOptions } from "@/lib/disputes";
 import { markBuyerOrdersSeen } from "@/lib/buyer-alerts";
@@ -339,6 +340,19 @@ export function OrderDetail({ id }: { id: string }) {
         </div>
       <div className="cart-layout">
         <div className="order-main">
+          {(order.delivery_method === "pickup" ||
+            order.local_delivery_mode === "store_pickup") && (
+            <StorePickupLocationCard
+              storeId={order.stores.id}
+              storeName={order.stores.name}
+              deliveryAddress={order.delivery_notes}
+              kicker={
+                order.local_delivery_mode === "store_pickup"
+                  ? "Ubicación para recoger tu pedido"
+                  : "Ubicaciones registradas de la tienda"
+              }
+            />
+          )}
           {seller &&
             ["payment_received", "processing", "shipped"].includes(
               order.status,

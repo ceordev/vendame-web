@@ -34,6 +34,7 @@ import type { StoreBankAccount } from "./seller-payment-settings";
 
 type PaymentDetails = {
   request_id: string;
+  conversation_id?: string | null;
   store_name: string;
   country_code?: string | null;
   currency_code: string;
@@ -191,7 +192,23 @@ export function PurchasePaymentModal({
     try {
       let proofUrl: string | null = null;
       if (proofFile) {
-        uploadedProof = await uploadImage(proofFile, "chat");
+        let conversationId = details?.conversation_id || null;
+        if (!conversationId) {
+          const reqRow = await getSupabase()!
+            .from("direct_purchase_requests")
+            .select("conversation_id")
+            .eq("id", requestId)
+            .maybeSingle();
+          conversationId =
+            (reqRow.data as { conversation_id?: string | null } | null)
+              ?.conversation_id || null;
+        }
+        if (!conversationId) {
+          throw new Error(
+            "No se encontró la conversación asociada para subir el comprobante.",
+          );
+        }
+        uploadedProof = await uploadImage(proofFile, "chat", conversationId);
         proofUrl = uploadedProof.url;
       }
       const def = activeMethod

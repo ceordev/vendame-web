@@ -19,6 +19,7 @@ import {
   Check,
   CheckCircle2,
   Crown,
+  Building2,
   Globe,
   Handshake,
   Lock,
@@ -31,6 +32,10 @@ import {
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { andeanCountries, money, currencyName } from "@/lib/types";
+import {
+  getCountryCarrierCopy,
+  normalizeStoreDeliveryOptions,
+} from "@/lib/delivery-modes";
 import { requirePro } from "@/lib/pro-access";
 import {
   uploadImage,
@@ -334,9 +339,7 @@ export function SellerDashboard({
   const extraCountryName = (code: string) =>
     extraShippingCountriesCatalog.find(([c]) => c === code)?.[1] || code;
   const [deliveryOptions, setDeliveryOptions] = useState<string[]>(() =>
-    Array.isArray(store?.delivery_options) && store.delivery_options.length > 0
-      ? (store.delivery_options as string[])
-      : ["carrier", "local_delivery", "store_pickup", "pickup"],
+    normalizeStoreDeliveryOptions(store?.delivery_options as string[] | null),
   );
   const [deliveryWarning, setDeliveryWarning] = useState("");
   const [pickupPointsCount, setPickupPointsCount] = useState(0);
@@ -390,7 +393,9 @@ export function SellerDashboard({
       Array.isArray(store.delivery_options) &&
       store.delivery_options.length > 0
     ) {
-      setDeliveryOptions(store.delivery_options as string[]);
+      setDeliveryOptions(
+        normalizeStoreDeliveryOptions(store.delivery_options as string[]),
+      );
     }
   }, [store]);
   useEffect(() => {
@@ -1242,38 +1247,96 @@ export function SellerDashboard({
                       </div>
                     </div>
                     <div className="payment-method-chips">
-                      {(
-                        [
-                          ["local_delivery", "Delivery local", MapPin],
-                          [
-                            "store_pickup",
-                            "Recojo en tienda / punto",
-                            Store,
-                          ],
-                          ["pickup", "Encuentro en persona", Handshake],
-                          [
-                            "carrier",
-                            "Envío nacional / encomienda",
-                            Truck,
-                          ],
-                        ] as const
-                      ).map(([code, label, Icon]) => {
-                        const active = deliveryOptions.includes(code);
+                      {(() => {
+                        const carrierCopy =
+                          getCountryCarrierCopy(storeCountryCode);
                         return (
-                          <button
-                            key={code}
-                            type="button"
-                            className={`payment-method-chip${active ? " is-active" : ""}`}
-                            aria-pressed={active}
-                            onClick={() => toggleDeliveryOption(code)}
-                          >
-                            <Icon size={16} aria-hidden="true" />
-                            <span>{label}</span>
-                            {active && <Check size={14} aria-hidden="true" />}
-                          </button>
-                        );
-                      })}
+                          [
+                            ["local_delivery", "Delivery local", MapPin],
+                            [
+                              "store_pickup",
+                              "Recojo en tienda / punto",
+                              Store,
+                            ],
+                            ["pickup", "Encuentro en persona", Handshake],
+                            ["carrier_home", carrierCopy.homeLabel, Truck],
+                            [
+                              "carrier_agency",
+                              carrierCopy.agencyLabel,
+                              Building2,
+                            ],
+                          ] as const
+                        ).map(([code, label, Icon]) => {
+                          const active = deliveryOptions.includes(code);
+                          return (
+                            <button
+                              key={code}
+                              type="button"
+                              className={`payment-method-chip${active ? " is-active" : ""}`}
+                              aria-pressed={active}
+                              onClick={() => toggleDeliveryOption(code)}
+                            >
+                              <Icon size={16} aria-hidden="true" />
+                              <span>{label}</span>
+                              {active && <Check size={14} aria-hidden="true" />}
+                            </button>
+                          );
+                        });
+                      })()}
                     </div>
+                    {(() => {
+                      const carrierCopy =
+                        getCountryCarrierCopy(storeCountryCode);
+                      const feedbackItems: Array<{
+                        code: string;
+                        title: string;
+                        detail: string;
+                      }> = [
+                        {
+                          code: "local_delivery",
+                          title: "Delivery local",
+                          detail:
+                            "Entrega en tu misma ciudad; el comprador ingresa su dirección y puede pagar en efectivo o anticipado.",
+                        },
+                        {
+                          code: "store_pickup",
+                          title: "Recojo en tienda / punto",
+                          detail:
+                            "El comprador verá tu local físico o puntos de recojo registrados en el checkout y seguimiento.",
+                        },
+                        {
+                          code: "pickup",
+                          title: "Encuentro en persona",
+                          detail:
+                            "Acuerdan punto y horario en el chat; permite pago en efectivo contra entrega.",
+                        },
+                        {
+                          code: "carrier_home",
+                          title: carrierCopy.homeLabel,
+                          detail:
+                            "Envío puerta a puerta a otra ciudad; el comprador ingresa su dirección exacta (solo pago anticipado).",
+                        },
+                        {
+                          code: "carrier_agency",
+                          title: carrierCopy.agencyLabel,
+                          detail:
+                            "El comprador verá un aviso claro de que retira en terminal/agencia (no llega a domicilio) y solo admite pago anticipado.",
+                        },
+                      ].filter((item) => deliveryOptions.includes(item.code));
+                      if (!feedbackItems.length) return null;
+                      return (
+                        <ul
+                          className="delivery-mode-feedback-list"
+                          aria-live="polite"
+                        >
+                          {feedbackItems.map((item) => (
+                            <li key={item.code}>
+                              <strong>{item.title}:</strong> {item.detail}
+                            </li>
+                          ))}
+                        </ul>
+                      );
+                    })()}
                     {deliveryWarning && (
                       <div
                         className="editor-image-alert is-dismissible"

@@ -16,6 +16,7 @@ import {
   formatPaymentMethodLabel,
   safePaymentMediaUrl,
 } from "@/lib/payment-methods";
+import { describeCarrierDeliveryMode } from "@/lib/delivery-modes";
 import { OrderAction as ActionForm, type ActionField } from "./action-form";
 import { Dialog } from "./dialog";
 import { PurchasePaymentModal } from "./purchase-payment-modal";
@@ -272,14 +273,11 @@ export function PurchaseCard({
     ? formatPaymentMethodLabel(preferredKey)
     : undefined;
   const safeProofUrl = safePaymentMediaUrl(r.buyer_payment_proof_url);
-  const deliveryLabel =
-    r.delivery_method === "carrier"
-      ? "Envío nacional / encomienda"
-      : r.delivery_method === "pickup"
-        ? "Encuentro en persona"
-        : r.local_delivery_mode === "store_pickup"
-          ? "Recojo en tienda / punto"
-          : "Delivery local a domicilio";
+  const deliveryLabel = describeCarrierDeliveryMode(
+    r.delivery_method,
+    r.local_delivery_mode,
+    r.delivery_address,
+  );
   async function rpc(name: string, params: Record<string, unknown>) {
     const { error } = await getSupabase()!.rpc(name, params);
     if (error)

@@ -7,6 +7,7 @@ import {
   Store,
   Handshake,
   Truck,
+  Building2,
   QrCode,
   Landmark,
   Banknote,
@@ -25,8 +26,15 @@ import {
   type PaymentCategory,
 } from "@/lib/payment-methods";
 import { storeBrandStyle } from "@/lib/brand-palette";
+import {
+  formatCarrierAddressForStorage,
+  getCountryCarrierCopy,
+  normalizeStoreDeliveryOptions,
+  type StoreDeliveryOptionCode,
+} from "@/lib/delivery-modes";
 import { Dialog } from "./dialog";
 import { useShop } from "./providers";
+import { StorePickupLocationCard } from "./store-locations-modal";
 
 type CheckoutPickupPoint = {
   id: string;
@@ -80,7 +88,7 @@ export type CheckoutSummaryItem = {
   subtotal: number;
 };
 
-type DeliveryChoice = "local_delivery" | "store_pickup" | "pickup" | "carrier";
+type DeliveryChoice = StoreDeliveryOptionCode;
 type PaymentChoice = PaymentCategory;
 
 function buildFallbackSummaries(
@@ -195,12 +203,8 @@ export function CheckoutModal({
         const data = res.data as unknown as StoreCheckoutOptions;
         setOptions(data);
 
-        const availableDeliveries = (
-          data.delivery_options?.length
-            ? data.delivery_options
-            : ["local_delivery", "store_pickup", "pickup", "carrier"]
-        ).filter((d): d is DeliveryChoice =>
-          ["local_delivery", "store_pickup", "pickup", "carrier"].includes(d),
+        const availableDeliveries = normalizeStoreDeliveryOptions(
+          data.delivery_options,
         );
         const firstDelivery = availableDeliveries[0] || "local_delivery";
         setDelivery(firstDelivery);
@@ -216,8 +220,11 @@ export function CheckoutModal({
           data.payment_method_summaries.length > 0
             ? data.payment_method_summaries
             : buildFallbackSummaries(data);
+        const firstIsCarrier =
+          firstDelivery === "carrier_home" ||
+          firstDelivery === "carrier_agency";
         const validPay = summaries.filter(
-          (m) => !(m.category === "cash" && firstDelivery === "carrier"),
+          (m) => !(m.category === "cash" && firstIsCarrier),
         );
         const firstPay = validPay[0] || summaries[0];
         if (firstPay) {
@@ -236,7 +243,9 @@ export function CheckoutModal({
     };
   }, [open, storeId, defaultCity]);
 
-  const cashAllowed = delivery !== "carrier";
+  const isCarrierDelivery =
+    delivery === "carrier_home" || delivery === "carrier_agency";
+  const cashAllowed = !isCarrierDelivery;
 
   const resolvedSummaries = options
     ? options.payment_method_summaries &&
@@ -248,7 +257,10 @@ export function CheckoutModal({
   function handleSelectDelivery(next: DeliveryChoice) {
     setDelivery(next);
     setSubmitError("");
-    if (next === "carrier" && payment === "cash") {
+    if (
+      (next === "carrier_home" || next === "carrier_agency") &&
+      payment === "cash"
+    ) {
       const nonCash = resolvedSummaries.find((m) => m.category !== "cash");
       if (nonCash) {
         setPayment(nonCash.category);
@@ -264,21 +276,22 @@ export function CheckoutModal({
     e.preventDefault();
     if (busy || !options) return;
 
-    if (
-      (delivery === "carrier" || delivery === "local_delivery") &&
-      !city.trim()
-    ) {
+    if ((isCarrierDelivery || delivery === "local_delivery") && !city.trim()) {
       setSubmitError("Indica la ciudad de entrega.");
       return;
     }
     if (
-      (delivery === "carrier" || delivery === "local_delivery") &&
+      (isCarrierDelivery || delivery === "local_delivery") &&
       address.trim().length < 5
     ) {
-      setSubmitError("Indica la dirección o referencia de entrega.");
+      setSubmitError(
+        delivery === "carrier_agency"
+          ? "Indica la agencia, sucursal o terminal donde retirarás tu pedido."
+          : "Indica la dirección o referencia de entrega.",
+      );
       return;
     }
-    if (payment === "cash" && delivery === "carrier") {
+    if (payment === "cash" && isCarrierDelivery) {
       setSubmitError(
         "El pago en efectivo o contra entrega solo está disponible para recojo, encuentro o delivery local.",
       );
@@ -313,12 +326,11 @@ export function CheckoutModal({
       const selectedPickup = options.pickup_points?.find(
         (pt) => pt.id === pickupPointId,
       );
-      const deliveryMethodDb =
-        delivery === "carrier"
-          ? "carrier"
-          : delivery === "pickup"
-            ? "pickup"
-            : "local_delivery";
+      const deliveryMethodDb = isCarrierDelivery
+        ? "carrier"
+        : delivery === "pickup"
+          ? "pickup"
+          : "local_delivery";
       const localDeliveryModeDb =
         delivery === "store_pickup" ? "store_pickup" : "home_delivery";
 
@@ -331,7 +343,9 @@ export function CheckoutModal({
           ? selectedPickup
             ? `${selectedPickup.name} — ${selectedPickup.address}`
             : options.physical_address || "Recojo en tienda"
-          : address.trim();
+          : isCarrierDelivery
+            ? formatCarrierAddressForStorage(delivery, address)
+            : address.trim();
 
       let autoConfirmed = false;
       if (createdPayload.created) {
@@ -394,6 +408,7 @@ export function CheckoutModal({
     }
   }
 
+  const carrierCopy = getCountryCarrierCopy(options?.country_code);
   const allDeliveryOptions: {
     code: DeliveryChoice;
     label: string;
@@ -421,18 +436,24 @@ export function CheckoutModal({
       Icon: Handshake,
     },
     {
-      code: "carrier",
-      label: "Envío nacional / encomienda",
-      hint: "Despacho por transporte o courier",
+      code: "carrier_home",
+      label: carrierCopy.homeLabel,
+      hint: carrierCopy.homeHint,
       Icon: Truck,
     },
+    {
+      code: "carrier_agency",
+      label: carrierCopy.agencyLabel,
+      hint: carrierCopy.agencyHint,
+      Icon: Building2,
+    },
   ];
-  const availableDeliveryList = allDeliveryOptions.filter((item) => {
-    const enabled = options?.delivery_options?.length
-      ? options.delivery_options
-      : ["local_delivery", "store_pickup", "pickup", "carrier"];
-    return enabled.includes(item.code);
-  });
+  const enabledDeliveries = normalizeStoreDeliveryOptions(
+    options?.delivery_options,
+  );
+  const availableDeliveryList = allDeliveryOptions.filter((item) =>
+    enabledDeliveries.includes(item.code),
+  );
 
   const brandStyle = options
     ? storeBrandStyle({
@@ -565,18 +586,32 @@ export function CheckoutModal({
                       ))}
                     </select>
                   </label>
-                ) : (
-                  <p className="field-hint">
-                    Dirección de recojo:{" "}
-                    <strong>
-                      {options.physical_address ||
-                        `${options.city} (a coordinar en el chat)`}
-                    </strong>
-                  </p>
-                )}
+                ) : null}
+                <StorePickupLocationCard
+                  storeId={options.store_id}
+                  storeName={options.store_name}
+                  selectedPointId={pickupPointId || undefined}
+                  kicker="Dónde recogerás tu pedido"
+                  compact
+                />
               </div>
             ) : (
-              <div className="checkout-address-grid">
+              <>
+                {delivery === "pickup" && (
+                  <StorePickupLocationCard
+                    storeId={options.store_id}
+                    storeName={options.store_name}
+                    kicker="Ubicaciones registradas de la tienda"
+                    compact
+                  />
+                )}
+                {delivery === "carrier_agency" && (
+                  <div className="checkout-agency-notice" role="status">
+                    <Info size={16} aria-hidden="true" />
+                    <span>{carrierCopy.agencyNotice}</span>
+                  </div>
+                )}
+                <div className="checkout-address-grid">
                 <label>
                   Ciudad {delivery === "pickup" ? "(opcional)" : ""}
                   <input
@@ -602,7 +637,11 @@ export function CheckoutModal({
                 <label>
                   {delivery === "pickup"
                     ? "Zona o punto sugerido (opcional)"
-                    : "Dirección / agencia de entrega"}
+                    : delivery === "carrier_agency"
+                      ? carrierCopy.agencyAddressLabel
+                      : delivery === "carrier_home"
+                        ? carrierCopy.homeAddressLabel
+                        : "Dirección de entrega a domicilio"}
                   <input
                     type="text"
                     maxLength={260}
@@ -610,16 +649,19 @@ export function CheckoutModal({
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
                     placeholder={
-                      delivery === "carrier"
-                        ? "Ej. Agencia de envíos, sucursal de courier o dirección exacta"
-                        : "Ej. Av. Principal #2140, Edif. Central, Depto. 4B"
+                      delivery === "carrier_agency"
+                        ? carrierCopy.agencyAddressPlaceholder
+                        : delivery === "carrier_home"
+                          ? carrierCopy.homeAddressPlaceholder
+                          : "Ej. Av. Principal #2140, Edif. Central, Depto. 4B"
                     }
                   />
                 </label>
               </div>
+              </>
             )}
 
-            {(delivery === "carrier" || delivery === "local_delivery") && (
+            {(isCarrierDelivery || delivery === "local_delivery") && (
               <div className="checkout-shipping-note">
                 <Info size={16} aria-hidden="true" />
                 <span>

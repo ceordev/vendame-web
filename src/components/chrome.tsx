@@ -217,7 +217,9 @@ export function Header() {
             </Link>
             <span className="seller-header-label">Mi tienda</span>
             <nav aria-label="Cuenta y cambio de vista">
-              <Link href="/explorar">Ir a comprar</Link>
+              <Link href="/explorar" className="seller-header-shop-link">
+                Ir a comprar
+              </Link>
               <ActivityBell seller />
               <MessageIndicator seller />
               <AccountMenu variant="seller" />
