@@ -20,6 +20,7 @@ import { getSupabase } from "@/lib/supabase";
 import { money } from "@/lib/types";
 import { first, orderLabels } from "@/lib/orders";
 import { markBuyerOrdersSeen, useBuyerAlerts } from "@/lib/buyer-alerts";
+import { PaymentProofTrigger } from "./protected-image";
 
 type OrderItemSummary = {
   id: string;
@@ -524,15 +525,11 @@ export function Orders({
                             </p>
                           </div>
                           {req.buyer_payment_proof_url && (
-                            <a
-                              href={req.buyer_payment_proof_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-link"
+                            <PaymentProofTrigger
+                              url={req.buyer_payment_proof_url}
+                              label="Ver comprobante de pago adjunto"
                               style={{ fontSize: 12.5, width: "fit-content" }}
-                            >
-                              Ver comprobante de pago adjunto ↗
-                            </a>
+                            />
                           )}
                         </div>
                         <div className="order-card-rich-side">

@@ -1,3 +1,4 @@
+"use client";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -15,17 +16,22 @@ import {
 import { money } from "@/lib/types";
 import { formatDisputeReason } from "@/lib/disputes";
 import { ProtectedImage } from "./protected-image";
+import { PaidCancelledDisputeButton } from "./purchase-card";
 
 export function OrderEventCard({
   event,
   orderBase = "/compras",
   link = true,
   evidenceUrls = [],
+  seller = false,
+  onUpdated,
 }: {
   event: OrderEvent;
   orderBase?: string;
   link?: boolean;
   evidenceUrls?: string[];
+  seller?: boolean;
+  onUpdated?: () => Promise<void>;
 }) {
   const data = event.event_data || {};
   const text = (key: string) =>
@@ -168,6 +174,17 @@ export function OrderEventCard({
           ))}
         </div>
       )}
+      {event.event_type === "purchase_request_cancelled" &&
+        !seller &&
+        data.had_payment === true &&
+        typeof data.request_id === "string" && (
+          <div style={{ marginTop: 8 }}>
+            <PaidCancelledDisputeButton
+              requestId={data.request_id}
+              onOpened={onUpdated}
+            />
+          </div>
+        )}
       {link && id && (
         <Link className="text-link" href={`${orderBase}/${id}`}>
           {event.event_type === "order_shipped" ||

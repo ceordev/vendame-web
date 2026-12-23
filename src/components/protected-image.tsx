@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { getFreshAccessToken } from "@/lib/supabase";
+import { Dialog } from "./dialog";
 import { useShop } from "./providers";
 
 const MAX_PROTECTED_CACHE = 60;
@@ -61,10 +62,12 @@ export function ProtectedImage({
   url,
   alt,
   showAction = false,
+  largeZoom = false,
 }: {
   url: string;
   alt: string;
   showAction?: boolean;
+  largeZoom?: boolean;
 }) {
   const { user } = useShop();
   const ownerId = user?.id || null;
@@ -73,6 +76,8 @@ export function ProtectedImage({
   const [visible, setVisible] = useState(() =>
     Boolean(readProtectedCache(ownerId, url)),
   );
+  const [zooming, setZooming] = useState(false);
+  const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50 });
   const hostRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
@@ -144,25 +149,111 @@ export function ProtectedImage({
   }, [ownerId, url, visible]);
 
   return (
-    <span ref={hostRef} className="protected-image-wrap">
+    <span
+      ref={hostRef}
+      className={`protected-image-wrap${largeZoom ? " is-large-zoom" : ""}`}
+    >
       {error ? (
         <span className="field-hint">
           No se pudo cargar {alt.toLowerCase()}.
         </span>
       ) : src ? (
-        <a href={src} target="_blank" rel="noreferrer">
-          <img
-            src={src}
-            alt={alt}
-            className="proof-image"
-            loading="lazy"
-            decoding="async"
-          />
-          {showAction && <span className="proof-open">Ampliar imagen ↗</span>}
-        </a>
+        largeZoom ? (
+          <div className="proof-zoom-viewer">
+            <div
+              className={`proof-zoom-stage${zooming ? " is-zooming" : ""}`}
+              onMouseEnter={() => setZooming(true)}
+              onMouseLeave={() => setZooming(false)}
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const x = Math.max(
+                  0,
+                  Math.min(100, ((e.clientX - rect.left) / rect.width) * 100),
+                );
+                const y = Math.max(
+                  0,
+                  Math.min(100, ((e.clientY - rect.top) / rect.height) * 100),
+                );
+                setZoomOrigin({ x, y });
+              }}
+            >
+              <img
+                src={src}
+                alt={alt}
+                className="proof-zoom-image"
+                style={{
+                  transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
+                }}
+              />
+            </div>
+            <div className="proof-zoom-footer">
+              <span className="field-hint" style={{ margin: 0 }}>
+                Pasa el cursor sobre la imagen para acercar con lupa.
+              </span>
+              {showAction && (
+                <a
+                  href={src}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-link"
+                >
+                  Abrir en pestaña nueva ↗
+                </a>
+              )}
+            </div>
+          </div>
+        ) : (
+          <a href={src} target="_blank" rel="noreferrer">
+            <img
+              src={src}
+              alt={alt}
+              className="proof-image"
+              loading="lazy"
+              decoding="async"
+            />
+            {showAction && <span className="proof-open">Ampliar imagen ↗</span>}
+          </a>
+        )
       ) : (
         <span className="field-hint">Cargando imagen…</span>
       )}
     </span>
+  );
+}
+
+export function PaymentProofTrigger({
+  url,
+  label = "Ver comprobante de pago adjunto",
+  style,
+}: {
+  url: string;
+  label?: string;
+  style?: React.CSSProperties;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className="text-link"
+        style={style}
+        onClick={() => setOpen(true)}
+      >
+        {label}
+      </button>
+      <Dialog
+        open={open}
+        title="Comprobante de pago"
+        className="proof-viewer-dialog"
+        onClose={() => setOpen(false)}
+      >
+        <ProtectedImage
+          url={url}
+          alt="Comprobante de pago"
+          showAction
+          largeZoom
+        />
+      </Dialog>
+    </>
   );
 }

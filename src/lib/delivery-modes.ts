@@ -15,6 +15,7 @@ export type CountryCarrierCopy = {
   agencyAddressLabel: string;
   agencyAddressPlaceholder: string;
   agencyNotice: string;
+  agencyRequiresAddress?: boolean;
 };
 
 const CARRIER_BY_COUNTRY: Record<string, CountryCarrierCopy> = {
@@ -30,7 +31,8 @@ const CARRIER_BY_COUNTRY: Record<string, CountryCarrierCopy> = {
     agencyAddressPlaceholder:
       "Ej. Terminal Bimodal (flota Trans Copacabana) o carga aérea aeropuerto",
     agencyNotice:
-      "Este envío se despacha para retiro en terminal, agencia o aeropuerto de tu ciudad (no llega a domicilio). Indica dónde prefieres recogerlo.",
+      "Este envío se despacha por encomienda para retiro en terminal, agencia o aeropuerto de tu ciudad (no llega a domicilio). La tienda te confirmará la empresa y el punto de retiro al despachar.",
+    agencyRequiresAddress: false,
   },
   PE: {
     homeLabel: "Courier nacional a domicilio",

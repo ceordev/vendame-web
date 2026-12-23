@@ -96,6 +96,7 @@ export function Messages() {
   const requestedConversation = params.get("conversacion") || "";
   const requestedProductId = params.get("producto") || "";
   const requestedPayId = params.get("pagar") || "";
+  const requestedRole = params.get("rol") || "";
   const requestedSupport = workspace && params.get("soporte") === "1";
   const [mentionedProduct, setMentionedProduct] = useState<{
     id: string;
@@ -210,6 +211,16 @@ export function Messages() {
   const activeRef = useRef(active);
   const hasThreads = useRef(false);
   const loadGeneration = useRef(0);
+  useEffect(() => {
+    if (workspace) return;
+    if (requestedRole === "ventas" && hasStore) {
+      setInboxTab("seller");
+      setConversationOpen(false);
+    } else if (requestedRole === "compras") {
+      setInboxTab("buyer");
+      setConversationOpen(false);
+    }
+  }, [requestedRole, workspace, hasStore]);
   useEffect(() => {
     activeRef.current = active;
   }, [active]);
@@ -851,7 +862,9 @@ export function Messages() {
     <div
       className={`container messages-viewport-shell${workspace ? " is-seller-workspace" : ""}`}
     >
-      <div className="messages-compact-heading">
+      <div
+        className={`messages-compact-heading${!workspace ? " is-hide-mobile" : ""}`}
+      >
         <div>
           <div className="messages-title-row">
             <h1>
@@ -1134,6 +1147,19 @@ export function Messages() {
                 <div
                   className={`chat-security${actionsMenuOpen ? " is-open" : ""}`}
                 >
+                  {seller &&
+                    inventory.length > 0 &&
+                    !blocked &&
+                    !blockedByPeer &&
+                    safetyState === "ready" && (
+                      <CustomOfferModal
+                        conversationId={active}
+                        inventory={inventory}
+                        onCreated={updated}
+                        compact
+                        onOpenModal={() => setActionsMenuOpen(false)}
+                      />
+                    )}
                   {!seller && thread?.store_id && (
                     <ChatLocationsButton
                       storeId={thread.store_id}
@@ -1303,6 +1329,8 @@ export function Messages() {
                         claimEvidence[String(message.event_data?.dispute_id)]
                       }
                       orderBase={seller ? "/mi-tienda/ventas" : "/compras"}
+                      seller={seller}
+                      onUpdated={updated}
                     />
                     {message.event_type === "dispute_resolution_proposed" &&
                       (() => {
@@ -1436,19 +1464,6 @@ export function Messages() {
               )}
               <div ref={bottom} />
             </div>
-            {seller &&
-              inventory.length > 0 &&
-              !blocked &&
-              !blockedByPeer &&
-              safetyState === "ready" && (
-                <div className="chat-offer">
-                  <CustomOfferModal
-                    conversationId={active}
-                    inventory={inventory}
-                    onCreated={updated}
-                  />
-                </div>
-              )}
             {safetyState !== "ready" ? (
               <p className="form-status" role="status">
                 {safetyState === "loading" ? (

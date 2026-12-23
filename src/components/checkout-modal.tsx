@@ -243,6 +243,8 @@ export function CheckoutModal({
     };
   }, [open, storeId, defaultCity]);
 
+  const carrierCopy = getCountryCarrierCopy(options?.country_code);
+  const agencyNeedsAddress = carrierCopy.agencyRequiresAddress !== false;
   const isCarrierDelivery =
     delivery === "carrier_home" || delivery === "carrier_agency";
   const cashAllowed = !isCarrierDelivery;
@@ -280,10 +282,11 @@ export function CheckoutModal({
       setSubmitError("Indica la ciudad de entrega.");
       return;
     }
-    if (
-      (isCarrierDelivery || delivery === "local_delivery") &&
-      address.trim().length < 5
-    ) {
+    const needsAddressField =
+      delivery === "local_delivery" ||
+      delivery === "carrier_home" ||
+      (delivery === "carrier_agency" && agencyNeedsAddress);
+    if (needsAddressField && address.trim().length < 5) {
       setSubmitError(
         delivery === "carrier_agency"
           ? "Indica la agencia, sucursal o terminal donde retirarás tu pedido."
@@ -344,7 +347,12 @@ export function CheckoutModal({
             ? `${selectedPickup.name} — ${selectedPickup.address}`
             : options.physical_address || "Recojo en tienda"
           : isCarrierDelivery
-            ? formatCarrierAddressForStorage(delivery, address)
+            ? formatCarrierAddressForStorage(
+                delivery,
+                delivery === "carrier_agency" && !agencyNeedsAddress
+                  ? "A coordinar con la tienda"
+                  : address,
+              )
             : address.trim();
 
       let autoConfirmed = false;
@@ -408,7 +416,6 @@ export function CheckoutModal({
     }
   }
 
-  const carrierCopy = getCountryCarrierCopy(options?.country_code);
   const allDeliveryOptions: {
     code: DeliveryChoice;
     label: string;
@@ -634,29 +641,31 @@ export function CheckoutModal({
                     }`}
                   />
                 </label>
-                <label>
-                  {delivery === "pickup"
-                    ? "Zona o punto sugerido (opcional)"
-                    : delivery === "carrier_agency"
-                      ? carrierCopy.agencyAddressLabel
-                      : delivery === "carrier_home"
-                        ? carrierCopy.homeAddressLabel
-                        : "Dirección de entrega a domicilio"}
-                  <input
-                    type="text"
-                    maxLength={260}
-                    required={delivery !== "pickup"}
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder={
-                      delivery === "carrier_agency"
-                        ? carrierCopy.agencyAddressPlaceholder
+                {!(delivery === "carrier_agency" && !agencyNeedsAddress) && (
+                  <label>
+                    {delivery === "pickup"
+                      ? "Zona o punto sugerido (opcional)"
+                      : delivery === "carrier_agency"
+                        ? carrierCopy.agencyAddressLabel
                         : delivery === "carrier_home"
-                          ? carrierCopy.homeAddressPlaceholder
-                          : "Ej. Av. Principal #2140, Edif. Central, Depto. 4B"
-                    }
-                  />
-                </label>
+                          ? carrierCopy.homeAddressLabel
+                          : "Dirección de entrega a domicilio"}
+                    <input
+                      type="text"
+                      maxLength={260}
+                      required={delivery !== "pickup"}
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      placeholder={
+                        delivery === "carrier_agency"
+                          ? carrierCopy.agencyAddressPlaceholder
+                          : delivery === "carrier_home"
+                            ? carrierCopy.homeAddressPlaceholder
+                            : "Ej. Av. Principal #2140, Edif. Central, Depto. 4B"
+                      }
+                    />
+                  </label>
+                )}
               </div>
               </>
             )}

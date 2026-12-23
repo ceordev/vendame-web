@@ -65,11 +65,15 @@ export function CustomOfferModal({
   currency = "BOB",
   inventory,
   onCreated,
+  compact = false,
+  onOpenModal,
 }: {
   conversationId: string;
   currency?: string;
   inventory: OfferInventoryProduct[];
   onCreated: () => Promise<void>;
+  compact?: boolean;
+  onOpenModal?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<OfferDraftItem[]>([]);
@@ -80,6 +84,7 @@ export function CustomOfferModal({
   const [error, setError] = useState("");
 
   function openModal() {
+    onOpenModal?.();
     setItems([makeDefaultItem(inventory, `item-${Date.now()}`)]);
     setShipping("0");
     setHours("24");
@@ -206,11 +211,15 @@ export function CustomOfferModal({
     <>
       <button
         type="button"
-        className="button outlined offer-launch-btn"
+        className={
+          compact
+            ? "workflow-trigger-compact"
+            : "button outlined offer-launch-btn"
+        }
         onClick={openModal}
       >
-        <Tag size={15} aria-hidden="true" />
-        Crear una oferta
+        <Tag size={compact ? 14 : 15} aria-hidden="true" />
+        <span>{compact ? "Crear oferta" : "Crear una oferta"}</span>
       </button>
 
       <Dialog

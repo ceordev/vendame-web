@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   ChevronDown,
@@ -8,8 +9,12 @@ import {
   ShieldCheck,
   TriangleAlert,
   XCircle,
+  AlertTriangle,
+  ShieldAlert,
+  Upload,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
+import { uploadImage } from "@/lib/media";
 import { money } from "@/lib/types";
 import { first } from "@/lib/orders";
 import {
@@ -20,6 +25,8 @@ import { describeCarrierDeliveryMode } from "@/lib/delivery-modes";
 import { OrderAction as ActionForm, type ActionField } from "./action-form";
 import { Dialog } from "./dialog";
 import { PurchasePaymentModal } from "./purchase-payment-modal";
+import { PaymentProofTrigger } from "./protected-image";
+import { useShop } from "./providers";
 type RequestItem = {
   id: string;
   product_title_snapshot: string;
@@ -91,21 +98,43 @@ const SELLER_CLOSE_REASONS: [string, string][] = [
   ["other", "Otro"],
 ];
 
+type PaidCloseResolution =
+  | "refund_completed"
+  | "payment_not_received"
+  | "payment_issue";
+
 function ClosePurchaseRequestButton({
   requestId,
   seller,
+  buyerPaid,
+  totalLabel,
   onUpdated,
 }: {
   requestId: string;
   seller: boolean;
+  buyerPaid: boolean;
+  totalLabel: string;
   onUpdated: () => Promise<void>;
 }) {
   const options = seller ? SELLER_CLOSE_REASONS : BUYER_CLOSE_REASONS;
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState(options[0][0]);
+  const [paidResolution, setPaidResolution] =
+    useState<PaidCloseResolution>("refund_completed");
+  const [refundRef, setRefundRef] = useState("");
+  const [paidConfirmed, setPaidConfirmed] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  function resetForm() {
+    setReason(options[0][0]);
+    setPaidResolution("refund_completed");
+    setRefundRef("");
+    setPaidConfirmed(false);
+    setNote("");
+    setError("");
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -114,6 +143,38 @@ function ClosePurchaseRequestButton({
       setError("Indica brevemente el motivo del cierre.");
       return;
     }
+    if (buyerPaid) {
+      if (paidResolution === "refund_completed" && refundRef.trim().length < 3) {
+        setError(
+          "Indica la referencia, fecha o medio con el que se realizó el reembolso.",
+        );
+        return;
+      }
+      if (paidResolution === "payment_issue" && note.trim().length < 8) {
+        setError(
+          "Describe brevemente el problema ocurrido con el pago para dejar constancia.",
+        );
+        return;
+      }
+      if (!paidConfirmed) {
+        setError(
+          "Debes confirmar la verificación del pago o reembolso antes de cerrar la orden.",
+        );
+        return;
+      }
+    }
+
+    let composedNote = note.trim();
+    if (buyerPaid) {
+      const prefix =
+        paidResolution === "refund_completed"
+          ? `[Reembolso confirmado · Ref: ${refundRef.trim()}]`
+          : paidResolution === "payment_not_received"
+            ? "[Pago no acreditado / rechazado]"
+            : "[Incidencia con el pago]";
+      composedNote = composedNote ? `${prefix} ${composedNote}` : prefix;
+    }
+
     setBusy(true);
     setError("");
     try {
@@ -122,7 +183,7 @@ function ClosePurchaseRequestButton({
         {
           p_request_id: requestId,
           p_reason_code: reason,
-          p_note: note.trim() || null,
+          p_note: composedNote || null,
         },
       );
       if (rpcError) {
@@ -131,8 +192,7 @@ function ClosePurchaseRequestButton({
         );
       }
       setOpen(false);
-      setNote("");
-      setReason(options[0][0]);
+      resetForm();
       await onUpdated();
     } catch (err) {
       setError(
@@ -145,13 +205,53 @@ function ClosePurchaseRequestButton({
     }
   }
 
+  const paidResolutionOptions: Array<{
+    code: PaidCloseResolution;
+    title: string;
+    hint: string;
+  }> = seller
+    ? [
+        {
+          code: "refund_completed",
+          title: "Ya realicé el reembolso al comprador",
+          hint: "El dinero fue devuelto por transferencia, QR o efectivo.",
+        },
+        {
+          code: "payment_not_received",
+          title: "El pago nunca se acreditó en mi cuenta",
+          hint: "Verifiqué mi banco o billetera y no recibí el monto.",
+        },
+        {
+          code: "payment_issue",
+          title: "Hubo un problema con el pago",
+          hint: "Monto incompleto, comprobante inconsistente u otra incidencia.",
+        },
+      ]
+    : [
+        {
+          code: "refund_completed",
+          title: "Ya recibí o acordé el reembolso con la tienda",
+          hint: "La tienda devolvió el importe o confirmó la devolución.",
+        },
+        {
+          code: "payment_not_received",
+          title: "Mi pago no llegó a completarse o fue rechazado",
+          hint: "El banco o billetera no debitó el monto.",
+        },
+        {
+          code: "payment_issue",
+          title: "Tuve un problema con el pago",
+          hint: "Describe el inconveniente para dejar constancia en el chat.",
+        },
+      ];
+
   return (
     <>
       <button
         type="button"
         className="purchase-close-trigger"
         onClick={() => {
-          setError("");
+          resetForm();
           setOpen(true);
         }}
       >
@@ -161,62 +261,175 @@ function ClosePurchaseRequestButton({
       <Dialog
         open={open}
         title="Cerrar orden de compra"
+        className="close-order-dialog"
         busy={busy}
         onClose={() => !busy && setOpen(false)}
       >
-        <p className="field-hint">
-          Selecciona el motivo del cierre. Esta información quedará visible en
-          la orden de compra para ambas partes.
-        </p>
+        <div className="close-order-summary">
+          <div>
+            <span className="close-order-summary-kicker">
+              Resumen de la orden
+            </span>
+            <strong>Total: {totalLabel}</strong>
+          </div>
+          <span
+            className={`close-order-pay-pill${buyerPaid ? " is-paid" : ""}`}
+          >
+            {buyerPaid ? "Pago informado" : "Sin pago registrado"}
+          </span>
+        </div>
+
+        {buyerPaid && (
+          <div className="close-order-paid-warning" role="alert">
+            <ShieldAlert size={18} aria-hidden="true" />
+            <div>
+              <strong>Esta orden ya tiene un pago informado</strong>
+              <p>
+                {seller
+                  ? "Antes de cerrarla, confirma si ya realizaste el reembolso al comprador o indica qué ocurrió con el pago."
+                  : "Cierra esta orden solo si ya recibiste el reembolso, si el pago no se acreditó o dejando constancia del problema."}
+              </p>
+            </div>
+          </div>
+        )}
+
         <form className="form-stack" onSubmit={handleSubmit} aria-busy={busy}>
           <fieldset disabled={busy}>
-            <div
-              className="close-reason-list"
-              role="radiogroup"
-              aria-label="Motivo del cierre"
-            >
-              {options.map(([code, label]) => (
-                <label
-                  key={code}
-                  className={`close-reason-option${reason === code ? " is-selected" : ""}`}
+            {buyerPaid && (
+              <div className="close-order-section">
+                <span className="close-order-section-title">
+                  1. Estado del pago y reembolso
+                </span>
+                <div
+                  className="close-reason-list"
+                  role="radiogroup"
+                  aria-label="Estado del pago y reembolso"
                 >
-                  <input
-                    type="radio"
-                    name="close-reason"
-                    value={code}
-                    checked={reason === code}
-                    onChange={() => {
-                      setReason(code);
-                      setError("");
-                    }}
-                  />
-                  <span>{label}</span>
-                </label>
-              ))}
+                  {paidResolutionOptions.map((item) => (
+                    <label
+                      key={item.code}
+                      className={`close-reason-option is-rich${paidResolution === item.code ? " is-selected" : ""}`}
+                    >
+                      <input
+                        type="radio"
+                        name="paid-resolution"
+                        value={item.code}
+                        checked={paidResolution === item.code}
+                        onChange={() => {
+                          setPaidResolution(item.code);
+                          setError("");
+                        }}
+                      />
+                      <span className="close-reason-copy">
+                        <strong>{item.title}</strong>
+                        <small>{item.hint}</small>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {paidResolution === "refund_completed" && (
+                  <label className="close-order-refund-ref">
+                    Referencia o detalle del reembolso
+                    <input
+                      type="text"
+                      maxLength={140}
+                      required
+                      value={refundRef}
+                      onChange={(e) => setRefundRef(e.target.value)}
+                      placeholder="Ej. Transferencia BNB #45812 · Devuelto hoy por QR"
+                    />
+                  </label>
+                )}
+              </div>
+            )}
+
+            <div className="close-order-section">
+              <span className="close-order-section-title">
+                {buyerPaid ? "2. Motivo del cierre" : "Motivo del cierre"}
+              </span>
+              <div
+                className="close-reason-list"
+                role="radiogroup"
+                aria-label="Motivo del cierre"
+              >
+                {options.map(([code, label]) => (
+                  <label
+                    key={code}
+                    className={`close-reason-option is-rich${reason === code ? " is-selected" : ""}`}
+                  >
+                    <input
+                      type="radio"
+                      name="close-reason"
+                      value={code}
+                      checked={reason === code}
+                      onChange={() => {
+                        setReason(code);
+                        setError("");
+                      }}
+                    />
+                    <span className="close-reason-copy">
+                      <strong>{label}</strong>
+                    </span>
+                  </label>
+                ))}
+              </div>
             </div>
+
             <label>
-              {reason === "other"
-                ? "Especifica el motivo"
-                : "Detalle adicional (opcional)"}
+              {buyerPaid && paidResolution === "payment_issue"
+                ? "Describe el problema ocurrido con el pago (obligatorio)"
+                : reason === "other"
+                  ? "Especifica el motivo"
+                  : "Detalle adicional (opcional)"}
               <textarea
                 rows={3}
                 maxLength={500}
-                required={reason === "other"}
+                required={
+                  reason === "other" ||
+                  (buyerPaid && paidResolution === "payment_issue")
+                }
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder={
-                  reason === "other"
-                    ? "Describe brevemente por qué cierras esta orden…"
-                    : "Agrega contexto si lo consideras útil…"
+                  buyerPaid && paidResolution === "payment_issue"
+                    ? "Explica brevemente qué ocurrió con el pago y cómo se resolverá…"
+                    : reason === "other"
+                      ? "Describe brevemente por qué cierras esta orden…"
+                      : "Agrega contexto que quede visible para ambas partes…"
                 }
               />
             </label>
+
+            {buyerPaid && (
+              <label className="close-order-confirm-check">
+                <input
+                  type="checkbox"
+                  checked={paidConfirmed}
+                  onChange={(e) => {
+                    setPaidConfirmed(e.target.checked);
+                    setError("");
+                  }}
+                />
+                <span>
+                  {seller
+                    ? "Confirmo que verifiqué el pago y que el reembolso o incidencia queda claramente informado al comprador."
+                    : "Confirmo que revisé el estado del pago/reembolso y deseo cerrar esta orden de compra."}
+                </span>
+              </label>
+            )}
+
             {error && (
               <p className="form-status form-error" role="alert">
+                <AlertTriangle
+                  size={15}
+                  style={{ display: "inline", verticalAlign: "-2px", marginRight: 6 }}
+                  aria-hidden="true"
+                />
                 {error}
               </p>
             )}
-            <div className="form-actions">
+
+            <div className="form-actions close-order-actions">
               <button
                 type="button"
                 className="button outlined"
@@ -225,8 +438,187 @@ function ClosePurchaseRequestButton({
               >
                 Volver
               </button>
+              <button
+                type="submit"
+                className="button danger"
+                disabled={busy || (buyerPaid && !paidConfirmed)}
+              >
+                {busy
+                  ? "Cerrando…"
+                  : buyerPaid
+                    ? "Confirmar cierre y constancia"
+                    : "Confirmar cierre"}
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      </Dialog>
+    </>
+  );
+}
+
+export function PaidCancelledDisputeButton({
+  requestId,
+  onOpened,
+}: {
+  requestId: string;
+  onOpened?: () => Promise<void>;
+}) {
+  const { user, notice } = useShop();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState(
+    "Realicé el pago y la orden fue cerrada sin recibir el reembolso.",
+  );
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || !user) return;
+    if (reason.trim().length < 8) {
+      setError("Describe brevemente el problema (mínimo 8 caracteres).");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const db = getSupabase()!;
+      const { data, error: rpcError } = await db.rpc(
+        "open_paid_request_dispute",
+        {
+          p_request_id: requestId,
+          p_reason: reason.trim(),
+        },
+      );
+      if (rpcError || !data) {
+        throw new Error(
+          rpcError?.message || "No se pudo abrir el reclamo.",
+        );
+      }
+      const payload = data as { order_id?: string; dispute_id?: string };
+      if (!payload.order_id || !payload.dispute_id) {
+        throw new Error("No se recibió la referencia del reclamo.");
+      }
+
+      if (files.length > 0) {
+        const uploaded = await Promise.all(
+          files.slice(0, 5).map((f) => uploadImage(f, "claims", payload.order_id!)),
+        );
+        const { error: evError } = await db.from("dispute_evidence").insert(
+          uploaded.map((img) => ({
+            dispute_id: payload.dispute_id!,
+            uploaded_by: user.id,
+            image_url: img.url,
+          })),
+        );
+        if (evError) {
+          notice(
+            "El reclamo se abrió, pero algunas imágenes no se adjuntaron. Puedes subirlas dentro del reclamo.",
+          );
+        }
+      }
+
+      setOpen(false);
+      setFiles([]);
+      if (onOpened) await onOpened();
+      notice("Reclamo abierto. Ahora ambas partes pueden adjuntar comprobantes.");
+      router.push(`/compras/${payload.order_id}`);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo abrir el reclamo. Intenta nuevamente.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="paid-dispute-trigger"
+        onClick={() => {
+          setError("");
+          setOpen(true);
+        }}
+      >
+        <ShieldAlert size={15} aria-hidden="true" />
+        Tengo un problema
+      </button>
+      <Dialog
+        open={open}
+        title="Abrir reclamo por pago o reembolso"
+        className="close-order-dialog"
+        busy={busy}
+        onClose={() => !busy && setOpen(false)}
+      >
+        <div className="close-order-paid-warning" role="status">
+          <ShieldAlert size={18} aria-hidden="true" />
+          <div>
+            <strong>Se abrirá un reclamo formal como en un pedido</strong>
+            <p>
+              Adjunta comprobantes adicionales de tu pago o de que no recibiste
+              el reembolso. Luego la tienda podrá subir su comprobante de no
+              abono o de reembolso para resolver el caso.
+            </p>
+          </div>
+        </div>
+        <form className="form-stack" onSubmit={handleSubmit} aria-busy={busy}>
+          <fieldset disabled={busy}>
+            <label>
+              Describe qué ocurrió con tu pago o reembolso
+              <textarea
+                rows={4}
+                maxLength={1200}
+                required
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Ej. Transferí el monto acordado el 22/12, el vendedor cerró la orden y aún no recibo el reembolso…"
+              />
+            </label>
+            <label>
+              Comprobantes adicionales (estado de cuenta, transferencia, capturas)
+              <div className="paid-dispute-upload-box">
+                <Upload size={16} aria-hidden="true" />
+                <span>
+                  {files.length > 0
+                    ? `${files.length} archivo(s) seleccionado(s)`
+                    : "Seleccionar hasta 5 imágenes (JPG, PNG o WebP)"}
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  onChange={(e) =>
+                    setFiles(Array.from(e.target.files || []).slice(0, 5))
+                  }
+                />
+              </div>
+              <small className="field-hint">
+                Si ya habías adjuntado un comprobante de pago en la orden, se
+                incluirá automáticamente en el reclamo.
+              </small>
+            </label>
+            {error && (
+              <p className="form-status form-error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="form-actions close-order-actions">
+              <button
+                type="button"
+                className="button outlined"
+                disabled={busy}
+                onClick={() => setOpen(false)}
+              >
+                Cancelar
+              </button>
               <button type="submit" className="button danger" disabled={busy}>
-                {busy ? "Cerrando…" : "Confirmar cierre"}
+                {busy ? "Abriendo reclamo…" : "Abrir reclamo"}
               </button>
             </div>
           </fieldset>
@@ -326,41 +718,33 @@ export function PurchaseCard({
           min: 0.01,
         },
       ];
+  const currentDeliveryChoice =
+    r.delivery_method === "carrier"
+      ? "carrier"
+      : r.delivery_method === "pickup"
+        ? "pickup"
+        : r.local_delivery_mode === "store_pickup"
+          ? "store_pickup"
+          : "local_delivery";
   fields.push(
     {
-      name: "shipping",
-      label: "Importe de envío",
-      type: "number",
-      value: r.shipping_amount,
-      required: true,
-      min: 0,
-    },
-    {
-      name: "delivery",
+      name: "delivery_choice",
       label: "Modalidad de entrega",
       type: "select",
-      value: r.delivery_method,
+      value: currentDeliveryChoice,
       options: [
-        ["carrier", "Envío nacional"],
-        ["local_delivery", "Entrega o recojo local"],
+        ["local_delivery", "Delivery local a domicilio"],
+        ["store_pickup", "Recojo en tienda / punto"],
         ["pickup", "Encuentro en persona"],
-      ],
-    },
-    {
-      name: "local",
-      label: "Modalidad local (si corresponde)",
-      type: "select",
-      value: r.local_delivery_mode || "home_delivery",
-      options: [
-        ["home_delivery", "Entrega a domicilio"],
-        ["store_pickup", "Recojo en tienda"],
+        ["carrier", "Envío nacional / encomienda"],
       ],
     },
     {
       name: "notes",
-      label: "Dirección, ciudad e indicaciones de entrega",
+      label: "Indicaciones de entrega o coordinación",
       type: "textarea",
       value: r.delivery_notes,
+      help: "Ej. horario de recojo, empresa de transporte o referencia acordada. El costo de envío no se cobra por adelantado.",
     },
   );
   if (collapsed && !expanded) {
@@ -497,7 +881,9 @@ export function PurchaseCard({
           className="button outlined"
           href={`${seller ? "/mi-tienda/ventas" : "/compras"}/${r.order_id}`}
         >
-          Ver pedido confirmado
+          {r.status === "cancelled"
+            ? "Ver reclamo abierto"
+            : "Ver pedido confirmado"}
         </Link>
       ) : r.status === "cancelled" ? (
         <div className="purchase-closed-summary" role="status">
@@ -514,6 +900,14 @@ export function PurchaseCard({
           )}
           {r.cancellation_note && (
             <p className="purchase-closed-note">{r.cancellation_note}</p>
+          )}
+          {!seller && buyerPaid && (
+            <div style={{ marginTop: 8 }}>
+              <PaidCancelledDisputeButton
+                requestId={r.id}
+                onOpened={onUpdated}
+              />
+            </div>
           )}
         </div>
       ) : (
@@ -576,14 +970,10 @@ export function PurchaseCard({
                   <span>Referencia: {r.buyer_payment_reference}</span>
                 )}
                 {safeProofUrl ? (
-                  <a
-                    href={safeProofUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-link"
-                  >
-                    Ver comprobante adjunto
-                  </a>
+                  <PaymentProofTrigger
+                    url={safeProofUrl}
+                    label="Ver comprobante adjunto"
+                  />
                 ) : (
                   <span>
                     Si aún no lo hiciste, envía la captura de tu comprobante en
@@ -638,14 +1028,10 @@ export function PurchaseCard({
                       <span>Referencia: {r.buyer_payment_reference}</span>
                     )}
                     {safeProofUrl && (
-                      <a
-                        href={safeProofUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-link"
-                      >
-                        Ver comprobante de pago adjunto
-                      </a>
+                      <PaymentProofTrigger
+                        url={safeProofUrl}
+                        label="Ver comprobante de pago adjunto"
+                      />
                     )}
                     <span>
                       Verifica el ingreso en tu cuenta y confirma abajo para
@@ -654,36 +1040,47 @@ export function PurchaseCard({
                   </div>
                 </div>
               )}
-              <ActionForm
-                title="Ajustar condiciones"
-                description="Cualquier cambio requiere que el comprador vuelva a aceptar las condiciones."
-                fields={fields}
-                onSubmit={async (form) => {
-                  const common = {
-                    p_request_id: r.id,
-                    p_shipping_amount: Number(form.get("shipping")),
-                    p_delivery_method: String(form.get("delivery")),
-                    p_local_delivery_mode: String(form.get("local")),
-                    p_delivery_notes:
-                      String(form.get("notes") || "").trim() || null,
-                  };
-                  if (items.length)
-                    await rpc("update_multi_purchase_request_v3", {
-                      ...common,
-                      p_items: items.map((item) => ({
-                        id: item.id,
-                        quantity: Number(form.get(`quantity-${item.id}`)),
-                        unit_price: Number(form.get(`price-${item.id}`)),
-                      })),
-                    });
-                  else
-                    await rpc("update_direct_purchase_request_v3", {
-                      ...common,
-                      p_quantity: Number(form.get("quantity")),
-                      p_unit_price: Number(form.get("price")),
-                    });
-                }}
-              />
+              {!buyerPaid && (
+                <ActionForm
+                  title="Ajustar condiciones"
+                  description="Cualquier cambio requiere que el comprador vuelva a aceptar las condiciones."
+                  fields={fields}
+                  onSubmit={async (form) => {
+                    const choice = String(form.get("delivery_choice") || "local_delivery");
+                    const deliveryMethodDb =
+                      choice === "carrier"
+                        ? "carrier"
+                        : choice === "pickup"
+                          ? "pickup"
+                          : "local_delivery";
+                    const localDeliveryModeDb =
+                      choice === "store_pickup" ? "store_pickup" : "home_delivery";
+                    const common = {
+                      p_request_id: r.id,
+                      p_shipping_amount: 0,
+                      p_delivery_method: deliveryMethodDb,
+                      p_local_delivery_mode: localDeliveryModeDb,
+                      p_delivery_notes:
+                        String(form.get("notes") || "").trim() || null,
+                    };
+                    if (items.length)
+                      await rpc("update_multi_purchase_request_v3", {
+                        ...common,
+                        p_items: items.map((item) => ({
+                          id: item.id,
+                          quantity: Number(form.get(`quantity-${item.id}`)),
+                          unit_price: Number(form.get(`price-${item.id}`)),
+                        })),
+                      });
+                    else
+                      await rpc("update_direct_purchase_request_v3", {
+                        ...common,
+                        p_quantity: Number(form.get("quantity")),
+                        p_unit_price: Number(form.get("price")),
+                      });
+                  }}
+                />
+              )}
               {accepted &&
                 sellerConfirmed &&
                 ["pending_seller", "buyer_accepted"].includes(r.status) && (
@@ -708,6 +1105,8 @@ export function PurchaseCard({
             <ClosePurchaseRequestButton
               requestId={r.id}
               seller={seller}
+              buyerPaid={buyerPaid}
+              totalLabel={money(r.total_amount, r.currency_code)}
               onUpdated={onUpdated}
             />
           )}

@@ -12,6 +12,7 @@ import {
   Home,
   MessageCircle,
   LogOut,
+  ShoppingBag,
 } from "lucide-react";
 import { useShop } from "./providers";
 import { usePublicOffer } from "./public-offer-provider";
@@ -176,6 +177,31 @@ export function Header() {
   const mainAppUrl = offer?.downloads.main.url;
   const pathname = usePathname();
   const [menu, setMenu] = useState(false);
+  const [mobileMessagesMenu, setMobileMessagesMenu] = useState(false);
+  const mobileMessagesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setMobileMessagesMenu(false);
+  }, [pathname]);
+  useEffect(() => {
+    if (!mobileMessagesMenu) return;
+    function onPointerDown(e: MouseEvent) {
+      if (
+        mobileMessagesRef.current &&
+        !mobileMessagesRef.current.contains(e.target as Node)
+      ) {
+        setMobileMessagesMenu(false);
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setMobileMessagesMenu(false);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileMessagesMenu]);
   const [appBannerDismissed, setAppBannerDismissed] = useState(true);
   useEffect(() => {
     try {
@@ -490,23 +516,83 @@ export function Header() {
           </span>
           <span>Favoritos</span>
         </Link>
-        <Link
-          href="/mensajes"
-          className={pathname.startsWith("/mensajes") ? "is-active" : ""}
-          aria-current={pathname.startsWith("/mensajes") ? "page" : undefined}
-        >
-          <span className="mobile-nav-icon-wrap">
-            <MessageCircle size={20} />
-            {user && messageNotifications.counts.total > 0 && (
-              <b>
-                {messageNotifications.counts.total > 99
-                  ? "99+"
-                  : messageNotifications.counts.total}
-              </b>
+        {user && hasStore ? (
+          <div className="mobile-nav-menu-slot" ref={mobileMessagesRef}>
+            <button
+              type="button"
+              className={`mobile-nav-trigger${pathname.startsWith("/mensajes") ? " is-active" : ""}`}
+              aria-haspopup="menu"
+              aria-expanded={mobileMessagesMenu}
+              onClick={() => setMobileMessagesMenu((v) => !v)}
+            >
+              <span className="mobile-nav-icon-wrap">
+                <MessageCircle size={20} />
+                {messageNotifications.counts.total > 0 && (
+                  <b>
+                    {messageNotifications.counts.total > 99
+                      ? "99+"
+                      : messageNotifications.counts.total}
+                  </b>
+                )}
+              </span>
+              <span>Mensajes</span>
+            </button>
+            {mobileMessagesMenu && (
+              <div className="mobile-messages-popover" role="menu">
+                <Link
+                  href="/mensajes?rol=compras"
+                  role="menuitem"
+                  className="mobile-messages-option"
+                  onClick={() => setMobileMessagesMenu(false)}
+                >
+                  <ShoppingBag size={16} aria-hidden="true" />
+                  <span>Compras</span>
+                  {messageNotifications.counts.buyer > 0 && (
+                    <b>
+                      {messageNotifications.counts.buyer > 99
+                        ? "99+"
+                        : messageNotifications.counts.buyer}
+                    </b>
+                  )}
+                </Link>
+                <Link
+                  href="/mensajes?rol=ventas"
+                  role="menuitem"
+                  className="mobile-messages-option"
+                  onClick={() => setMobileMessagesMenu(false)}
+                >
+                  <Store size={16} aria-hidden="true" />
+                  <span>Ventas</span>
+                  {messageNotifications.counts.seller > 0 && (
+                    <b>
+                      {messageNotifications.counts.seller > 99
+                        ? "99+"
+                        : messageNotifications.counts.seller}
+                    </b>
+                  )}
+                </Link>
+              </div>
             )}
-          </span>
-          <span>Mensajes</span>
-        </Link>
+          </div>
+        ) : (
+          <Link
+            href="/mensajes"
+            className={pathname.startsWith("/mensajes") ? "is-active" : ""}
+            aria-current={pathname.startsWith("/mensajes") ? "page" : undefined}
+          >
+            <span className="mobile-nav-icon-wrap">
+              <MessageCircle size={20} />
+              {user && messageNotifications.counts.total > 0 && (
+                <b>
+                  {messageNotifications.counts.total > 99
+                    ? "99+"
+                    : messageNotifications.counts.total}
+                </b>
+              )}
+            </span>
+            <span>Mensajes</span>
+          </Link>
+        )}
         <Link
           href="/cuenta"
           className={pathname.startsWith("/cuenta") ? "is-active" : ""}
