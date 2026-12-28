@@ -178,6 +178,9 @@ export function ProSubscription({
     [refundError, setRefundError] = useState("");
   const [cancelModalOpen, setCancelModalOpen] = useState(false),
     [cancelBusy, setCancelBusy] = useState(false);
+  const [pendingCheckoutPlanId, setPendingCheckoutPlanId] = useState<
+    string | null
+  >(null);
   const [proTermsAccepted, setProTermsAccepted] = useState(false);
   const generation = useRef(0);
   const returnHandled = useRef(false);
@@ -317,6 +320,17 @@ export function ProSubscription({
     }
   }, [user, load]);
 
+  const openCheckoutTermsModal = useCallback(
+    (targetPlanId: string) => {
+      if (busy || portalBusy || !user) return;
+      setError("");
+      setNotice("");
+      setProTermsAccepted(false);
+      setPendingCheckoutPlanId(targetPlanId);
+    },
+    [busy, portalBusy, user],
+  );
+
   const handleCheckout = useCallback(
     async (targetPlanId: string) => {
       if (busy || !user) return;
@@ -358,7 +372,11 @@ export function ProSubscription({
       } catch (e) {
         setError((e as Error).message);
       } finally {
-        if (!redirecting) setBusy(false);
+        if (!redirecting) {
+          setBusy(false);
+          setPendingCheckoutPlanId(null);
+          setProTermsAccepted(false);
+        }
       }
     },
     [busy, user, billing, pathname, proTermsAccepted, overview?.store_id],
@@ -883,40 +901,6 @@ export function ProSubscription({
                           </div>
 
                           <div style={{ display: "grid", gap: 10 }}>
-                            <label
-                              className="check-label"
-                              style={{ fontSize: "0.85rem", lineHeight: 1.4 }}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={proTermsAccepted}
-                                onChange={(e) =>
-                                  setProTermsAccepted(e.target.checked)
-                                }
-                                disabled={busy}
-                              />
-                              <span>
-                                Acepto las{" "}
-                                <Link
-                                  href="/legal/pro"
-                                  target="_blank"
-                                  className="text-link"
-                                >
-                                  condiciones de Véndame Pro y reembolsos
-                                </Link>{" "}
-                                (renovación automática en USD procesada por
-                                Stripe, 10 días de gracia y política de
-                                reembolso con comisión operativa del 10%) y los{" "}
-                                <Link
-                                  href="/legal/vendedores"
-                                  target="_blank"
-                                  className="text-link"
-                                >
-                                  términos para vendedores
-                                </Link>
-                                .
-                              </span>
-                            </label>
                             {planItem.can_checkout && itemPrice !== null ? (
                               <button
                                 type="button"
@@ -924,12 +908,13 @@ export function ProSubscription({
                                 style={{ width: "100%" }}
                                 disabled={
                                   busy ||
-                                  !proTermsAccepted ||
                                   !offer?.can_subscribe ||
                                   plansLoading ||
                                   plansError
                                 }
-                                onClick={() => void handleCheckout(planItem.id)}
+                                onClick={() =>
+                                  openCheckoutTermsModal(planItem.id)
+                                }
                               >
                                 <CreditCard size={16} aria-hidden="true" />
                                 {busy
@@ -1067,44 +1052,6 @@ export function ProSubscription({
                             completarse. Puedes iniciar uno nuevo cuando gustes.
                           </p>
                         )}
-                      <label
-                        className="check-label"
-                        style={{
-                          fontSize: "0.85rem",
-                          lineHeight: 1.4,
-                          marginBottom: 10,
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={proTermsAccepted}
-                          onChange={(e) =>
-                            setProTermsAccepted(e.target.checked)
-                          }
-                          disabled={busy}
-                        />
-                        <span>
-                          Acepto las{" "}
-                          <Link
-                            href="/legal/pro"
-                            target="_blank"
-                            className="text-link"
-                          >
-                            condiciones de Véndame Pro y reembolsos
-                          </Link>{" "}
-                          (renovación automática en USD procesada por Stripe, 10
-                          días de gracia y reembolso híbrido con comisión
-                          operativa del 10%) y los{" "}
-                          <Link
-                            href="/legal/vendedores"
-                            target="_blank"
-                            className="text-link"
-                          >
-                            términos para vendedores
-                          </Link>
-                          .
-                        </span>
-                      </label>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
                         <button
                           type="button"
@@ -1115,12 +1062,13 @@ export function ProSubscription({
                           }
                           disabled={
                             busy ||
-                            !proTermsAccepted ||
                             !offer?.can_subscribe ||
                             plansLoading ||
                             plansError
                           }
-                          onClick={() => void handleCheckout(effectivePlan.id)}
+                          onClick={() =>
+                            openCheckoutTermsModal(effectivePlan.id)
+                          }
                         >
                           <CreditCard size={16} aria-hidden="true" />
                           {busy
@@ -1153,42 +1101,170 @@ export function ProSubscription({
               ) : null}
 
               <Dialog
-                open={busy || portalBusy}
-                onClose={() => {}}
+                open={Boolean(pendingCheckoutPlanId) || busy || portalBusy}
+                onClose={() => {
+                  if (!busy && !portalBusy) {
+                    setPendingCheckoutPlanId(null);
+                    setProTermsAccepted(false);
+                  }
+                }}
+                dismissible={!busy && !portalBusy}
+                busy={busy || portalBusy}
                 title={
                   portalBusy
                     ? "Abriendo portal de suscripción"
-                    : "Preparando tu pago seguro"
+                    : busy
+                      ? "Preparando tu pago seguro"
+                      : "Confirma las condiciones de Véndame Pro"
                 }
-                style={{ maxWidth: 420 }}
+                style={{ maxWidth: busy || portalBusy ? 420 : 520 }}
               >
-                <div
-                  className="form-stack"
-                  style={{
-                    marginTop: 0,
-                    textAlign: "center",
-                    padding: "12px 8px",
-                    alignItems: "center",
-                  }}
-                >
-                  <Loader2
-                    size={36}
-                    aria-hidden="true"
+                {busy || portalBusy ? (
+                  <div
+                    className="form-stack"
                     style={{
-                      color: "var(--primary, #5E17EB)",
-                      animation: "spin 1s linear infinite",
+                      marginTop: 0,
+                      textAlign: "center",
+                      padding: "12px 8px",
+                      alignItems: "center",
                     }}
-                  />
-                  <strong>
-                    {portalBusy
-                      ? "Conectando con el portal de gestión…"
-                      : "Redirigiendo a la pasarela de pago…"}
-                  </strong>
-                  <p className="field-hint" style={{ margin: 0 }}>
-                    Espera un momento, por favor no cierres ni recargues esta
-                    ventana.
-                  </p>
-                </div>
+                  >
+                    <Loader2
+                      size={36}
+                      aria-hidden="true"
+                      style={{
+                        color: "var(--primary, #5E17EB)",
+                        animation: "spin 1s linear infinite",
+                      }}
+                    />
+                    <strong>
+                      {portalBusy
+                        ? "Conectando con el portal de gestión…"
+                        : "Redirigiendo a la pasarela de pago…"}
+                    </strong>
+                    <p className="field-hint" style={{ margin: 0 }}>
+                      Espera un momento, por favor no cierres ni recargues esta
+                      ventana.
+                    </p>
+                  </div>
+                ) : (
+                  <form
+                    className="form-stack"
+                    style={{ marginTop: 0 }}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (pendingCheckoutPlanId && proTermsAccepted) {
+                        void handleCheckout(pendingCheckoutPlanId);
+                      }
+                    }}
+                  >
+                    <p style={{ margin: 0, fontSize: "0.94rem", lineHeight: 1.5 }}>
+                      Antes de continuar a <strong>Stripe</strong>, revisa los
+                      puntos clave de tu suscripción{" "}
+                      <strong>
+                        {billing === "annual" ? "anual (12 meses)" : "mensual"}
+                      </strong>
+                      :
+                    </p>
+                    <ul
+                      style={{
+                        margin: 0,
+                        paddingLeft: 18,
+                        display: "grid",
+                        gap: 6,
+                        fontSize: "0.88rem",
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      <li>
+                        <strong>Cobro en USD y renovación automática:</strong>{" "}
+                        se renueva al final de cada periodo hasta que canceles
+                        desde tu panel o el portal de gestión.
+                      </li>
+                      <li>
+                        <strong>Procesamiento con Stripe:</strong> Vendame no
+                        almacena tu tarjeta. En países cubiertos por Stripe
+                        Managed Payments, Stripe actúa como Merchant of Record
+                        (MoR) para impuestos y facturación.
+                      </li>
+                      <li>
+                        <strong>Margen de 10 días:</strong> al vencer sin
+                        renovación tienes 10 días de gracia; después tu tienda
+                        vuelve al Plan Gratis ocultando de forma segura los
+                        productos excedentes sin eliminarlos.
+                      </li>
+                      <li>
+                        <strong>Política de reembolsos:</strong> 90% dentro de
+                        los primeros 7 días (10% comisión operativa); tras 7
+                        días, prorrateo por días usados más 10% de comisión.
+                      </li>
+                    </ul>
+                    <label
+                      className="check-label"
+                      style={{ fontSize: "0.88rem", lineHeight: 1.45 }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={proTermsAccepted}
+                        onChange={(e) => setProTermsAccepted(e.target.checked)}
+                        required
+                      />
+                      <span>
+                        He leído y acepto las{" "}
+                        <Link
+                          href="/legal/pro"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-link"
+                        >
+                          condiciones de Véndame Pro y reembolsos
+                        </Link>
+                        , los{" "}
+                        <Link
+                          href="/legal/vendedores"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-link"
+                        >
+                          términos para vendedores
+                        </Link>{" "}
+                        y la{" "}
+                        <Link
+                          href="/legal/privacidad"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-link"
+                        >
+                          política de privacidad
+                        </Link>
+                        .
+                      </span>
+                    </label>
+                    <div
+                      className="action-row"
+                      style={{ justifyContent: "flex-end", gap: 10 }}
+                    >
+                      <button
+                        type="button"
+                        className="button outlined"
+                        onClick={() => {
+                          setPendingCheckoutPlanId(null);
+                          setProTermsAccepted(false);
+                        }}
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        className="button primary"
+                        disabled={!proTermsAccepted}
+                      >
+                        <CreditCard size={15} aria-hidden="true" />
+                        Aceptar y continuar al pago
+                      </button>
+                    </div>
+                  </form>
+                )}
               </Dialog>
 
               {salesPlan && (

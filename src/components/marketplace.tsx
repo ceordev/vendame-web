@@ -17,6 +17,7 @@ import {
   MapPin,
   MessageCircle,
   Store,
+  ChevronLeft,
   ChevronRight,
   Search,
   Compass,
@@ -147,6 +148,12 @@ function CatalogView({
   const [loadingMore, setLoadingMore] = useState(false);
   const [retry, setRetry] = useState(0);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const categoryListRef = useRef<HTMLDivElement>(null);
+  const [catScroll, setCatScroll] = useState({
+    overflowing: false,
+    left: false,
+    right: false,
+  });
   const defaultQueryKey =
     "category=Todos&city=Todas+las+ciudades&condition=Todos&sort=recent&q=&max=";
 
@@ -275,6 +282,45 @@ function CatalogView({
       ),
     [presentCategories],
   );
+  const updateCategoryScroll = useCallback(() => {
+    const el = categoryListRef.current;
+    if (!el) return;
+    const overflowing = el.scrollWidth - el.clientWidth > 4;
+    const left = el.scrollLeft > 4;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setCatScroll((prev) =>
+      prev.overflowing === overflowing &&
+      prev.left === left &&
+      prev.right === right
+        ? prev
+        : { overflowing, left, right },
+    );
+  }, []);
+  useEffect(() => {
+    const el = categoryListRef.current;
+    if (!el) return;
+    updateCategoryScroll();
+    el.addEventListener("scroll", updateCategoryScroll, { passive: true });
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(updateCategoryScroll);
+      observer.observe(el);
+    }
+    window.addEventListener("resize", updateCategoryScroll);
+    return () => {
+      el.removeEventListener("scroll", updateCategoryScroll);
+      observer?.disconnect();
+      window.removeEventListener("resize", updateCategoryScroll);
+    };
+  }, [availableCategoryItems.length, updateCategoryScroll]);
+  function scrollCategories(direction: -1 | 1) {
+    const el = categoryListRef.current;
+    if (!el) return;
+    el.scrollBy({
+      left: direction * Math.max(220, Math.round(el.clientWidth * 0.65)),
+      behavior: "smooth",
+    });
+  }
   const deliveryLabel =
     delivery.city && delivery.city !== "Todas las ciudades"
       ? `${delivery.city}, ${countryNameByCode(delivery.countryCode)}`
@@ -386,26 +432,51 @@ function CatalogView({
                 </h2>
               </div>
             </div>
-            <div className="category-list">
-              {availableCategoryItems.map(({ cat, index: i }) => {
-                const Icon = icons[i];
-                return (
-                  <button
-                    key={cat}
-                    className={`category ${category === cat ? "selected" : ""}`}
-                    onClick={() => {
-                      setCategory(cat);
-                      setLimit(12);
-                    }}
-                    aria-pressed={category === cat}
-                  >
-                    <span className={`category-icon category-color-${i}`}>
-                      <Icon size={27} strokeWidth={1.6} />
-                    </span>
-                    <span>{shortNames[i]}</span>
-                  </button>
-                );
-              })}
+            <div className="category-carousel-wrap">
+              {catScroll.left && (
+                <button
+                  type="button"
+                  className="category-carousel-arrow is-left"
+                  aria-label="Ver categorías anteriores"
+                  onClick={() => scrollCategories(-1)}
+                >
+                  <ChevronLeft size={18} aria-hidden="true" />
+                </button>
+              )}
+              <div
+                ref={categoryListRef}
+                className={`category-list${catScroll.overflowing ? " is-carousel" : ""}`}
+              >
+                {availableCategoryItems.map(({ cat, index: i }) => {
+                  const Icon = icons[i];
+                  return (
+                    <button
+                      key={cat}
+                      className={`category ${category === cat ? "selected" : ""}`}
+                      onClick={() => {
+                        setCategory(cat);
+                        setLimit(12);
+                      }}
+                      aria-pressed={category === cat}
+                    >
+                      <span className={`category-icon category-color-${i}`}>
+                        <Icon size={27} strokeWidth={1.6} />
+                      </span>
+                      <span>{shortNames[i]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {catScroll.right && (
+                <button
+                  type="button"
+                  className="category-carousel-arrow is-right"
+                  aria-label="Ver más categorías"
+                  onClick={() => scrollCategories(1)}
+                >
+                  <ChevronRight size={18} aria-hidden="true" />
+                </button>
+              )}
             </div>
           </section>
         )}
