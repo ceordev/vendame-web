@@ -716,6 +716,7 @@ export function Footer() {
             <Link href="/legal/terminos">Términos de uso</Link>
             <Link href="/legal/compradores">Términos para compradores</Link>
             <Link href="/legal/vendedores">Términos para vendedores</Link>
+            <Link href="/legal/pro">Véndame Pro y reembolsos</Link>
             <Link href="/legal/eliminar-cuenta">Eliminar cuenta y datos</Link>
             <Link href="/legal/soporte">Ayuda y contacto</Link>
           </div>

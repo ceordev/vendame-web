@@ -35,6 +35,8 @@ import { ProPlanPrices } from "./pro-workspace-hero";
 import { ProSalesContact } from "./pro-sales-contact";
 import { Dialog } from "./dialog";
 import type { PublicPlan } from "@/lib/public-offer";
+import { legalVersion } from "@/lib/legal";
+import { recordLegalConsent } from "@/lib/legal-consent";
 
 type Payment = {
   id: string;
@@ -176,6 +178,7 @@ export function ProSubscription({
     [refundError, setRefundError] = useState("");
   const [cancelModalOpen, setCancelModalOpen] = useState(false),
     [cancelBusy, setCancelBusy] = useState(false);
+  const [proTermsAccepted, setProTermsAccepted] = useState(false);
   const generation = useRef(0);
   const returnHandled = useRef(false);
 
@@ -317,11 +320,25 @@ export function ProSubscription({
   const handleCheckout = useCallback(
     async (targetPlanId: string) => {
       if (busy || !user) return;
+      if (!proTermsAccepted) {
+        setError(
+          "Debes aceptar las condiciones de Véndame Pro y su política de reembolsos antes de continuar al pago.",
+        );
+        return;
+      }
       setBusy(true);
       setError("");
       setNotice("");
       let redirecting = false;
       try {
+        await recordLegalConsent({
+          consentType: "pro_subscription",
+          documents: ["pro", "vendedores", "privacidad"],
+          legalVersion,
+          storeId: overview?.store_id || undefined,
+          channel: "web",
+          metadata: { plan_id: targetPlanId, billing },
+        });
         const countryCode =
           typeof user.user_metadata?.country_code === "string"
             ? user.user_metadata.country_code
@@ -344,7 +361,7 @@ export function ProSubscription({
         if (!redirecting) setBusy(false);
       }
     },
-    [busy, user, billing, pathname],
+    [busy, user, billing, pathname, proTermsAccepted, overview?.store_id],
   );
 
   const handleOpenPortal = useCallback(async () => {
@@ -866,6 +883,40 @@ export function ProSubscription({
                           </div>
 
                           <div style={{ display: "grid", gap: 10 }}>
+                            <label
+                              className="check-label"
+                              style={{ fontSize: "0.85rem", lineHeight: 1.4 }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={proTermsAccepted}
+                                onChange={(e) =>
+                                  setProTermsAccepted(e.target.checked)
+                                }
+                                disabled={busy}
+                              />
+                              <span>
+                                Acepto las{" "}
+                                <Link
+                                  href="/legal/pro"
+                                  target="_blank"
+                                  className="text-link"
+                                >
+                                  condiciones de Véndame Pro y reembolsos
+                                </Link>{" "}
+                                (renovación automática en USD procesada por
+                                Stripe, 10 días de gracia y política de
+                                reembolso con comisión operativa del 10%) y los{" "}
+                                <Link
+                                  href="/legal/vendedores"
+                                  target="_blank"
+                                  className="text-link"
+                                >
+                                  términos para vendedores
+                                </Link>
+                                .
+                              </span>
+                            </label>
                             {planItem.can_checkout && itemPrice !== null ? (
                               <button
                                 type="button"
@@ -873,6 +924,7 @@ export function ProSubscription({
                                 style={{ width: "100%" }}
                                 disabled={
                                   busy ||
+                                  !proTermsAccepted ||
                                   !offer?.can_subscribe ||
                                   plansLoading ||
                                   plansError
@@ -1015,6 +1067,44 @@ export function ProSubscription({
                             completarse. Puedes iniciar uno nuevo cuando gustes.
                           </p>
                         )}
+                      <label
+                        className="check-label"
+                        style={{
+                          fontSize: "0.85rem",
+                          lineHeight: 1.4,
+                          marginBottom: 10,
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={proTermsAccepted}
+                          onChange={(e) =>
+                            setProTermsAccepted(e.target.checked)
+                          }
+                          disabled={busy}
+                        />
+                        <span>
+                          Acepto las{" "}
+                          <Link
+                            href="/legal/pro"
+                            target="_blank"
+                            className="text-link"
+                          >
+                            condiciones de Véndame Pro y reembolsos
+                          </Link>{" "}
+                          (renovación automática en USD procesada por Stripe, 10
+                          días de gracia y reembolso híbrido con comisión
+                          operativa del 10%) y los{" "}
+                          <Link
+                            href="/legal/vendedores"
+                            target="_blank"
+                            className="text-link"
+                          >
+                            términos para vendedores
+                          </Link>
+                          .
+                        </span>
+                      </label>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
                         <button
                           type="button"
@@ -1025,6 +1115,7 @@ export function ProSubscription({
                           }
                           disabled={
                             busy ||
+                            !proTermsAccepted ||
                             !offer?.can_subscribe ||
                             plansLoading ||
                             plansError

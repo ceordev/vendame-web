@@ -1,7 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FileText, Mail, Smartphone, Globe } from "lucide-react";
-import { legalAliases, legalDocuments, legalNavigation } from "@/lib/legal";
+import {
+  legalAliases,
+  legalDocuments,
+  legalNavigation,
+  legalVersion,
+  legalVersionDate,
+  legalVersionLabel,
+} from "@/lib/legal";
 type Props = { params: Promise<{ document: string }> };
 function resolveDocument(document: string) {
   return Object.hasOwn(legalAliases, document)
@@ -35,7 +42,7 @@ export async function generateMetadata({ params }: Props) {
   return {
     title: page.title,
     description: page.description,
-    robots: { index: false, follow: true },
+    robots: { index: true, follow: true },
   };
 }
 export default async function Page({ params }: Props) {
@@ -61,7 +68,9 @@ export default async function Page({ params }: Props) {
             <Smartphone size={15} />
             Aplicaciones móviles
           </span>
-          <span>Versión del 8 de diciembre de 2026</span>
+          <span>
+            {legalVersionLabel} · {legalVersionDate} ({legalVersion})
+          </span>
         </div>
       </header>
       <div className="legal-layout">

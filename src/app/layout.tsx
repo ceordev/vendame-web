@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Providers } from "@/components/providers";
 import { Header, Footer } from "@/components/chrome";
 import { PublicOfferProvider } from "@/components/public-offer-provider";
+import { LegalUpdateModal } from "@/components/legal-update-modal";
 import {
   DEFAULT_DESCRIPTION,
   DEFAULT_OG_IMAGE,
@@ -99,6 +100,7 @@ export default function RootLayout({
             <Header />
             <main id="contenido">{children}</main>
             <Footer />
+            <LegalUpdateModal />
           </PublicOfferProvider>
         </Providers>
       </body>

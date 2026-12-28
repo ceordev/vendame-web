@@ -28,6 +28,8 @@ import {
   toOnboardLegacyMethods,
 } from "@/lib/payment-methods";
 import { uploadImage, deleteImage, type UploadedImage } from "@/lib/media";
+import { legalVersion } from "@/lib/legal";
+import { recordLegalConsent } from "@/lib/legal-consent";
 import { useShop } from "./providers";
 import {
   StoreLocationPicker,
@@ -307,6 +309,14 @@ export function SellerOnboarding({ onCreated }: { onCreated: () => void }) {
         },
       );
       if (error) throw error;
+      void recordLegalConsent({
+        consentType: "seller_onboarding",
+        documents: ["vendedores", "privacidad"],
+        legalVersion,
+        storeId: typeof createdStoreId === "string" ? createdStoreId : undefined,
+        channel: "web",
+        metadata: { seller_type: type, country_code: country },
+      });
       if (user?.id) {
         const nextCurrency = countryCurrencyCode(country);
         const holderName = (

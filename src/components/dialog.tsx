@@ -14,6 +14,7 @@ export function Dialog({
   title,
   children,
   busy = false,
+  dismissible = true,
   className = "",
   style,
 }: {
@@ -22,6 +23,7 @@ export function Dialog({
   title: string;
   children: ReactNode;
   busy?: boolean;
+  dismissible?: boolean;
   className?: string;
   style?: CSSProperties;
 }) {
@@ -47,23 +49,27 @@ export function Dialog({
       className={`app-dialog ${className}`}
       style={style}
       aria-labelledby={titleId}
-      onClose={onClose}
+      onClose={() => {
+        if (dismissible) onClose();
+      }}
       onCancel={(event) => {
-        if (busy) event.preventDefault();
+        if (busy || !dismissible) event.preventDefault();
         else onClose();
       }}
     >
       <header className="app-dialog-heading">
         <h2 id={titleId}>{title}</h2>
-        <button
-          type="button"
-          className="dialog-close"
-          aria-label="Cerrar ventana"
-          disabled={busy}
-          onClick={onClose}
-        >
-          <X size={20} />
-        </button>
+        {dismissible && (
+          <button
+            type="button"
+            className="dialog-close"
+            aria-label="Cerrar ventana"
+            disabled={busy}
+            onClick={onClose}
+          >
+            <X size={20} />
+          </button>
+        )}
       </header>
       <div className="app-dialog-body">{children}</div>
     </dialog>

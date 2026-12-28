@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   MapPin,
@@ -805,6 +806,23 @@ export function CheckoutModal({
                 {submitError}
               </p>
             )}
+
+            <p
+              className="field-hint"
+              style={{ margin: "4px 0 0", fontSize: "0.82rem", lineHeight: 1.45 }}
+            >
+              El pago se coordina y realiza directamente con el vendedor.
+              Véndame no procesa ni custodia estos fondos. Al continuar aplican
+              los{" "}
+              <Link
+                href="/legal/compradores"
+                target="_blank"
+                className="text-link"
+              >
+                términos para compradores
+              </Link>
+              .
+            </p>
 
             <div className="form-actions">
               <button

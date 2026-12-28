@@ -516,7 +516,7 @@ export class StripeBillingProvider implements BillingProvider {
       this.config.managedPaymentsCountries,
     );
 
-    const buildForm = (managedPayments: boolean) => {
+    const buildForm = (managedPayments: boolean, requireTosConsent: boolean) => {
       const form = new URLSearchParams();
       form.set("mode", "subscription");
       form.set("locale", "es");
@@ -563,38 +563,52 @@ export class StripeBillingProvider implements BillingProvider {
         form.set("branding_settings[logo][url]", this.config.brandLogoUrl);
       }
 
+      if (requireTosConsent) {
+        form.set("consent_collection[terms_of_service]", "required");
+      }
+
       if (managedPayments) {
         form.set("managed_payments[enabled]", "true");
       }
       return form;
     };
 
-    let session: Record<string, unknown>;
+    let session: Record<string, unknown> | undefined;
     let appliedManagedPayments = useManagedPayments;
+    let requireTosConsent = true;
 
-    try {
-      session = await stripeRequest(this.config, "/checkout/sessions", {
-        method: "POST",
-        form: buildForm(useManagedPayments),
-        idempotencyKey: `checkout-${input.paymentId}-${useManagedPayments ? "mor" : "std"}`,
-      });
-    } catch (err) {
-      // If Managed Payments is not yet activated on the Stripe account, fall back
-      // gracefully to standard Checkout so payments are never blocked.
-      if (
-        useManagedPayments &&
-        err instanceof Error &&
-        /managed.?payments/i.test(err.message)
-      ) {
-        appliedManagedPayments = false;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const idempotencyKey = `checkout-${input.paymentId}-${appliedManagedPayments ? "mor" : "std"}-${requireTosConsent ? "tos" : "notos"}`;
+      try {
         session = await stripeRequest(this.config, "/checkout/sessions", {
           method: "POST",
-          form: buildForm(false),
-          idempotencyKey: `checkout-${input.paymentId}-std`,
+          form: buildForm(appliedManagedPayments, requireTosConsent),
+          idempotencyKey,
         });
-      } else {
+        break;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "";
+        // If Managed Payments is not yet activated on the Stripe account, fall back
+        // gracefully to standard Checkout so payments are never blocked.
+        if (appliedManagedPayments && /managed.?payments/i.test(message)) {
+          appliedManagedPayments = false;
+          continue;
+        }
+        // If Dashboard ToS URL is not yet configured in Stripe, retry without
+        // consent_collection so checkouts remain available (app-side consent is still recorded).
+        if (
+          requireTosConsent &&
+          /(consent_collection|terms_of_service)/i.test(message)
+        ) {
+          requireTosConsent = false;
+          continue;
+        }
         throw err;
       }
+    }
+
+    if (!session) {
+      throw new Error("Stripe no devolvió la sesión de checkout.");
     }
 
     const sessionId = String(session.id ?? "").trim();

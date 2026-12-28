@@ -20,8 +20,8 @@
       {
         "title": "Datos afectados",
         "paragraphs": [
-          "La solicitud abarca la cuenta de acceso, datos personales del perfil y tienda, documentos de identidad CI/NIT, publicaciones, imágenes de perfil y productos, favoritos, carrito y dispositivos de notificaciones. El historial de movimientos se conserva con el nombre “Usuario Desconocido” y un identificador interno para mantener las operaciones de ambas partes, sin acceso a la cuenta eliminada.",
-          "Los documentos de identidad y los medios públicos se borran durante el proceso. Los archivos de chats y comprobantes se programan para borrado siete días después de que la cuenta quede eliminada. Los contenidos de esas conversaciones también se depuran. Guarda antes lo que necesites; Vendame no puede borrar copias descargadas en dispositivos ajenos. No se promete borrado inmediato de respaldos."
+          "La solicitud abarca la cuenta de acceso, datos personales del perfil y tienda, documentos de identidad CI/NIT (u equivalentes fiscales), publicaciones, imágenes de perfil y productos, favoritos, carrito y dispositivos de notificaciones. El historial de movimientos se conserva con el nombre “Usuario Desconocido” y un identificador interno para mantener las operaciones de ambas partes, sin acceso a la cuenta eliminada.",
+          "Los documentos de identidad y los medios públicos se borran durante el proceso. Los archivos de chats y comprobantes se programan para borrado siete días después de que la cuenta quede eliminada. Los contenidos de esas conversaciones también se depuran. Guarda antes lo que necesites; Vendame no puede borrar copias descargadas en dispositivos ajenos. Los respaldos cifrados del sistema se sobrescriben conforme a los ciclos técnicos de retención de cada proveedor de infraestructura."
         ]
       },
       {
@@ -33,7 +33,7 @@
       {
         "title": "Estado de la solicitud",
         "paragraphs": [
-          "Recibir una referencia confirma que la solicitud quedó registrada. La cuenta no está eliminada hasta que termine el proceso y se te comunique el resultado. La eliminación no cancela compras, entregas ni reembolsos pendientes. Puedes consultar el estado escribiendo a contact@vendame.app."
+          "Recibir una referencia confirma que la solicitud quedó registrada. La cuenta no está eliminada hasta que termine el proceso y se te comunique el resultado. La eliminación no cancela compras, entregas, suscripciones activas ni reembolsos pendientes. Puedes consultar el estado escribiendo a contact@vendame.app."
         ]
       }
     ]
@@ -45,29 +45,39 @@
       {
         "title": "Responsable y contacto",
         "paragraphs": [
-          "Mavescor LLC, una LLC constituida en Nuevo México, Estados Unidos, es responsable de Vendame. Xelodi desarrolla la aplicación. Para consultas sobre privacidad, acceso, corrección o eliminación, escribe a contact@vendame.app. Este correo cuenta con un responsable de atención."
+          "Mavescor LLC, una LLC constituida en Nuevo México, Estados Unidos, es responsable del tratamiento de los datos de Vendame. Xelodi desarrolla la plataforma. Para consultas sobre privacidad, acceso, corrección, portabilidad o eliminación, escribe a contact@vendame.app. Este correo cuenta con un responsable de atención."
         ]
       },
       {
         "title": "Alcance",
         "paragraphs": [
-          "Vendame conecta compradores y vendedores de productos físicos en Bolivia. Puedes explorar el catálogo sin crear una cuenta. Esta política cubre la aplicación y sus servicios de autenticación, almacenamiento, mensajería y notificaciones."
+          "Vendame conecta compradores y vendedores de productos físicos. Puedes explorar el catálogo sin crear una cuenta. Esta política cubre el sitio web, las aplicaciones móviles y sus servicios de autenticación, almacenamiento, facturación de suscripciones, mensajería, correos transaccionales y notificaciones."
         ]
       },
       {
         "title": "Datos y finalidades",
         "paragraphs": [
-          "Al crear una cuenta tratamos nombre, correo, teléfono y ciudad para identificarte, autenticarte y permitir la coordinación de compras. La contraseña se gestiona mediante el servicio de autenticación; no debes enviarla por chat o soporte.",
-          "Para vendedores tratamos datos del negocio, identidad, CI o NIT y documentos aportados para verificar su identidad. El perfil comercial y la ubicación que el vendedor publique son visibles en el catálogo; los documentos de identidad no están destinados a publicarse.",
+          "Al crear una cuenta tratamos nombre, correo, teléfono, país y ciudad para identificarte, autenticarte, confirmar que eres mayor de 18 años y permitir la coordinación de compras. La contraseña se gestiona mediante el servicio de autenticación; no debes enviarla por chat o soporte.",
+          "Para vendedores tratamos datos del negocio, identidad, documentos oficiales de identidad o registro fiscal (como CI, DNI, RUT, CC o NIT) y fotografías de anverso/reverso aportadas para verificación de identidad y prevención de fraude o cuentas duplicadas. El acceso a estos documentos está restringido a los procesos de verificación y cumplimiento; el perfil comercial y la ubicación pública de la tienda son visibles en el catálogo, pero los documentos de identidad nunca se publican.",
           "Tratamos productos, imágenes, favoritos, carrito, mensajes, pedidos, direcciones y ubicaciones proporcionadas, datos de entrega, comprobantes y reclamos para prestar el servicio, coordinar operaciones y prevenir abusos. Los destinatarios de mensajes y los participantes de una operación pueden consultar la información necesaria para esa interacción.",
-          "Si habilitas notificaciones, tratamos identificadores del dispositivo y preferencias para enviar avisos. La publicidad por notificación requiere una preferencia separada. Puedes administrar permisos desde el sistema y las preferencias disponibles en la aplicación."
+          "Si habilitas notificaciones, tratamos identificadores del dispositivo y preferencias para enviar avisos. La publicidad por notificación requiere una preferencia separada. Puedes administrar permisos desde el sistema y las preferencias disponibles en la aplicación.",
+          "Para suscripciones Véndame Pro tratamos identificadores de plan, historial de pagos, estado fiscal/país de facturación, referencias de comprobantes, facturas y solicitudes de reembolso. Vendame nunca recibe ni almacena el número completo de tarjeta ni el código CVV.",
+          "Registramos de forma inmutable y verificable cada aceptación de documentos legales (tipo de aceptación, versión y resumen criptográfico de los documentos aceptados, fecha y hora del servidor, dirección IP, navegador o agente de usuario y canal) con fines de cumplimiento legal, auditoría y defensa ante reclamos o disputas."
         ]
       },
       {
-        "title": "Proveedores y destinatarios",
+        "title": "Proveedores y subprocesadores",
         "paragraphs": [
-          "Usamos Supabase para autenticación y datos, Cloudflare para archivos e infraestructura y, cuando está habilitado, Firebase Cloud Messaging para notificaciones. Estos servicios pueden procesar datos fuera de Bolivia. Los mapas pueden solicitar teselas a OpenStreetMap y la tipografía puede descargarse desde Google Fonts; esas conexiones transmiten información técnica, como la dirección IP y los recursos solicitados. Los enlaces externos se abren bajo las políticas del sitio de destino.",
-          "Vendame no utiliza publicidad basada en seguimiento entre aplicaciones ni vende tus datos."
+          "Para operar Vendame compartimos únicamente los datos necesarios con los siguientes proveedores tecnológicos, quienes pueden procesar información fuera de tu país de residencia bajo medidas contractuales y técnicas de seguridad:",
+          "Supabase: autenticación de usuarios, base de datos relacional y ejecución de funciones de servidor.",
+          "Cloudflare: infraestructura web, red de distribución de contenido (CDN), almacenamiento de archivos multimedia y detección aproximada de país por dirección IP (mediante el encabezado de red correspondiente) para mostrar monedas, métodos de pago y precios aplicables.",
+          "Stripe: procesamiento seguro de pagos y suscripciones de Véndame Pro, prevención de fraude, gestión del portal de facturación y emisión de recibos o facturas. En los países cubiertos por Stripe Managed Payments, Stripe actúa como Merchant of Record (comerciante registrado) y puede tratar datos de facturación, país de la tarjeta e IP para cumplimiento fiscal conforme a su propia política de privacidad.",
+          "Mesa de Pagos: procesamiento de pagos por QR local para suscripciones en los países y planes donde esta modalidad esté habilitada.",
+          "Resend: envío de correos electrónicos transaccionales (bienvenida, verificación, avisos de cupo, ciclo de vida de suscripción Pro y confirmación de eliminación de cuenta).",
+          "Firebase Cloud Messaging: envío de notificaciones push en dispositivos móviles cuando el usuario habilita permisos.",
+          "OpenStreetMap: provisión de teselas cartográficas cada vez que el usuario abre un mapa o selector de ubicación en la web o en las aplicaciones móviles; esa conexión transmite datos técnicos como la dirección IP y el área consultada.",
+          "Google Fonts: descarga de recursos tipográficos únicamente en los canales donde no se sirvan localmente.",
+          "Vendame no utiliza publicidad basada en seguimiento entre aplicaciones ni vende tus datos personales."
         ]
       },
       {
@@ -77,7 +87,7 @@
           "Antes de ejecutar la eliminación se comprueban pedidos, solicitudes de compra, reclamos, devoluciones y denuncias pendientes, tanto de compradores como de vendedores. Puedes registrar la solicitud aunque existan asuntos pendientes; el equipo debe informarte sobre ellos y su tratamiento. La eliminación no cancela obligaciones pendientes.",
           "Al completarse la eliminación se retira el acceso, se borran los documentos de identidad CI/NIT y se eliminan los datos personales del perfil y de la tienda. Las publicaciones se retiran y se borran sus imágenes y las de perfil. Los movimientos y registros comerciales necesarios para mantener el historial de las operaciones de ambas partes se conservan con el nombre “Usuario Desconocido”. Esto constituye seudonimización del historial: se conserva un identificador interno de participante, no una cuenta utilizable.",
           "Los mensajes aportados por la cuenta eliminada se sustituyen por un aviso de eliminación. Los archivos y contenidos asociados a sus conversaciones y comprobantes se programan para borrado siete días después de completarse la eliminación, incluidos archivos compartidos en esas conversaciones u operaciones. Conserva antes los documentos que necesites. Los procesos de limpieza se reintentan ante fallos; no se anuncia su finalización mientras queden archivos pendientes. Las copias descargadas por otros participantes no pueden retirarse de sus dispositivos.",
-          "La conservación del historial comercial debe limitarse a lo necesario y a las obligaciones aplicables. La política de rotación de respaldos debe validarse con los proveedores; no se promete borrado instantáneo de copias de seguridad.",
+          "Los registros de facturación, comprobantes fiscales de suscripciones y bitácoras de aceptación legal pueden conservarse durante los plazos mínimos exigidos por ley para fines contables, tributarios, prevención de fraude y defensa de reclamos. Los respaldos cifrados del sistema se eliminan de manera automática conforme a los ciclos de rotación estándar de nuestros proveedores de infraestructura.",
           "Puedes elegir un motivo de eliminación, incluida la opción de no responder. El motivo se usa para conocer causas de baja y no impide solicitarla. Si la comprobación detecta asuntos pendientes que consideras incorrectos, puedes solicitar una revisión manual; esa revisión no elimina por sí sola pedidos o devoluciones existentes."
         ]
       },
@@ -85,7 +95,60 @@
         "title": "Permisos y opciones",
         "paragraphs": [
           "La selección de imágenes se usa para publicar productos y aportar archivos. El acceso a cámara o fotos depende de las funciones elegidas y de los permisos del sistema. La ubicación comercial se proporciona al seleccionar el punto del mapa; no se solicita seguimiento continuo de tu ubicación.",
-          "Puedes consultar el catálogo sin registrarte y comunicarte con contact@vendame.app para ejercer tus opciones sobre tus datos."
+          "Puedes consultar el catálogo sin registrarte y comunicarte con contact@vendame.app para ejercer tus derechos de acceso, rectificación, cancelación, oposición o cualquier consulta sobre tus datos personales."
+        ]
+      }
+    ]
+  },
+  "pro": {
+    "title": "Condiciones de Véndame Pro y reembolsos",
+    "intro": [
+      "Estas condiciones regulan la contratación, renovación, cancelación y reembolso de las suscripciones de pago Véndame Pro ofrecidas por Mavescor LLC a vendedores registrados en Vendame."
+    ],
+    "sections": [
+      {
+        "title": "Suscripción, moneda y renovación automática",
+        "paragraphs": [
+          "Véndame Pro es un servicio digital opcional para tiendas que desean ampliar su capacidad de publicación, personalización visual, ubicaciones, puntos de recojo, analítica y soporte prioritario. El precio vigente, la moneda (habitualmente USD en línea) y las características del plan se muestran antes de confirmar el pago.",
+          "Salvo que el plan o método indique expresamente un pago único, las suscripciones en línea tienen renovación automática al finalizar cada ciclo (mensual o anual, cuando esté disponible). La modalidad anual aplica un descuento equivalente a 1 mes frente a 12 pagos mensuales consecutivos y se factura por adelantado por un periodo de 12 meses.",
+          "Al contratar una suscripción autorizas el cargo recurrente del importe del plan más los impuestos aplicables en tu método de pago hasta que canceles la renovación."
+        ]
+      },
+      {
+        "title": "Procesador de pagos y Merchant of Record (Stripe)",
+        "paragraphs": [
+          "Los pagos en línea de Véndame Pro se procesan de forma segura a través de Stripe. Vendame no recibe, procesa ni almacena los números completos de tu tarjeta ni tu código CVV.",
+          "En los países cubiertos por Stripe Managed Payments, Stripe actúa como Merchant of Record (comerciante registrado) de la transacción: gestiona el cobro, calcula y recauda los impuestos indirectos aplicables (como IVA, GST o impuesto sobre ventas) y emite el comprobante o factura correspondiente.",
+          "En los países fuera de esa cobertura, la suscripción se procesa mediante Stripe en modalidad estándar o, cuando esté habilitado para tu país, mediante pasarelas locales como Mesa de Pagos (QR local). En dichos casos, las obligaciones tributarias locales que puedan corresponder al comprador o a la empresa se rigen por la normativa aplicable en su jurisdicción."
+        ]
+      },
+      {
+        "title": "Cancelación y periodo de gracia de 10 días",
+        "paragraphs": [
+          "Puedes cancelar la renovación automática en cualquier momento desde tu panel de suscripción o mediante el portal de gestión de Stripe. Al cancelar, conservarás todos los beneficios de Véndame Pro hasta el último día del periodo ya pagado y no se realizarán nuevos cargos posteriores.",
+          "Cuando una suscripción vence sin renovación confirmada, tu tienda dispone de un periodo de gracia de 10 días calendario para regularizar el pago sin perder su personalización ni visibilidad. Finalizado dicho margen sin pago confirmado, la tienda regresa automáticamente al Plan Gratis: los productos que excedan el cupo gratuito vigente (por defecto 6 productos activos) se ocultan de forma segura sin ser eliminados y volverán a estar disponibles cuando reactives un plan Pro."
+        ]
+      },
+      {
+        "title": "Política de reembolsos híbrida",
+        "paragraphs": [
+          "Reembolso dentro de los primeros 7 días calendario: si solicitas un reembolso dentro de los 7 días posteriores a la fecha del pago de una suscripción en línea, se reembolsa el 90% del importe pagado, reteniéndose una comisión operativa y de pasarela del 10%.",
+          "Reembolso después de los 7 días calendario (dentro del periodo activo): se descuenta el costo proporcional por los días transcurridos desde el primer día del ciclo más una comisión operativa y de pasarela del 10%. El saldo neto resultante constituye el importe del reembolso.",
+          "Revisión manual antifraude: las cuentas con historial de reembolsos frecuentes (1 o más reembolsos previos en los últimos 60 días, o 2 o más en los últimos 180 días) se envían automáticamente a revisión manual por el equipo de soporte antes de autorizar o rechazar la devolución.",
+          "Efecto del reembolso: al aprobarse y completarse un reembolso, la suscripción Véndame Pro se cancela de forma inmediata y la tienda vuelve al Plan Gratis, ocultándose los productos que excedan el cupo gratuito vigente.",
+          "Los pagos realizados por QR local (Mesa de Pagos) u otros acuerdos directos gestionados por ventas no cuentan con reembolso automático y deben solicitarse manualmente escribiendo a contact@vendame.app."
+        ]
+      },
+      {
+        "title": "Contracargos y disputas de pago",
+        "paragraphs": [
+          "Si consideras que existe un error en un cobro, contacta primero a contact@vendame.app para resolverlo con rapidez. Iniciar un contracargo (chargeback) fraudulento, abusivo o sin fundamento tras haber recibido o utilizado el servicio constituye un incumplimiento grave y faculta a Mavescor LLC a suspender preventivamente la tienda, revocar beneficios Pro y restringir la cuenta mientras se resuelve la disputa ante el procesador de pagos."
+        ]
+      },
+      {
+        "title": "Cambios de precios y condiciones",
+        "paragraphs": [
+          "Mavescor LLC puede actualizar los precios, límites de cupo o características de Véndame Pro informando previamente a los suscriptores. Las modificaciones de precio aplicarán únicamente al siguiente ciclo de facturación y nunca de forma retroactiva sobre un periodo ya pagado. Cuando se publiquen nuevas versiones de estas condiciones, se te solicitará tu aceptación antes de continuar operando o renovar."
         ]
       }
     ]
@@ -99,7 +162,7 @@
       {
         "title": "Vendame es un servicio de Mavescor LLC, una LLC constituida en Nuevo México, Estados Unidos, desarrollado por Xelodi.",
         "paragraphs": [
-          "Escríbenos a contact@vendame.app para soporte, privacidad o problemas con tu cuenta."
+          "Escríbenos a contact@vendame.app para soporte, privacidad, reportes de propiedad intelectual o problemas con tu cuenta."
         ]
       },
       {
@@ -134,33 +197,51 @@
     "intro": [],
     "sections": [
       {
-        "title": "Servicio y contacto",
+        "title": "Servicio, rol de intermediario y contacto",
         "paragraphs": [
-          "Vendame es un marketplace de Mavescor LLC, una LLC constituida en Nuevo México, Estados Unidos, desarrollado por Xelodi, para la publicación y coordinación de compras de productos físicos en Bolivia. Contacto: contact@vendame.app."
+          "Vendame es un marketplace tecnológico operado por Mavescor LLC, una LLC constituida en Nuevo México, Estados Unidos, desarrollado por Xelodi, para la publicación y coordinación de compras de productos físicos entre terceros. Contacto: contact@vendame.app.",
+          "Mavescor LLC actúa estrictamente como proveedor tecnológico e intermediario de contacto: no es propietario, fabricante, importador ni vendedor de los productos físicos publicados, no procesa ni custodia los pagos directos entre compradores y vendedores, y no presta servicios propios de transporte o mensajería."
         ]
       },
       {
-        "title": "Cuentas y publicaciones",
+        "title": "Edad mínima, cuentas y capacidad legal",
         "paragraphs": [
+          "Para crear una cuenta, comprar o vender en Vendame debes tener al menos 18 años cumplidos y plena capacidad legal para contratar conforme a la normativa de tu país de residencia. Al registrarte declaras que cumples este requisito.",
           "Debes proporcionar información veraz, proteger tus credenciales y publicar solo contenido y productos que tengas derecho a ofrecer. El vendedor es responsable de la exactitud del precio, inventario, descripción, identidad comercial, datos de cobro y condiciones de entrega. El comprador debe revisar lo acordado antes de confirmar una operación."
         ]
       },
       {
-        "title": "Verificación de documentos",
+        "title": "Verificación de documentos y puntuación de verificabilidad",
         "paragraphs": [
-          "La revisión de documentos de vendedor se atiende en un plazo de hasta 72 horas hábiles. Ese plazo corresponde a la verificación documental; no es un plazo de eliminación de cuenta."
+          "La revisión de documentos de vendedor se atiende en un plazo de hasta 72 horas hábiles. Ese plazo corresponde a la verificación documental; no es un plazo de eliminación de cuenta.",
+          "Tanto la etiqueta de verificación documental (CI/NIT u otros equivalentes) como cualquier puntuación numérica de verificabilidad (por ejemplo, X/10) mostrada en los métodos de pago son indicadores técnicos e informativos de consistencia entre datos declarados. No constituyen una certificación bancaria, aval financiero, garantía de solvencia, garantía de autenticidad o entrega del producto, ni un seguro contra fraude."
         ]
       },
       {
         "title": "Contenido y productos prohibidos",
         "paragraphs": [
-          "No se permite contenido ilegal, sexual explícito, de explotación o abuso infantil, amenazas, acoso, odio, suplantación, fraude, spam ni violaciones de propiedad intelectual. No se permiten productos ilícitos, robados, falsificados o cuya comercialización infrinja la normativa aplicable. No uses mensajes o publicaciones para solicitar contraseñas o realizar estafas. Estas reglas se aplican a publicaciones, perfiles, imágenes y conversaciones."
+          "No se permite contenido ilegal, sexual explícito, de explotación o abuso infantil, amenazas, acoso, odio, suplantación, fraude, spam ni violaciones de propiedad intelectual. No se permiten productos ilícitos, robados, falsificados, armas, drogas ni artículos cuya comercialización infrinja la normativa aplicable. No uses mensajes o publicaciones para solicitar contraseñas o realizar estafas. Estas reglas se aplican a publicaciones, perfiles, imágenes, reseñas y conversaciones."
         ]
       },
       {
-        "title": "Pagos y entregas",
+        "title": "Pagos directos, medios externos y entregas",
         "paragraphs": [
-          "Los pagos directos de productos físicos se coordinan entre comprador y vendedor. Vendame no procesa ni custodia esos pagos. Comprueba la identidad del destinatario y conserva los comprobantes. Los participantes deben acordar precio, entrega, cancelación y devolución. La aplicación permite registrar y gestionar pedidos y reclamos; reportar un problema no equivale a recibir un reembolso."
+          "Los pagos directos de productos físicos se coordinan exclusivamente entre comprador y vendedor. Vendame no procesa, retiene ni custodia esos pagos. Comprueba siempre la identidad del titular destinatario y conserva tus comprobantes.",
+          "La inclusión de medios de pago locales o internacionales configurados por el vendedor (como transferencias bancarias, códigos QR, billeteras digitales, Zelle, Binance Pay u otros) es estrictamente informativa. Vendame no intermedia divisas ni activos virtuales; cada vendedor ofrece y utiliza dichos medios bajo su exclusiva responsabilidad legal, tributaria y cambiaria.",
+          "Los participantes deben acordar precio final, envío o entrega, cancelación y devolución. El panel de pedidos y reclamos funciona únicamente como herramienta de registro y comunicación; Vendame no actúa como árbitro vinculante ni como entidad financiera. Reportar un problema o abrir un reclamo no equivale a recibir ni garantizar un reembolso."
+        ]
+      },
+      {
+        "title": "Suscripciones Véndame Pro",
+        "paragraphs": [
+          "Las tiendas que contraten planes de pago Véndame Pro se rigen además por las Condiciones de Véndame Pro y reembolsos (/legal/pro), que regulan la renovación automática en USD, el procesamiento mediante Stripe (y Stripe Managed Payments como Merchant of Record en los países cubiertos), el periodo de gracia de 10 días y la política de reembolsos híbrida."
+        ]
+      },
+      {
+        "title": "Propiedad intelectual y procedimiento de retirada (DMCA)",
+        "paragraphs": [
+          "Todo el software, diseño, marca y elementos propios de Vendame pertenecen a Mavescor LLC o a sus licenciantes. Al publicar contenido en tu tienda o perfil, otorgas a Mavescor LLC una licencia no exclusiva, mundial y libre de regalías para alojarlo, reproducirlo, mostrarlo y promocionarlo dentro de la web, las aplicaciones y los canales de difusión de Vendame mientras permanezca publicado.",
+          "Si eres titular de derechos de autor o marca y consideras que una publicación infringe tus derechos, envía una notificación formal a contact@vendame.app con el asunto “Notificación de propiedad intelectual / DMCA”, identificando la obra o marca protegida, los enlaces exactos del contenido presuntamente infractor, tus datos de contacto y una declaración de buena fe de que el uso no está autorizado. Mavescor LLC revisará y retirará o restringirá el contenido cuando corresponda conforme a la ley aplicable."
         ]
       },
       {
@@ -168,8 +249,22 @@
         "paragraphs": [
           "Puedes reportar publicaciones y tiendas desde sus pantallas y reportar usuarios o mensajes desde el menú del chat. Puedes bloquear o desbloquear desde la tienda o el chat. El bloqueo impide mensajes entre ambos y oculta sus productos en el catálogo de tu cuenta; los pedidos y reclamos siguen disponibles desde Compras o Ventas.",
           "Los productos nuevos y los cambios de contenido, imágenes o variantes requieren revisión antes de mostrarse en el catálogo. El vendedor puede consultar el estado de su publicación en su tienda. La revisión no garantiza la calidad ni la autenticidad del producto y no reemplaza las obligaciones del vendedor.",
-          "Mavescor LLC cuenta con un equipo de moderación que revisa denuncias y reportes. Los reportes generales se revisan en hasta 72 horas y las denuncias por posibles estafas en hasta 72 horas hábiles. La revisión no garantiza que se adopten medidas ni que se apruebe una devolución. Los problemas de pedidos deben coordinarse entre comprador y vendedor mediante el chat; las posibles estafas pueden denunciarse para revisión. Para alertas de seguridad o contenido ilícito, contacta a contact@vendame.app. Las decisiones deben respetar la normativa aplicable y los derechos de los usuarios.",
+          "Mavescor LLC cuenta con un equipo de moderación que revisa denuncias y reportes. Los reportes generales se revisan en hasta 72 horas y las denuncias por posibles estafas en hasta 72 horas hábiles. La revisión no garantiza que se adopten medidas ni que se apruebe una devolución. Mavescor LLC se reserva la facultad de retirar publicaciones, limitar visibilidad o suspender/cancelar cuentas ante indicios razonables de fraude, suplantación, riesgo para la comunidad, contracargos abusivos o incumplimiento de estos términos. Las decisiones respetarán la normativa aplicable y los derechos irrenunciables de los usuarios.",
           "Las tiendas Pro disponen de soporte prioritario; el resto puede registrar solicitudes de soporte. Las denuncias de seguridad y abuso se registran y revisan independientemente del plan. La prioridad de soporte no permite omitir controles de seguridad ni garantiza un resultado favorable."
+        ]
+      },
+      {
+        "title": "Disponibilidad, exclusión de garantías y limitación de responsabilidad",
+        "paragraphs": [
+          "Vendame se proporciona “tal cual” (AS IS) y “según disponibilidad” (AS AVAILABLE), sin garantías expresas ni implícitas de operación ininterrumpida, ausencia total de errores o idoneidad para un propósito específico. Mavescor LLC no será responsable por fallas, caídas o retrasos causados por fuerza mayor o por terceros proveedores (redes, telecomunicaciones, pasarelas de pago, mapas o infraestructura en la nube).",
+          "En la máxima medida permitida por la ley aplicable, Mavescor LLC, sus socios, desarrolladores y colaboradores no serán responsables por daños indirectos, incidentales, punitivos, pérdida de datos, pérdida de oportunidades ni lucro cesante derivados del uso de la plataforma o de operaciones realizadas entre usuarios.",
+          "En la máxima medida permitida por la ley, la responsabilidad total acumulada de Mavescor LLC frente a cualquier usuario por reclamos vinculados a Vendame no excederá el importe efectivamente pagado por dicho usuario a Vendame en los doce (12) meses anteriores al hecho que originó el reclamo, o USD 50 en caso de usuarios sin pagos realizados a Vendame."
+        ]
+      },
+      {
+        "title": "Indemnidad del vendedor",
+        "paragraphs": [
+          "Quienes vendan o publiquen productos en Vendame aceptan defender, indemnizar y mantener indemne a Mavescor LLC, sus miembros, desarrolladores y colaboradores frente a cualquier reclamo, demanda, sanción administrativa, multa o gasto legal razonable interpuesto por compradores, titulares de propiedad intelectual o autoridades tributarias/regulatorias como consecuencia de: (a) los productos vendidos, su calidad, legalidad o seguridad; (b) la veracidad de sus publicaciones o datos de cobro; (c) el incumplimiento de obligaciones fiscales o de consumo; o (d) cualquier vulneración de estos términos o derechos de terceros."
         ]
       },
       {
@@ -180,9 +275,11 @@
         ]
       },
       {
-        "title": "Alcance de esta versión",
+        "title": "Ley aplicable, jurisdicción y actualizaciones de términos",
         "paragraphs": [
-          "Esta versión no vende productos digitales ni ofrece un servicio propio de transporte. La incorporación de otros países, servicios o funciones comerciales requerirá actualizar la información y las condiciones correspondientes. Estos términos no limitan los derechos irrenunciables del consumidor."
+          "Salvo que una norma imperativa de protección al consumidor de tu país de residencia disponga lo contrario, estos términos se rigen por las leyes del Estado de Nuevo México, Estados Unidos de América. Cualquier controversia comercial entre vendedores y Mavescor LLC que no pueda resolverse amigablemente se someterá a los tribunales competentes del Estado de Nuevo México.",
+          "Mavescor LLC mantiene un registro versionado de estos términos (V1, V2, etc.). Cuando se publiquen actualizaciones sustanciales, se informará a los usuarios registrados dentro de la plataforma y se podrá requerir una nueva aceptación expresa antes de continuar utilizando las funciones de la cuenta.",
+          "Estos términos no limitan los derechos irrenunciables del consumidor reconocidos por la legislación imperativa aplicable."
         ]
       }
     ]

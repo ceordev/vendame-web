@@ -5,7 +5,7 @@ export const metadata = {
   title: "Centro legal",
   description:
     "Términos para compradores y vendedores, privacidad, eliminación de cuenta y soporte de Vendame para web y apps.",
-  robots: { index: false },
+  robots: { index: true, follow: true },
 };
 export default function LegalIndex() {
   return (

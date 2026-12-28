@@ -19,6 +19,7 @@ import {
 } from "@/lib/auth-flow";
 import { Profile } from "./profile";
 import { legalVersion } from "@/lib/legal";
+import { recordLegalConsent } from "@/lib/legal-consent";
 import { PasswordInput } from "./password-input";
 import {
   formatRetryTime,
@@ -110,6 +111,7 @@ export function Account() {
               city: String(form.get("city")),
               terms_accepted: true,
               terms_version: legalVersion,
+              is_adult_confirmed: true,
             },
           },
         });
@@ -123,6 +125,15 @@ export function Account() {
             "Este correo ya tiene una cuenta registrada. Inicia sesión o recupera tu contraseña.",
           );
           return;
+        }
+        if (data.session) {
+          void recordLegalConsent({
+            consentType: "signup",
+            documents: ["terminos", "compradores", "privacidad"],
+            legalVersion,
+            channel: "web",
+            metadata: { is_adult_confirmed: true },
+          });
         }
         if (!data.session) {
           sessionStorage.setItem(
@@ -396,7 +407,7 @@ export function Account() {
                     disabled={busy}
                   />
                   <span>
-                    Acepto los{" "}
+                    Confirmo que soy mayor de 18 años y acepto los{" "}
                     <Link
                       href="/legal/terminos"
                       target="_blank"
