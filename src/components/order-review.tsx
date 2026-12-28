@@ -69,7 +69,7 @@ export function OrderReview({
         <div className="review-saved">
           <StarRating value={review.rating} />
           <strong>{review.rating} de 5</strong>
-          <p>{review.comment}</p>
+          {review.comment && <p>{review.comment}</p>}
           {canEdit && (
             <button
               type="button"
@@ -94,12 +94,6 @@ export function OrderReview({
             event.preventDefault();
             if (busy || !rating) return;
             const comment = commentText.trim();
-            if (comment.length < 5) {
-              setError(
-                "Escribe al menos 5 caracteres para contar tu experiencia.",
-              );
-              return;
-            }
             setBusy(true);
             setError("");
             try {
@@ -149,11 +143,9 @@ export function OrderReview({
             </p>
           </fieldset>
           <label>
-            Tu experiencia
+            Tu experiencia (opcional)
             <textarea
               name="comment"
-              required
-              minLength={5}
               maxLength={1000}
               rows={3}
               disabled={busy}

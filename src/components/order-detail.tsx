@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { ArrowLeft, ArrowRight, CheckCircle2, MapPin, Store, Truck } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, MapPin, ShieldAlert, Store, Truck } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { storeBrandStyle } from "@/lib/brand-palette";
 import {
@@ -18,14 +18,24 @@ import { formatPaymentMethodLabel } from "@/lib/payment-methods";
 import { uploadImage, type UploadedImage, deleteImage } from "@/lib/media";
 import { useShop } from "./providers";
 import { OrderAction } from "./action-form";
+import { Dialog } from "./dialog";
 import { DisputePanel } from "./dispute-panel";
 import { OrderDelivery } from "./order-delivery";
 import { OrderHistory } from "./order-history";
 import { OrderReview } from "./order-review";
 import { ProductItemReview } from "./product-item-review";
 import { StorePickupLocationCard } from "./store-locations-modal";
-import { orderEventSelect, type OrderEvent } from "@/lib/order-events";
-import { buildDisputeReason, disputeReasonOptions } from "@/lib/disputes";
+import {
+  orderEventSelect,
+  resolutionLabels,
+  type OrderEvent,
+} from "@/lib/order-events";
+import {
+  buildDisputeReason,
+  disputeReasonOptions,
+  formatDisputeReason,
+  validateDisputeReasonForOrderStatus,
+} from "@/lib/disputes";
 import { markBuyerOrdersSeen } from "@/lib/buyer-alerts";
 export function OrderDetail({ id }: { id: string }) {
   const { user, ready, notice } = useShop();
@@ -39,6 +49,12 @@ export function OrderDetail({ id }: { id: string }) {
   const [historyLimit, setHistoryLimit] = useState(60);
   const [moreHistory, setMoreHistory] = useState(false);
   const [claimScope, setClaimScope] = useState("whole_order");
+  const [claimReasonCode, setClaimReasonCode] = useState("");
+  const [claimProposalType, setClaimProposalType] = useState(
+    "full_refund_no_return",
+  );
+  const [claimReplacementReturn, setClaimReplacementReturn] = useState(false);
+  const [disputeModalOpen, setDisputeModalOpen] = useState(false);
   const [existingStoreReview, setExistingStoreReview] = useState<
     { rating: number; comment: string; reviewer_id: string } | null
   >(null);
@@ -93,6 +109,10 @@ export function OrderDetail({ id }: { id: string }) {
     setHistoryLimit(60);
     setEvents([]);
     setClaimScope("whole_order");
+    setClaimReasonCode("");
+    setClaimProposalType("full_refund_no_return");
+    setClaimReplacementReturn(false);
+    setDisputeModalOpen(false);
   }, [id]);
   useEffect(() => {
     if (!user) return;
@@ -372,6 +392,57 @@ export function OrderDetail({ id }: { id: string }) {
                 }
               />
             )}
+          {dispute && (
+            <>
+              <section className="order-primary-action-card is-dispute">
+                <div className="order-primary-action-head">
+                  <span
+                    className="order-primary-action-icon is-danger"
+                    aria-hidden="true"
+                  >
+                    <ShieldAlert size={20} />
+                  </span>
+                  <div>
+                    <span className="eyebrow">
+                      {dispute.status === "escalated"
+                        ? "RECLAMO ESCALADO A MEDIACIÓN"
+                        : "RECLAMO ABIERTO"}
+                    </span>
+                    <h2>{formatDisputeReason(dispute.reason)}</h2>
+                    <p>
+                      Revisa el detalle del caso, adjunta comprobantes o propone
+                      una solución directa con la otra parte.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="button danger"
+                  onClick={() => setDisputeModalOpen(true)}
+                >
+                  Gestionar reclamo
+                  <ArrowRight size={16} aria-hidden="true" />
+                </button>
+              </section>
+              <Dialog
+                open={disputeModalOpen}
+                onClose={() => setDisputeModalOpen(false)}
+                title={
+                  dispute.status === "escalated"
+                    ? "Reclamo en mediación"
+                    : "Reclamo abierto"
+                }
+                className="dispute-modal-dialog"
+              >
+                <DisputePanel
+                  dispute={dispute}
+                  order={order}
+                  buyer={buyer}
+                  onUpdated={refreshOrder}
+                />
+              </Dialog>
+            </>
+          )}
           {isUnconfirmedPaymentDispute && (
             <div className="close-order-paid-warning" role="status">
               <div>
@@ -643,66 +714,169 @@ export function OrderDetail({ id }: { id: string }) {
             !dispute &&
             ["payment_received", "processing", "shipped", "delivered"].includes(
               order.status,
-            ) && (
-              <OrderAction
-                title="Abrir un reclamo"
-                description="Describe el problema y selecciona los productos afectados. El acuerdo se gestiona directamente con la otra parte."
-                fields={[
-                  {
-                    name: "reasonCode",
-                    label: "Motivo del reclamo",
-                    type: "select",
-                    value: buyer
-                      ? "itemDamagedOrDefective"
-                      : "buyerUnresponsive",
-                    options: disputeReasonOptions(buyer),
-                    required: true,
-                  },
-                  {
-                    name: "reason",
-                    label: "Detalles del problema",
-                    type: "textarea",
-                    required: true,
-                  },
-                  {
-                    name: "scope",
-                    label: "Alcance del reclamo",
-                    type: "select",
-                    value: claimScope,
-                    options: [
-                      ["whole_order", "Todo el pedido"],
-                      ["selected_items", "Productos concretos"],
-                    ],
-                    onChange: setClaimScope,
-                  },
-                  ...(claimScope === "selected_items"
-                    ? order.order_items.map((item) => ({
-                        name: "items",
-                        label: first(item.products)?.title || "Producto",
-                        type: "checkbox" as const,
-                        value: item.id,
-                      }))
-                    : []),
-                  {
-                    name: "evidence",
-                    label: "Fotografías de evidencia (opcional)",
-                    type: "file",
-                    multiple: true,
-                  },
-                ]}
-                onSubmit={async (form) => {
-                  const evidenceFiles = (
-                    form.getAll("evidence") as File[]
-                  ).filter((file) => file.size);
-                  if (evidenceFiles.length > 5)
-                    throw new Error(
-                      "Selecciona hasta 5 fotografías por envío.",
-                    );
-                  const reason = buildDisputeReason(
-                    String(form.get("reasonCode")),
-                    String(form.get("reason") || ""),
-                    buyer,
-                  );
+            ) &&
+            (() => {
+                const defaultReasonCode = buyer
+                  ? ["shipped", "delivered", "completed"].includes(order.status)
+                    ? "itemDamagedOrDefective"
+                    : "other"
+                  : "buyerUnresponsive";
+                const activeReasonCode = claimReasonCode || defaultReasonCode;
+                const reasonStatusWarning = validateDisputeReasonForOrderStatus(
+                  activeReasonCode,
+                  order.status,
+                  buyer,
+                );
+                return (
+                  <OrderAction
+                    title="Abrir un reclamo"
+                    description="Describe el problema y selecciona los productos afectados. El acuerdo se gestiona directamente con la otra parte."
+                    warning={reasonStatusWarning || undefined}
+                    fields={[
+                      {
+                        name: "reasonCode",
+                        label: "Motivo del reclamo",
+                        type: "select",
+                        value: activeReasonCode,
+                        options: disputeReasonOptions(buyer),
+                        required: true,
+                        onChange: setClaimReasonCode,
+                      },
+                      {
+                        name: "reason",
+                        label: "Detalles del problema",
+                        type: "textarea",
+                        required: true,
+                      },
+                      {
+                        name: "scope",
+                        label: "Alcance del reclamo",
+                        type: "select",
+                        value: claimScope,
+                        options: [
+                          ["whole_order", "Todo el pedido"],
+                          ["selected_items", "Productos concretos"],
+                        ],
+                        onChange: setClaimScope,
+                      },
+                      ...(claimScope === "selected_items"
+                        ? order.order_items.map((item) => ({
+                            name: "items",
+                            label: first(item.products)?.title || "Producto",
+                            type: "checkbox" as const,
+                            value: item.id,
+                          }))
+                        : []),
+                      {
+                        name: "proposalType",
+                        label: "¿Qué solución propones?",
+                        type: "select",
+                        value: claimProposalType,
+                        options: [
+                          ...Object.entries(resolutionLabels),
+                          ["none", "Definir solución después"],
+                        ] as [string, string][],
+                        onChange: (next) => {
+                          setClaimProposalType(next);
+                          setClaimReplacementReturn(false);
+                        },
+                      },
+                      ...(claimProposalType === "partial_refund"
+                        ? [
+                            {
+                              name: "proposalAmount",
+                              label: `Monto del reembolso propuesto (${order.currency})`,
+                              type: "number" as const,
+                              required: true,
+                              min: 0.01,
+                              max: order.total_amount,
+                            },
+                          ]
+                        : []),
+                      ...(claimProposalType === "replacement"
+                        ? [
+                            {
+                              name: "proposalRequiresReturn",
+                              label: "Requiere devolver el producto original",
+                              type: "checkbox" as const,
+                              onChange: (value: string) =>
+                                setClaimReplacementReturn(value === "on"),
+                            },
+                          ]
+                        : []),
+                      ...(claimProposalType === "return_full_refund" ||
+                      (claimProposalType === "replacement" &&
+                        claimReplacementReturn)
+                        ? [
+                            {
+                              name: "proposalPayer",
+                              label: "Quién cubre el envío de devolución",
+                              type: "select" as const,
+                              value: "to_agree",
+                              options: [
+                                ["to_agree", "Por acordar"],
+                                ["buyer", "Comprador"],
+                                ["seller", "Vendedor"],
+                                ["shared", "Compartido"],
+                              ] as [string, string][],
+                            },
+                          ]
+                        : []),
+                      ...(claimProposalType !== "none"
+                        ? [
+                            {
+                              name: "proposalNotes",
+                              label: "Condiciones de tu propuesta (opcional)",
+                              type: "textarea" as const,
+                              help: "Si lo dejas vacío, se usará la descripción del problema como detalle de tu propuesta.",
+                            },
+                          ]
+                        : []),
+                      {
+                        name: "evidence",
+                        label: "Fotografías de evidencia (opcional)",
+                        type: "file",
+                        multiple: true,
+                      },
+                    ]}
+                    onSubmit={async (form) => {
+                      const chosenCode = String(form.get("reasonCode"));
+                      const statusError = validateDisputeReasonForOrderStatus(
+                        chosenCode,
+                        order.status,
+                        buyer,
+                      );
+                      if (statusError) throw new Error(statusError);
+                      const proposalType = String(
+                        form.get("proposalType") || "none",
+                      );
+                      const proposalAmount = form.has("proposalAmount")
+                        ? Number(form.get("proposalAmount"))
+                        : null;
+                      if (
+                        proposalType === "partial_refund" &&
+                        (!proposalAmount ||
+                          !Number.isFinite(proposalAmount) ||
+                          proposalAmount <= 0 ||
+                          proposalAmount > order.total_amount)
+                      ) {
+                        throw new Error(
+                          `Indica un monto de reembolso válido (hasta ${money(order.total_amount, order.currency)}).`,
+                        );
+                      }
+                      const evidenceFiles = (
+                        form.getAll("evidence") as File[]
+                      ).filter((file) => file.size);
+                      if (evidenceFiles.length > 5)
+                        throw new Error(
+                          "Selecciona hasta 5 fotografías por envío.",
+                        );
+                      const detailsText = String(form.get("reason") || "");
+                      const reason = buildDisputeReason(
+                        chosenCode,
+                        detailsText,
+                        buyer,
+                      );
                   const selectedItems =
                     form.get("scope") === "selected_items"
                       ? form.getAll("items").map(String)
@@ -737,6 +911,32 @@ export function OrderDetail({ id }: { id: string }) {
                     p_reason: reason,
                     p_order_item_ids: selectedItems,
                   });
+                  if (proposalType !== "none" && disputeId) {
+                    const proposalNotes =
+                      String(form.get("proposalNotes") || "").trim() ||
+                      detailsText.trim();
+                    try {
+                      await rpc("propose_dispute_resolution_v2", {
+                        p_dispute_id: disputeId,
+                        p_resolution_type: proposalType,
+                        p_amount:
+                          proposalType === "partial_refund"
+                            ? proposalAmount
+                            : null,
+                        p_return_shipping_payer: form.has("proposalPayer")
+                          ? String(form.get("proposalPayer"))
+                          : null,
+                        p_replacement_requires_return: form.has(
+                          "proposalRequiresReturn",
+                        ),
+                        p_notes: proposalNotes,
+                      });
+                    } catch {
+                      notice(
+                        "El reclamo se abrió, pero no se pudo registrar la propuesta inicial. Puedes enviarla desde Gestionar reclamo.",
+                      );
+                    }
+                  }
                   const images: UploadedImage[] = [];
                   try {
                     for (const file of evidenceFiles)
@@ -762,17 +962,10 @@ export function OrderDetail({ id }: { id: string }) {
                     );
                   }
                   await load();
-                }}
-              />
-            )}
-          {dispute && (
-            <DisputePanel
-              dispute={dispute}
-              order={order}
-              buyer={buyer}
-              onUpdated={refreshOrder}
-            />
-          )}
+                    }}
+                  />
+                );
+              })()}
           {order.disputes
             ?.filter(
               (item) => !["chat_resolution", "escalated"].includes(item.status),

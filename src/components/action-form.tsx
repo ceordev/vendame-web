@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { ArrowRight, CalendarDays } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarDays } from "lucide-react";
 import { Dialog } from "./dialog";
 import { ChoiceGroup } from "./choice-group";
 export type ActionField = {
@@ -147,6 +147,7 @@ function DeliveryEstimateField({
 type ActionFormProps = {
   title: string;
   description?: string;
+  warning?: string;
   fields?: ActionField[];
   confirmation?: string;
   onSubmit: (form: FormData) => Promise<void>;
@@ -159,6 +160,7 @@ type ActionFormProps = {
 export function ActionForm({
   title,
   description,
+  warning,
   fields = [],
   confirmation,
   onSubmit,
@@ -223,6 +225,15 @@ export function ActionForm({
       onSubmit={submit}
       aria-busy={busy}
     >
+      {(warning || error) && (
+        <div
+          role="alert"
+          className={`action-form-top-toast${error ? " is-error" : " is-warning"}`}
+        >
+          <AlertTriangle size={16} aria-hidden="true" />
+          <span>{error || warning}</span>
+        </div>
+      )}
       <fieldset disabled={disabled || busy}>
         {fields.map((field, index) =>
           field.type === "delivery_estimate" ? (
@@ -393,16 +404,14 @@ export function ActionForm({
               Volver
             </button>
           )}
-          <button className="button primary" disabled={busy || disabled}>
+          <button
+            className="button primary"
+            disabled={busy || disabled || Boolean(warning)}
+          >
             {busy ? "Guardando…" : title}
           </button>
         </div>
       </fieldset>
-      {error && (
-        <p role="alert" className="form-status form-error">
-          {error}
-        </p>
-      )}
     </form>
   );
   if (presentation === "dialog")

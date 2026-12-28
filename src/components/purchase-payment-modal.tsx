@@ -35,6 +35,7 @@ import type { StoreBankAccount } from "./seller-payment-settings";
 type PaymentDetails = {
   request_id: string;
   conversation_id?: string | null;
+  delivery_method?: string | null;
   store_name: string;
   country_code?: string | null;
   currency_code: string;
@@ -65,11 +66,13 @@ function tabIcon(category: PaymentCategory) {
 
 export function PurchasePaymentModal({
   requestId,
+  deliveryMethod,
   alreadyMarkedPaid,
   defaultOpen = false,
   onPaid,
 }: {
   requestId: string;
+  deliveryMethod?: string | null;
   alreadyMarkedPaid?: boolean;
   defaultOpen?: boolean;
   onPaid: () => Promise<void>;
@@ -77,6 +80,9 @@ export function PurchasePaymentModal({
   const [open, setOpen] = useState(defaultOpen);
   const [loading, setLoading] = useState(false);
   const [details, setDetails] = useState<PaymentDetails | null>(null);
+  const [resolvedDeliveryMethod, setResolvedDeliveryMethod] = useState<string>(
+    deliveryMethod || "",
+  );
   const [loadError, setLoadError] = useState("");
   const [selectedId, setSelectedId] = useState<string>("fallback");
   const [reference, setReference] = useState("");
@@ -92,6 +98,12 @@ export function PurchasePaymentModal({
 
   const resolvedMethods = useMemo<StorePaymentMethodConfig[]>(() => {
     if (!details) return [];
+    const effectiveDelivery =
+      resolvedDeliveryMethod || deliveryMethod || details.delivery_method || "";
+    const disallowCash =
+      effectiveDelivery === "carrier" ||
+      (Boolean(details.preferred_payment_method) &&
+        details.preferred_payment_method !== "cash");
     return resolveStorePaymentMethods({
       country_code: details.country_code,
       currency_code: details.currency_code,
@@ -102,8 +114,8 @@ export function PurchasePaymentModal({
       payment_qr_expires_at: details.qr_expires_at,
       payment_bank_accounts: details.bank_accounts,
       accepted_payment_methods: details.accepted_payment_methods,
-    }).filter((m) => m.active);
-  }, [details]);
+    }).filter((m) => m.active && !(disallowCash && m.category === "cash"));
+  }, [details, deliveryMethod, resolvedDeliveryMethod]);
 
   useEffect(() => {
     if (!open) return;
@@ -111,12 +123,20 @@ export function PurchasePaymentModal({
     setLoading(true);
     setLoadError("");
     setSubmitError("");
-    void Promise.resolve(
-      getSupabase()!.rpc("get_purchase_request_payment_details", {
+    const db = getSupabase()!;
+    void Promise.all([
+      db.rpc("get_purchase_request_payment_details", {
         p_request_id: requestId,
       }),
-    )
-      .then((res) => {
+      deliveryMethod
+        ? Promise.resolve({ data: { delivery_method: deliveryMethod }, error: null })
+        : db
+            .from("direct_purchase_requests")
+            .select("delivery_method")
+            .eq("id", requestId)
+            .maybeSingle(),
+    ])
+      .then(([res, reqMeta]) => {
         if (cancelled) return;
         if (res.error || !res.data) {
           setLoadError(
@@ -127,7 +147,18 @@ export function PurchasePaymentModal({
           return;
         }
         const payload = res.data as unknown as PaymentDetails;
+        const effectiveDelivery =
+          deliveryMethod ||
+          (reqMeta.data as { delivery_method?: string | null } | null)
+            ?.delivery_method ||
+          payload.delivery_method ||
+          "";
+        setResolvedDeliveryMethod(effectiveDelivery);
         setDetails(payload);
+        const disallowCash =
+          effectiveDelivery === "carrier" ||
+          (Boolean(payload.preferred_payment_method) &&
+            payload.preferred_payment_method !== "cash");
         const list = resolveStorePaymentMethods({
           country_code: payload.country_code,
           currency_code: payload.currency_code,
@@ -138,7 +169,7 @@ export function PurchasePaymentModal({
           payment_qr_expires_at: payload.qr_expires_at,
           payment_bank_accounts: payload.bank_accounts,
           accepted_payment_methods: payload.accepted_payment_methods,
-        }).filter((m) => m.active);
+        }).filter((m) => m.active && !(disallowCash && m.category === "cash"));
 
         if (list.length > 0) {
           const preferred =
@@ -164,7 +195,7 @@ export function PurchasePaymentModal({
     return () => {
       cancelled = true;
     };
-  }, [open, requestId]);
+  }, [open, requestId, deliveryMethod]);
 
   const activeMethod = useMemo(
     () => resolvedMethods.find((m) => m.id === selectedId) || null,

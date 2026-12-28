@@ -16,6 +16,27 @@ export const sellerDisputeReasons = {
 export function disputeReasonOptions(buyer: boolean): [string, string][] {
   return Object.entries(buyer ? buyerDisputeReasons : sellerDisputeReasons);
 }
+const POST_SHIPMENT_BUYER_REASONS = new Set([
+  "productNotReceived",
+  "wrongItem",
+  "itemDamagedOrDefective",
+  "counterfeit",
+]);
+export function validateDisputeReasonForOrderStatus(
+  code: string,
+  orderStatus: string,
+  buyer: boolean,
+): string | null {
+  if (!buyer) return null;
+  const shippedOrLater = ["shipped", "delivered", "completed"].includes(
+    orderStatus,
+  );
+  if (shippedOrLater || !POST_SHIPMENT_BUYER_REASONS.has(code)) return null;
+  if (code === "productNotReceived") {
+    return "El pedido aún no fue enviado por la tienda. Si hay demora en el despacho o falta de respuesta, elige «Otro motivo».";
+  }
+  return "Este motivo aplica solo después de que el pedido fue enviado o entregado. Mientras siga en preparación, elige «Otro motivo».";
+}
 export function buildDisputeReason(
   code: string,
   details: string,

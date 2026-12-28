@@ -857,7 +857,7 @@ export function PurchaseCard({
             : r.delivery_method === "carrier" ||
                 (r.delivery_method === "local_delivery" &&
                   r.local_delivery_mode !== "store_pickup")
-              ? "A coordinar según ubicación (salvo envío incluido)"
+              ? "A coordinar según ubicación"
               : "Sin costo de envío"}
         </p>
         {r.delivery_notes && (
@@ -956,6 +956,7 @@ export function PurchaseCard({
               </p>
               <PurchasePaymentModal
                 requestId={r.id}
+                deliveryMethod={r.delivery_method}
                 defaultOpen={autoOpenPayment}
                 onPaid={onUpdated}
               />
@@ -986,6 +987,7 @@ export function PurchaseCard({
               </div>
               <PurchasePaymentModal
                 requestId={r.id}
+                deliveryMethod={r.delivery_method}
                 alreadyMarkedPaid
                 onPaid={onUpdated}
               />

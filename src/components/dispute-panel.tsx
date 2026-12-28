@@ -191,19 +191,24 @@ export function DisputePanel({
       actionLabel = "Confirmar dinero recibido";
     } else if (kind === "other" && progress === "agreement_accepted") {
       action = "report_other_fulfilled";
-      actionLabel = "Registrar acuerdo cumplido";
-      reference = true;
-      details = true;
+      actionLabel = "Se llegó a un acuerdo y estoy conforme";
     } else if (
       kind === "other" &&
       progress === "fulfillment_reported" &&
       accepted.fulfilled_by !== user?.id
     ) {
       action = "confirm_other_completed";
-      actionLabel = "Confirmar acuerdo cumplido";
+      actionLabel = "Confirmar conformidad y cerrar reclamo";
     }
   }
   const fields: ActionField[] = [];
+  if (action === "report_other_fulfilled")
+    fields.push({
+      name: "details",
+      label: "Nota de conformidad (opcional)",
+      type: "textarea",
+      help: "Opcional: deja una breve constancia o referencia de cómo se resolvió el acuerdo.",
+    });
   if (reference)
     fields.push({
       name: "reference",
@@ -308,11 +313,25 @@ export function DisputePanel({
                 .join(" · ")}
             </p>
           )}
+          {!action &&
+            accepted.resolution_type === "other" &&
+            accepted.progress_status === "fulfillment_reported" &&
+            accepted.fulfilled_by === user?.id && (
+              <p className="field-hint" role="status">
+                Ya registraste tu conformidad. Falta que la otra parte confirme
+                el acuerdo para cerrar el reclamo definitivamente.
+              </p>
+            )}
           {action && (
             <OrderAction
               title={actionLabel}
               fields={fields}
-              confirmation="Confirmo que esta acción ya se realizó y que revisé las condiciones del acuerdo."
+              confirmation={
+                action === "report_other_fulfilled" ||
+                action === "confirm_other_completed"
+                  ? "Confirmo que se cumplió el acuerdo y estoy conforme con la solución."
+                  : "Confirmo que esta acción ya se realizó y que revisé las condiciones del acuerdo."
+              }
               onSubmit={async (form) => {
                 const base = { p_proposal_id: accepted.id };
                 const ref = String(form.get("reference") || "").trim() || null;

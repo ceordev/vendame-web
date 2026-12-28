@@ -22336,3 +22336,63 @@ input.is-input-error {
   color: #b91c1c !important;
   border: 1px solid #fecaca !important;
 }
+
+/* Sticky top alert toast inside modal top-layer (never hidden behind <dialog>) */
+.action-form-top-toast {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 500;
+  box-shadow: 0 8px 20px rgba(24, 14, 46, 0.1);
+}
+.action-form-top-toast svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+.action-form-top-toast.is-warning {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+}
+.action-form-top-toast.is-error {
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+}
+
+/* Primary dispute CTA card + modal */
+.order-primary-action-card.is-dispute {
+  background: #fffafa;
+  border-color: #fecaca;
+}
+.order-primary-action-card.is-dispute .eyebrow {
+  color: #b91c1c;
+}
+.order-primary-action-icon.is-danger {
+  background: #fee2e2 !important;
+  color: #dc2626 !important;
+}
+.dispute-modal-dialog {
+  width: min(740px, calc(100vw - 24px)) !important;
+  max-width: 740px !important;
+}
+.dispute-modal-dialog .dispute-panel {
+  margin: 0;
+  border: none;
+  padding: 0;
+  box-shadow: none;
+  background: transparent;
+}
+@media (max-width: 640px) {
+  .dispute-modal-dialog {
+    width: calc(100vw - 20px) !important;
+    max-width: calc(100vw - 20px) !important;
+  }
+}

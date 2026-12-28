@@ -676,8 +676,8 @@ export function CheckoutModal({
                 <Info size={16} aria-hidden="true" />
                 <span>
                   El costo de envío no se cobra por adelantado y puede variar
-                  según tu ciudad o ubicación; se coordina con la tienda (salvo
-                  productos marcados con envío incluido).
+                  según tu ciudad o ubicación; se coordina directamente con la
+                  tienda.
                 </span>
               </div>
             )}
