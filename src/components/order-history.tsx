@@ -34,6 +34,9 @@ export function OrderHistory({
     shipment?.package_photo_url,
     shipment?.label_photo_url,
   ].filter(Boolean).length;
+  const hasOpenDispute = order.disputes?.some((d) =>
+    ["chat_resolution", "escalated"].includes(d.status),
+  );
   const steps = getOrderSteps(order, events);
   const current = steps.findIndex((step) => !step.done);
   return (
@@ -46,8 +49,12 @@ export function OrderHistory({
           <span className="eyebrow">PASO A PASO</span>
           <h2 id="order-history-heading">Historial del pedido</h2>
         </div>
-        <span className="order-status-pill">
-          {orderLabels[order.status] || order.status}
+        <span
+          className={`order-status-pill${hasOpenDispute ? " is-danger" : ""}`}
+        >
+          {hasOpenDispute
+            ? "Reclamo abierto"
+            : orderLabels[order.status] || order.status}
         </span>
       </div>
       <ol className="order-progress" aria-label="Estados del pedido">
@@ -81,39 +88,43 @@ export function OrderHistory({
           </button>
         </p>
       )}
-      <button
-        className="button outlined order-history-button"
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-      >
-        <History size={18} aria-hidden="true" />
-        Ver todos los movimientos
-      </button>
-      <p className="field-hint">
-        Cada cambio también queda registrado en el chat.
-      </p>
-      {documentCount > 0 ? (
+      <div className="order-history-actions">
         <button
-          className="button outlined order-documents-button"
+          type="button"
+          className="order-action-pill-btn"
           aria-haspopup="dialog"
-          onClick={() => setDocumentsOpen(true)}
+          onClick={() => setOpen(true)}
         >
-          <Paperclip size={18} aria-hidden="true" />
-          Ver comprobantes de envío ({documentCount})
+          <History size={15} aria-hidden="true" />
+          Ver todos los movimientos
         </button>
-      ) : (
-        <p className="field-hint order-no-documents">
-          Este pedido no tiene comprobantes de envío adjuntos.
-        </p>
-      )}
+        {documentCount > 0 && (
+          <button
+            type="button"
+            className="order-action-pill-btn"
+            aria-haspopup="dialog"
+            onClick={() => setDocumentsOpen(true)}
+          >
+            <Paperclip size={15} aria-hidden="true" />
+            Ver comprobantes de envío ({documentCount})
+          </button>
+        )}
+      </div>
+      <p className="field-hint" style={{ margin: 0 }}>
+        {documentCount > 0
+          ? "Cada cambio también queda registrado en el chat."
+          : "Cada cambio también queda registrado en el chat. Este pedido aún no tiene comprobantes de envío adjuntos."}
+      </p>
       <Dialog
         open={documentsOpen}
         onClose={() => setDocumentsOpen(false)}
         title="Comprobantes de envío"
-        className={`order-documents-dialog${hasBrand ? " branded-order-dialog" : ""}`}
+        className={`proof-viewer-dialog order-documents-dialog${hasBrand ? " branded-order-dialog" : ""}`}
         style={brandStyle}
       >
-        {documentsOpen && shipment && <ShippingDocuments shipment={shipment} />}
+        {documentsOpen && shipment && (
+          <ShippingDocuments shipment={shipment} inModal />
+        )}
       </Dialog>
       <Dialog
         open={open}

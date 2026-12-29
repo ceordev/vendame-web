@@ -63,11 +63,13 @@ export function ProtectedImage({
   alt,
   showAction = false,
   largeZoom = false,
+  onClick,
 }: {
   url: string;
   alt: string;
   showAction?: boolean;
   largeZoom?: boolean;
+  onClick?: () => void;
 }) {
   const { user } = useShop();
   const ownerId = user?.id || null;
@@ -202,6 +204,21 @@ export function ProtectedImage({
               )}
             </div>
           </div>
+        ) : onClick ? (
+          <button
+            type="button"
+            className="protected-image-btn"
+            onClick={onClick}
+            aria-label={`Ampliar ${alt.toLowerCase()}`}
+          >
+            <img
+              src={src}
+              alt={alt}
+              className="proof-image"
+              loading="lazy"
+              decoding="async"
+            />
+          </button>
         ) : (
           <a href={src} target="_blank" rel="noreferrer">
             <img

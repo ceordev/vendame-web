@@ -97,9 +97,11 @@ function buildFallbackSummaries(
 ): CheckoutPaymentSummary[] {
   const accepted = data.accepted_payment_methods?.length
     ? data.accepted_payment_methods
-    : ["qr", "bank_transfer", "cash"];
+    : ["cash"];
   const list: CheckoutPaymentSummary[] = [];
   for (const code of accepted) {
+    if (code === "qr" && !data.has_qr) continue;
+    if (code === "bank_transfer" && !data.has_bank_accounts) continue;
     const def = getPaymentProvider(code);
     if (def) {
       list.push({
@@ -207,7 +209,20 @@ export function CheckoutModal({
         const availableDeliveries = normalizeStoreDeliveryOptions(
           data.delivery_options,
         );
-        const firstDelivery = availableDeliveries[0] || "local_delivery";
+        const summaries =
+          data.payment_method_summaries &&
+          data.payment_method_summaries.length > 0
+            ? data.payment_method_summaries
+            : buildFallbackSummaries(data);
+        const hasDigitalOnLoad = summaries.some((m) => m.category !== "cash");
+        const firstDelivery =
+          (!hasDigitalOnLoad
+            ? availableDeliveries.find(
+                (d) => d !== "carrier_home" && d !== "carrier_agency",
+              )
+            : undefined) ||
+          availableDeliveries[0] ||
+          "local_delivery";
         setDelivery(firstDelivery);
 
         if (data.pickup_points?.length) {
@@ -216,11 +231,6 @@ export function CheckoutModal({
           setPickupPointId("");
         }
 
-        const summaries =
-          data.payment_method_summaries &&
-          data.payment_method_summaries.length > 0
-            ? data.payment_method_summaries
-            : buildFallbackSummaries(data);
         const firstIsCarrier =
           firstDelivery === "carrier_home" ||
           firstDelivery === "carrier_agency";
@@ -232,8 +242,8 @@ export function CheckoutModal({
           setPayment(firstPay.category);
           setPaymentProvider(firstPay.provider_code);
         } else {
-          setPayment("qr");
-          setPaymentProvider("");
+          setPayment("cash");
+          setPaymentProvider("cash");
         }
       })
       .finally(() => {
@@ -268,9 +278,6 @@ export function CheckoutModal({
       if (nonCash) {
         setPayment(nonCash.category);
         setPaymentProvider(nonCash.provider_code);
-      } else {
-        setPayment("qr");
-        setPaymentProvider("");
       }
     }
   }

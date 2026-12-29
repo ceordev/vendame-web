@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import {
   first,
@@ -251,23 +252,35 @@ export function DisputePanel({
     });
   if (closed)
     return (
-      <section className="content-card order-section">
-        <h2>Reclamo cerrado</h2>
-        <p>{formatDisputeReason(dispute.reason)}</p>
-        {scopeSummary}
-        {accepted && (
-          <>
-            <h3>{resolutionLabels[accepted.resolution_type]}</h3>
-            <p>{accepted.notes}</p>
-            <ReturnTerms proposal={accepted} />
-            <p>
-              {progressLabels[accepted.progress_status] ||
-                accepted.progress_status}
-            </p>
-          </>
-        )}
-        {gallery}
-      </section>
+      <details className="content-card order-section order-collapsible">
+        <summary className="order-collapsible-summary">
+          <div className="order-collapsible-title-group">
+            <h2>Reclamo cerrado</h2>
+            <span className="order-status-pill is-resolved">Resuelto</span>
+          </div>
+          <ChevronDown
+            size={18}
+            className="order-collapsible-chevron"
+            aria-hidden="true"
+          />
+        </summary>
+        <div className="order-collapsible-body">
+          <p>{formatDisputeReason(dispute.reason)}</p>
+          {scopeSummary}
+          {accepted && (
+            <div className="closed-dispute-resolution-box">
+              <h3>{resolutionLabels[accepted.resolution_type]}</h3>
+              {accepted.notes && <p>{accepted.notes}</p>}
+              <ReturnTerms proposal={accepted} />
+              <span className="closed-dispute-progress-tag">
+                {progressLabels[accepted.progress_status] ||
+                  accepted.progress_status}
+              </span>
+            </div>
+          )}
+          {gallery}
+        </div>
+      </details>
     );
   return (
     <section className="content-card order-section">

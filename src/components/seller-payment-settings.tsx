@@ -214,6 +214,11 @@ export function SellerPaymentSettings({
     return configs.some((c) => c.provider_code === code && c.active);
   }
 
+  function showError(msg: string) {
+    setError(msg);
+    notice(msg);
+  }
+
   function toggleProvider(def: PaymentProviderDef) {
     setError("");
     setSuccess("");
@@ -223,7 +228,7 @@ export function SellerPaymentSettings({
     if (existingIndex >= 0) {
       const activeCount = configs.filter((c) => c.active).length;
       if (activeCount <= 1) {
-        setError("Debes mantener al menos un método de pago activo.");
+        showError("Debes mantener al menos un método de pago activo.");
         return;
       }
       setConfigs((prev) => prev.filter((_, i) => i !== existingIndex));
@@ -231,7 +236,7 @@ export function SellerPaymentSettings({
     }
 
     if (configs.length >= MAX_PAYMENT_METHODS) {
-      setError(
+      showError(
         `Puedes configurar hasta ${MAX_PAYMENT_METHODS} métodos de pago activos.`,
       );
       return;
@@ -277,7 +282,7 @@ export function SellerPaymentSettings({
 
   function removeConfig(id: string) {
     if (configs.length <= 1) {
-      setError("Debes mantener al menos un método de pago activo.");
+      showError("Debes mantener al menos un método de pago activo.");
       return;
     }
     setConfigs((prev) => prev.filter((item) => item.id !== id));
@@ -321,7 +326,7 @@ export function SellerPaymentSettings({
         "Imagen de QR cargada. Pulsa «Guardar datos de cobro» para activarla.",
       );
     } catch (err) {
-      setError(
+      showError(
         err instanceof Error
           ? err.message
           : "No se pudo subir la imagen del QR.",
@@ -337,7 +342,7 @@ export function SellerPaymentSettings({
     setSuccess("");
 
     if (configs.length === 0) {
-      setError("Activa al menos un método de pago para tu tienda.");
+      showError("Activa al menos un método de pago para tu tienda.");
       return;
     }
 
@@ -348,7 +353,7 @@ export function SellerPaymentSettings({
       };
       const validationError = validatePaymentMethodConfig(normalizedItem);
       if (validationError) {
-        setError(validationError);
+        showError(validationError);
         return;
       }
       const def = getPaymentProvider(item.provider_code);
@@ -358,7 +363,7 @@ export function SellerPaymentSettings({
         item.identifier_value &&
         !phonesMatch(item.identifier_value, storePhone)
       ) {
-        setError(
+        showError(
           `El número de ${def.shortLabel} debe coincidir con el número registrado de la tienda (${storePhone}).`,
         );
         return;
@@ -448,7 +453,7 @@ export function SellerPaymentSettings({
       );
       notice("Datos de cobro actualizados.");
     } catch (err) {
-      setError(
+      showError(
         err instanceof Error
           ? err.message
           : "No se pudieron guardar los datos de cobro.",

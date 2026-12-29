@@ -12,6 +12,13 @@ import {
   AlertTriangle,
   ShieldAlert,
   Upload,
+  SlidersHorizontal,
+  Package,
+  Truck,
+  Store,
+  Users,
+  CreditCard,
+  MapPin,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { uploadImage } from "@/lib/media";
@@ -21,8 +28,14 @@ import {
   formatPaymentMethodLabel,
   safePaymentMediaUrl,
 } from "@/lib/payment-methods";
-import { describeCarrierDeliveryMode } from "@/lib/delivery-modes";
-import { OrderAction as ActionForm, type ActionField } from "./action-form";
+import {
+  describeCarrierDeliveryMode,
+  getCountryCarrierCopy,
+  normalizeStoreDeliveryOptions,
+  resolveRequestDeliveryOptionCode,
+  type StoreDeliveryOptionCode,
+} from "@/lib/delivery-modes";
+import { OrderAction as ActionForm } from "./action-form";
 import { Dialog } from "./dialog";
 import { PurchasePaymentModal } from "./purchase-payment-modal";
 import { PaymentProofTrigger } from "./protected-image";
@@ -256,7 +269,7 @@ function ClosePurchaseRequestButton({
         }}
       >
         <XCircle size={15} aria-hidden="true" />
-        Cerrar orden de compra
+        Cerrar orden
       </button>
       <Dialog
         open={open}
@@ -628,11 +641,395 @@ export function PaidCancelledDisputeButton({
   );
 }
 
+type AdjustDraftItem = {
+  id: string;
+  title: string;
+  subtitle: string;
+  quantity: string;
+  unitPrice: string;
+};
+
+function AdjustPurchaseRequestModal({
+  request: r,
+  preferredPaymentLabel,
+  storeCountryCode,
+  storeDeliveryOptions,
+  onSubmitRpc,
+}: {
+  request: PurchaseRequest;
+  preferredPaymentLabel?: string;
+  storeCountryCode?: string;
+  storeDeliveryOptions?: string[];
+  onSubmitRpc: (name: string, params: Record<string, unknown>) => Promise<void>;
+}) {
+  const items = r.direct_purchase_request_items || [];
+  const carrierCopy = getCountryCarrierCopy(storeCountryCode);
+  const normalizedStoreOptions =
+    normalizeStoreDeliveryOptions(storeDeliveryOptions);
+  const currentOption = resolveRequestDeliveryOptionCode(
+    r.delivery_method,
+    r.local_delivery_mode,
+    r.delivery_address,
+    normalizedStoreOptions,
+  );
+  const availableOptions: StoreDeliveryOptionCode[] =
+    normalizedStoreOptions.includes(currentOption)
+      ? normalizedStoreOptions
+      : [currentOption, ...normalizedStoreOptions];
+
+  function buildInitialDrafts(): AdjustDraftItem[] {
+    if (items.length > 0) {
+      return items.map((item) => ({
+        id: item.id,
+        title: item.product_title_snapshot,
+        subtitle: [item.variant_name_snapshot, item.variant_color_snapshot]
+          .filter(Boolean)
+          .join(" · "),
+        quantity: String(item.quantity),
+        unitPrice: String(item.unit_price),
+      }));
+    }
+    return [
+      {
+        id: "single",
+        title: first(r.products)?.title || "Producto",
+        subtitle: "",
+        quantity: String(r.quantity),
+        unitPrice: String(r.unit_price),
+      },
+    ];
+  }
+
+  const [open, setOpen] = useState(false);
+  const [drafts, setDrafts] = useState<AdjustDraftItem[]>(buildInitialDrafts);
+  const [deliveryChoice, setDeliveryChoice] =
+    useState<StoreDeliveryOptionCode>(currentOption);
+  const [notes, setNotes] = useState(r.delivery_notes || "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  function openModal() {
+    setDrafts(buildInitialDrafts());
+    setDeliveryChoice(currentOption);
+    setNotes(r.delivery_notes || "");
+    setError("");
+    setOpen(true);
+  }
+
+  const deliveryOptionMeta: Record<
+    StoreDeliveryOptionCode,
+    { label: string; hint: string; Icon: typeof Truck }
+  > = {
+    local_delivery: {
+      label: "Delivery local a domicilio",
+      hint: "Entrega directa en tu ciudad",
+      Icon: Truck,
+    },
+    store_pickup: {
+      label: "Recojo en tienda / punto",
+      hint: "Retiro en local o punto registrado",
+      Icon: Store,
+    },
+    pickup: {
+      label: "Encuentro en persona",
+      hint: "Entrega presencial en punto acordado",
+      Icon: Users,
+    },
+    carrier_home: {
+      label: carrierCopy.homeLabel,
+      hint: carrierCopy.homeHint,
+      Icon: Truck,
+    },
+    carrier_agency: {
+      label: carrierCopy.agencyLabel,
+      hint: carrierCopy.agencyHint,
+      Icon: Package,
+    },
+  };
+
+  const parsedDrafts = drafts.map((d) => {
+    const qty = Number(d.quantity);
+    const price = Number(d.unitPrice);
+    const valid =
+      Number.isInteger(qty) &&
+      qty >= 1 &&
+      qty <= 999 &&
+      Number.isFinite(price) &&
+      price > 0;
+    return {
+      ...d,
+      qty,
+      price,
+      subtotal: valid ? qty * price : 0,
+      valid,
+    };
+  });
+  const allValid = parsedDrafts.every((d) => d.valid);
+  const newTotal = parsedDrafts.reduce((acc, d) => acc + d.subtotal, 0);
+  const totalChanged = Math.abs(newTotal - r.total_amount) > 0.005;
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    if (!allValid) {
+      setError(
+        "Revisa que todas las cantidades sean enteros entre 1 y 999 y los precios mayores a 0.",
+      );
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const deliveryMethodDb =
+        deliveryChoice === "carrier_home" || deliveryChoice === "carrier_agency"
+          ? "carrier"
+          : deliveryChoice === "pickup"
+            ? "pickup"
+            : "local_delivery";
+      const localDeliveryModeDb =
+        deliveryChoice === "store_pickup" ? "store_pickup" : "home_delivery";
+      const common = {
+        p_request_id: r.id,
+        p_shipping_amount: 0,
+        p_delivery_method: deliveryMethodDb,
+        p_local_delivery_mode: localDeliveryModeDb,
+        p_delivery_notes: notes.trim() || null,
+      };
+      if (items.length > 0) {
+        await onSubmitRpc("update_multi_purchase_request_v3", {
+          ...common,
+          p_items: parsedDrafts.map((d) => ({
+            id: d.id,
+            quantity: d.qty,
+            unit_price: d.price,
+          })),
+        });
+      } else {
+        await onSubmitRpc("update_direct_purchase_request_v3", {
+          ...common,
+          p_quantity: parsedDrafts[0].qty,
+          p_unit_price: parsedDrafts[0].price,
+        });
+      }
+      setOpen(false);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo actualizar la solicitud.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="button outlined purchase-adjust-trigger"
+        onClick={openModal}
+      >
+        <SlidersHorizontal size={15} aria-hidden="true" />
+        Ajustar condiciones
+      </button>
+
+      <Dialog
+        open={open}
+        title="Ajustar condiciones"
+        busy={busy}
+        className="adjust-order-dialog"
+        onClose={() => !busy && setOpen(false)}
+      >
+        <form onSubmit={handleSubmit} className="adjust-order-form">
+          <fieldset disabled={busy} className="action-fieldset">
+            <p className="adjust-order-notice">
+              Cualquier cambio genera la versión {r.terms_version + 1} y requiere
+              que el comprador vuelva a aceptar el acuerdo antes de pagar.
+            </p>
+
+            {(preferredPaymentLabel || r.delivery_city) && (
+              <div className="adjust-order-context">
+                {preferredPaymentLabel && (
+                  <span className="adjust-context-pill">
+                    <CreditCard size={13} aria-hidden="true" />
+                    Pago elegido: <strong>{preferredPaymentLabel}</strong>
+                  </span>
+                )}
+                {r.delivery_city && (
+                  <span className="adjust-context-pill">
+                    <MapPin size={13} aria-hidden="true" />
+                    Destino: <strong>{r.delivery_city}</strong>
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div className="adjust-order-section">
+              <span className="adjust-order-section-title">
+                Productos y precios ({r.currency_code})
+              </span>
+              <div className="adjust-items-list">
+                {parsedDrafts.map((item, idx) => (
+                  <div className="adjust-item-card" key={item.id}>
+                    <div className="adjust-item-head">
+                      <div>
+                        <strong>{item.title}</strong>
+                        {item.subtitle && <small>{item.subtitle}</small>}
+                      </div>
+                      <span className="adjust-item-subtotal">
+                        {money(item.subtotal, r.currency_code)}
+                      </span>
+                    </div>
+                    <div className="adjust-item-inputs">
+                      <label className="adjust-input-field">
+                        <span>Cantidad</span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={999}
+                          step={1}
+                          required
+                          value={item.quantity}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDrafts((prev) =>
+                              prev.map((d, i) =>
+                                i === idx ? { ...d, quantity: val } : d,
+                              ),
+                            );
+                          }}
+                        />
+                      </label>
+                      <label className="adjust-input-field">
+                        <span>Precio unitario ({r.currency_code})</span>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min={0.01}
+                          step="any"
+                          required
+                          value={item.unitPrice}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDrafts((prev) =>
+                              prev.map((d, i) =>
+                                i === idx ? { ...d, unitPrice: val } : d,
+                              ),
+                            );
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="adjust-total-bar">
+                <div>
+                  <small>Total productos acordado</small>
+                  {totalChanged && (
+                    <span className="adjust-total-prev">
+                      Antes: {money(r.total_amount, r.currency_code)}
+                    </span>
+                  )}
+                </div>
+                <strong>{money(newTotal, r.currency_code)}</strong>
+              </div>
+            </div>
+
+            <div className="adjust-order-section">
+              <span className="adjust-order-section-title">
+                Modalidad de entrega
+              </span>
+              <div
+                className="adjust-delivery-grid"
+                role="radiogroup"
+                aria-label="Modalidad de entrega"
+              >
+                {availableOptions.map((code) => {
+                  const meta = deliveryOptionMeta[code];
+                  const Icon = meta.Icon;
+                  const selected = deliveryChoice === code;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={`adjust-delivery-option${selected ? " is-selected" : ""}`}
+                      onClick={() => setDeliveryChoice(code)}
+                    >
+                      <span className="adjust-delivery-icon">
+                        <Icon size={16} aria-hidden="true" />
+                      </span>
+                      <span className="adjust-delivery-copy">
+                        <strong>{meta.label}</strong>
+                        <small>{meta.hint}</small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="adjust-order-section">
+              <label className="adjust-notes-field">
+                <span className="adjust-order-section-title">
+                  Indicaciones de entrega o coordinación
+                </span>
+                <textarea
+                  rows={3}
+                  value={notes}
+                  placeholder="Ej. horario de recojo, empresa de paquetería o referencia acordada."
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+                <small className="field-hint">
+                  El costo de envío no se cobra por adelantado en la orden.
+                </small>
+              </label>
+            </div>
+
+            {error && (
+              <p className="form-status form-error" role="alert">
+                {error}
+              </p>
+            )}
+
+            <div className="form-actions close-order-actions">
+              <button
+                type="button"
+                className="button outlined"
+                disabled={busy}
+                onClick={() => setOpen(false)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="button primary"
+                disabled={busy || !allValid}
+              >
+                {busy ? "Guardando…" : "Guardar cambios"}
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      </Dialog>
+    </>
+  );
+}
+
 export function PurchaseCard({
   request: r,
   seller,
   recipientName,
   recipientVerified,
+  storeCountryCode,
+  storeDeliveryOptions,
+  storePrimaryColor,
+  storeAccentColor,
+  storeEmphasisColor,
   autoOpenPayment = false,
   collapsed = false,
   onUpdated,
@@ -641,6 +1038,11 @@ export function PurchaseCard({
   seller: boolean;
   recipientName?: string;
   recipientVerified?: boolean;
+  storeCountryCode?: string;
+  storeDeliveryOptions?: string[];
+  storePrimaryColor?: string;
+  storeAccentColor?: string;
+  storeEmphasisColor?: string;
   autoOpenPayment?: boolean;
   collapsed?: boolean;
   onUpdated: () => Promise<void>;
@@ -669,6 +1071,7 @@ export function PurchaseCard({
     r.delivery_method,
     r.local_delivery_mode,
     r.delivery_address,
+    storeCountryCode,
   );
   async function rpc(name: string, params: Record<string, unknown>) {
     const { error } = await getSupabase()!.rpc(name, params);
@@ -679,74 +1082,6 @@ export function PurchaseCard({
     await onUpdated();
   }
   const items = r.direct_purchase_request_items || [];
-  const fields: ActionField[] = items.length
-    ? items.flatMap((item) => [
-        {
-          name: `quantity-${item.id}`,
-          label: `Cantidad · ${item.product_title_snapshot}`,
-          type: "number" as const,
-          value: item.quantity,
-          required: true,
-          min: 1,
-          max: 999,
-        },
-        {
-          name: `price-${item.id}`,
-          label: "Precio unitario acordado",
-          type: "number" as const,
-          value: item.unit_price,
-          required: true,
-          min: 0.01,
-        },
-      ])
-    : [
-        {
-          name: "quantity",
-          label: "Cantidad",
-          type: "number",
-          value: r.quantity,
-          required: true,
-          min: 1,
-          max: 999,
-        },
-        {
-          name: "price",
-          label: "Precio unitario acordado",
-          type: "number",
-          value: r.unit_price,
-          required: true,
-          min: 0.01,
-        },
-      ];
-  const currentDeliveryChoice =
-    r.delivery_method === "carrier"
-      ? "carrier"
-      : r.delivery_method === "pickup"
-        ? "pickup"
-        : r.local_delivery_mode === "store_pickup"
-          ? "store_pickup"
-          : "local_delivery";
-  fields.push(
-    {
-      name: "delivery_choice",
-      label: "Modalidad de entrega",
-      type: "select",
-      value: currentDeliveryChoice,
-      options: [
-        ["local_delivery", "Delivery local a domicilio"],
-        ["store_pickup", "Recojo en tienda / punto"],
-        ["pickup", "Encuentro en persona"],
-        ["carrier", "Envío nacional / encomienda"],
-      ],
-    },
-    {
-      name: "notes",
-      label: "Indicaciones de entrega o coordinación",
-      type: "textarea",
-      value: r.delivery_notes,
-      help: "Ej. horario de recojo, empresa de transporte o referencia acordada. El costo de envío no se cobra por adelantado.",
-    },
-  );
   if (collapsed && !expanded) {
     const title =
       items.length > 1
@@ -957,6 +1292,9 @@ export function PurchaseCard({
               <PurchasePaymentModal
                 requestId={r.id}
                 deliveryMethod={r.delivery_method}
+                storePrimaryColor={storePrimaryColor}
+                storeAccentColor={storeAccentColor}
+                storeEmphasisColor={storeEmphasisColor}
                 defaultOpen={autoOpenPayment}
                 onPaid={onUpdated}
               />
@@ -988,6 +1326,9 @@ export function PurchaseCard({
               <PurchasePaymentModal
                 requestId={r.id}
                 deliveryMethod={r.delivery_method}
+                storePrimaryColor={storePrimaryColor}
+                storeAccentColor={storeAccentColor}
+                storeEmphasisColor={storeEmphasisColor}
                 alreadyMarkedPaid
                 onPaid={onUpdated}
               />
@@ -1042,47 +1383,6 @@ export function PurchaseCard({
                   </div>
                 </div>
               )}
-              {!buyerPaid && (
-                <ActionForm
-                  title="Ajustar condiciones"
-                  description="Cualquier cambio requiere que el comprador vuelva a aceptar las condiciones."
-                  fields={fields}
-                  onSubmit={async (form) => {
-                    const choice = String(form.get("delivery_choice") || "local_delivery");
-                    const deliveryMethodDb =
-                      choice === "carrier"
-                        ? "carrier"
-                        : choice === "pickup"
-                          ? "pickup"
-                          : "local_delivery";
-                    const localDeliveryModeDb =
-                      choice === "store_pickup" ? "store_pickup" : "home_delivery";
-                    const common = {
-                      p_request_id: r.id,
-                      p_shipping_amount: 0,
-                      p_delivery_method: deliveryMethodDb,
-                      p_local_delivery_mode: localDeliveryModeDb,
-                      p_delivery_notes:
-                        String(form.get("notes") || "").trim() || null,
-                    };
-                    if (items.length)
-                      await rpc("update_multi_purchase_request_v3", {
-                        ...common,
-                        p_items: items.map((item) => ({
-                          id: item.id,
-                          quantity: Number(form.get(`quantity-${item.id}`)),
-                          unit_price: Number(form.get(`price-${item.id}`)),
-                        })),
-                      });
-                    else
-                      await rpc("update_direct_purchase_request_v3", {
-                        ...common,
-                        p_quantity: Number(form.get("quantity")),
-                        p_unit_price: Number(form.get("price")),
-                      });
-                  }}
-                />
-              )}
               {accepted &&
                 sellerConfirmed &&
                 ["pending_seller", "buyer_accepted"].includes(r.status) && (
@@ -1104,13 +1404,24 @@ export function PurchaseCard({
             </>
           )}
           {active && (
-            <ClosePurchaseRequestButton
-              requestId={r.id}
-              seller={seller}
-              buyerPaid={buyerPaid}
-              totalLabel={money(r.total_amount, r.currency_code)}
-              onUpdated={onUpdated}
-            />
+            <div className="purchase-secondary-actions">
+              {seller && !buyerPaid && (
+                <AdjustPurchaseRequestModal
+                  request={r}
+                  preferredPaymentLabel={preferredPaymentLabel}
+                  storeCountryCode={storeCountryCode}
+                  storeDeliveryOptions={storeDeliveryOptions}
+                  onSubmitRpc={rpc}
+                />
+              )}
+              <ClosePurchaseRequestButton
+                requestId={r.id}
+                seller={seller}
+                buyerPaid={buyerPaid}
+                totalLabel={money(r.total_amount, r.currency_code)}
+                onUpdated={onUpdated}
+              />
+            </div>
           )}
         </>
       )}

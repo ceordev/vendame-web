@@ -38,9 +38,9 @@ export function contentOn(background?: string) {
   if (!bg) return "#171717";
   const dark: [number, number, number] = [23, 23, 23];
   const light: [number, number, number] = [255, 255, 255];
-  return contrastRatio(dark, bg) >= contrastRatio(light, bg)
-    ? "#171717"
-    : "#FFFFFF";
+  const lightContrast = contrastRatio(light, bg);
+  if (lightContrast >= 3.5) return "#FFFFFF";
+  return contrastRatio(dark, bg) >= lightContrast ? "#171717" : "#FFFFFF";
 }
 
 function rgbToHsl([r, g, b]: [number, number, number]): [number, number, number] {

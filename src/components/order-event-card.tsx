@@ -61,6 +61,33 @@ export function OrderEventCard({
       ].filter((url): url is string => typeof url === "string" && !!url),
     ),
   ];
+  const displayContent = (() => {
+    const raw = event.content || "";
+    if (!raw) return "";
+    if (
+      seller &&
+      (event.event_type === "purchase_request_confirmed" ||
+        raw.includes("Ya puedes realizar el pago"))
+    ) {
+      return raw.includes("Confirmación directa")
+        ? "La orden se confirmó automáticamente (confirmación directa). Esperando que el comprador realice el pago y envíe su comprobante."
+        : "Confirmaste la disponibilidad de la orden de compra. Esperando que el comprador realice el pago y envíe su comprobante.";
+    }
+    if (!seller && event.event_type === "purchase_request_paid") {
+      return raw.replace(
+        /^El cliente indicó que ya realizó el pago/i,
+        "Indicaste que ya realizaste el pago",
+      );
+    }
+    return raw
+      .replace(/\bSe abrio\b/g, "Se abrió")
+      .replace(/\bregistro\b/g, "registró")
+      .replace(/\bconfirmo\b/g, "confirmó")
+      .replace(/\brecibio\b/g, "recibió")
+      .replace(/\bdevolucion\b/g, "devolución")
+      .replace(/\bsolucion\b/g, "solución")
+      .replace(/\benvio\b/g, "envío");
+  })();
   return (
     <article className="order-event-card" aria-label={orderEventTitle(event)}>
       <div className="order-event-heading">
@@ -72,7 +99,7 @@ export function OrderEventCard({
           <h3>{orderEventTitle(event)}</h3>
         </div>
       </div>
-      {event.content && <p>{event.content}</p>}
+      {displayContent && <p>{displayContent}</p>}
       {text("resolution_type") && (
         <strong>
           {resolutionLabels[text("resolution_type")] || "Acuerdo directo"}

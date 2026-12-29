@@ -67,12 +67,18 @@ function tabIcon(category: PaymentCategory) {
 export function PurchasePaymentModal({
   requestId,
   deliveryMethod,
+  storePrimaryColor,
+  storeAccentColor,
+  storeEmphasisColor,
   alreadyMarkedPaid,
   defaultOpen = false,
   onPaid,
 }: {
   requestId: string;
   deliveryMethod?: string | null;
+  storePrimaryColor?: string | null;
+  storeAccentColor?: string | null;
+  storeEmphasisColor?: string | null;
   alreadyMarkedPaid?: boolean;
   defaultOpen?: boolean;
   onPaid: () => Promise<void>;
@@ -85,6 +91,7 @@ export function PurchasePaymentModal({
   );
   const [loadError, setLoadError] = useState("");
   const [selectedId, setSelectedId] = useState<string>("fallback");
+  const [showMethodPicker, setShowMethodPicker] = useState(false);
   const [reference, setReference] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [confirmed, setConfirmed] = useState(false);
@@ -123,6 +130,7 @@ export function PurchasePaymentModal({
     setLoading(true);
     setLoadError("");
     setSubmitError("");
+    setShowMethodPicker(false);
     const db = getSupabase()!;
     void Promise.all([
       db.rpc("get_purchase_request_payment_details", {
@@ -282,13 +290,13 @@ export function PurchasePaymentModal({
     }
   }
 
-  const brandStyle = details
-    ? storeBrandStyle({
-        primaryColor: details.brand_primary_color || undefined,
-        accentColor: details.brand_accent_color || undefined,
-        emphasisColor: details.brand_emphasis_color || undefined,
-      })
-    : {};
+  const brandStyle = storeBrandStyle({
+    primaryColor:
+      details?.brand_primary_color || storePrimaryColor || undefined,
+    accentColor: details?.brand_accent_color || storeAccentColor || undefined,
+    emphasisColor:
+      details?.brand_emphasis_color || storeEmphasisColor || undefined,
+  });
   const hasBrand = Object.keys(brandStyle).length > 0;
 
   const activeDef = activeMethod
@@ -391,46 +399,91 @@ export function PurchasePaymentModal({
               </div>
             )}
 
-            <div
-              className="payment-modal-tabs"
-              role="tablist"
-              aria-label="Opciones de pago"
-            >
-              {resolvedMethods.map((m) => {
-                const def = getPaymentProvider(m.provider_code);
-                const Icon = tabIcon(m.category);
-                const isIntl = def?.scope === "international";
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selectedId === m.id}
-                    className={`payment-modal-tab${selectedId === m.id ? " is-active" : ""}`}
-                    onClick={() => setSelectedId(m.id)}
-                  >
-                    {isIntl ? (
-                      <Globe size={14} aria-hidden="true" />
-                    ) : (
-                      <Icon size={15} aria-hidden="true" />
+            {(() => {
+              const ActiveIcon = activeMethod
+                ? activeDef?.scope === "international"
+                  ? Globe
+                  : tabIcon(activeMethod.category)
+                : Banknote;
+              const activeLabel =
+                activeDef?.shortLabel ||
+                activeMethod?.label ||
+                "Coordinar en chat";
+              const isCheckoutChoice = Boolean(
+                activeMethod &&
+                  ((details.preferred_payment_provider &&
+                    activeMethod.provider_code ===
+                      details.preferred_payment_provider) ||
+                    (!details.preferred_payment_provider &&
+                      details.preferred_payment_method &&
+                      activeMethod.category ===
+                        details.preferred_payment_method)),
+              );
+              return (
+                <div className="payment-chosen-method-wrap">
+                  <div className="payment-chosen-method-bar">
+                    <div className="payment-chosen-method-info">
+                      <span className="payment-chosen-method-icon">
+                        <ActiveIcon size={16} aria-hidden="true" />
+                      </span>
+                      <div>
+                        <small>
+                          {isCheckoutChoice
+                            ? "Método elegido en tu compra"
+                            : "Método de pago seleccionado"}
+                        </small>
+                        <strong>{activeLabel}</strong>
+                      </div>
+                    </div>
+                    {resolvedMethods.length > 1 && (
+                      <button
+                        type="button"
+                        className="payment-switch-method-btn"
+                        aria-expanded={showMethodPicker}
+                        onClick={() => setShowMethodPicker((prev) => !prev)}
+                      >
+                        {showMethodPicker
+                          ? "Ocultar opciones"
+                          : "Cambiar método de pago"}
+                      </button>
                     )}
-                    <span>{def?.shortLabel || m.label}</span>
-                  </button>
-                );
-              })}
-              {resolvedMethods.length === 0 && (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={selectedId === "fallback"}
-                  className="payment-modal-tab is-active"
-                  onClick={() => setSelectedId("fallback")}
-                >
-                  <Banknote size={15} aria-hidden="true" />
-                  Coordinar en chat
-                </button>
-              )}
-            </div>
+                  </div>
+                  {showMethodPicker && resolvedMethods.length > 1 && (
+                    <div
+                      className="payment-modal-tabs"
+                      role="tablist"
+                      aria-label="Opciones de pago disponibles"
+                    >
+                      {resolvedMethods.map((m) => {
+                        const def = getPaymentProvider(m.provider_code);
+                        const Icon = tabIcon(m.category);
+                        const isIntl = def?.scope === "international";
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={selectedId === m.id}
+                            className={`payment-modal-tab${selectedId === m.id ? " is-active" : ""}`}
+                            onClick={() => {
+                              setSelectedId(m.id);
+                              setShowMethodPicker(false);
+                            }}
+                          >
+                            {isIntl ? (
+                              <Globe size={14} aria-hidden="true" />
+                            ) : (
+                              <Icon size={15} aria-hidden="true" />
+                            )}
+                            <span>{def?.shortLabel || m.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {activeMethod && activeTrust && (
               <div className="payment-method-detail-card">

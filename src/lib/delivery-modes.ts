@@ -252,18 +252,43 @@ export function describeCarrierDeliveryMode(
   deliveryMethod: string,
   localDeliveryMode?: string | null,
   deliveryAddress?: string | null,
+  countryCode?: string | null,
 ): string {
   if (deliveryMethod === "carrier") {
+    const copy = countryCode ? getCountryCarrierCopy(countryCode) : null;
     const addr = String(deliveryAddress || "");
     if (addr.startsWith(AGENCY_ADDRESS_PREFIX)) {
-      return "Encomienda / retiro en agencia o terminal";
+      return copy ? copy.agencyLabel : "Encomienda / retiro en agencia o terminal";
     }
     if (addr.startsWith(HOME_COURIER_ADDRESS_PREFIX)) {
-      return "Courier nacional a domicilio";
+      return copy ? copy.homeLabel : "Courier nacional a domicilio";
     }
-    return "Envío nacional / encomienda";
+    return copy ? copy.homeLabel : "Envío nacional";
   }
   if (deliveryMethod === "pickup") return "Encuentro en persona";
   if (localDeliveryMode === "store_pickup") return "Recojo en tienda / punto";
   return "Delivery local";
+}
+
+export function resolveRequestDeliveryOptionCode(
+  deliveryMethod: string,
+  localDeliveryMode?: string | null,
+  deliveryAddress?: string | null,
+  allowedOptions?: StoreDeliveryOptionCode[],
+): StoreDeliveryOptionCode {
+  if (deliveryMethod === "carrier") {
+    const addr = String(deliveryAddress || "");
+    if (addr.startsWith(AGENCY_ADDRESS_PREFIX)) return "carrier_agency";
+    if (addr.startsWith(HOME_COURIER_ADDRESS_PREFIX)) return "carrier_home";
+    if (
+      allowedOptions?.includes("carrier_agency") &&
+      !allowedOptions.includes("carrier_home")
+    ) {
+      return "carrier_agency";
+    }
+    return "carrier_home";
+  }
+  if (deliveryMethod === "pickup") return "pickup";
+  if (localDeliveryMode === "store_pickup") return "store_pickup";
+  return "local_delivery";
 }

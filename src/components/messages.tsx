@@ -57,6 +57,8 @@ type Thread = {
   unread: number;
   recipient?: string;
   verified: boolean;
+  storeCountryCode?: string;
+  storeDeliveryOptions?: string[];
   preview: string;
   primaryColor?: string;
   accentColor?: string;
@@ -304,7 +306,7 @@ export function Messages() {
     }
   }
   const chatBrandStyle =
-    !seller && thread && active !== PRIORITY_SUPPORT_ID
+    thread && active !== PRIORITY_SUPPORT_ID
       ? storeBrandStyle({
           primaryColor: thread.primaryColor,
           accentColor: thread.accentColor,
@@ -485,7 +487,7 @@ export function Messages() {
         const { data, error: listError } = await db
           .from("conversations")
           .select(
-            "id,buyer_id,store_id,stores!conversations_store_id_fkey(id,owner_id,name,payment_recipient_name,payment_recipient_verified,logo_url,logo_position_x,logo_position_y,brand_primary_color,brand_accent_color,brand_emphasis_color),profiles!conversations_buyer_id_fkey(full_name,rating,total_reviews)",
+            "id,buyer_id,store_id,stores!conversations_store_id_fkey(id,owner_id,name,country_code,delivery_options,payment_recipient_name,payment_recipient_verified,logo_url,logo_position_x,logo_position_y,brand_primary_color,brand_accent_color,brand_emphasis_color),profiles!conversations_buyer_id_fkey(full_name,rating,total_reviews)",
           )
           .in("id", ids);
         if (listError) throw listError;
@@ -501,6 +503,8 @@ export function Messages() {
               id: string;
               owner_id: string;
               name: string;
+              country_code?: string;
+              delivery_options?: string[];
               payment_recipient_name: string;
               payment_recipient_verified: boolean;
               logo_url?: string;
@@ -534,6 +538,10 @@ export function Messages() {
             unread: summaries.find((s) => s.id === row.id)?.unread_count || 0,
             recipient: store?.payment_recipient_name,
             verified: store?.payment_recipient_verified === true,
+            storeCountryCode: store?.country_code,
+            storeDeliveryOptions: Array.isArray(store?.delivery_options)
+              ? store.delivery_options
+              : undefined,
             primaryColor: store?.brand_primary_color,
             accentColor: store?.brand_accent_color,
             emphasisColor: store?.brand_emphasis_color,
@@ -1413,6 +1421,11 @@ export function Messages() {
                             seller={seller}
                             recipientName={thread?.recipient}
                             recipientVerified={thread?.verified}
+                            storeCountryCode={thread?.storeCountryCode}
+                            storeDeliveryOptions={thread?.storeDeliveryOptions}
+                            storePrimaryColor={thread?.primaryColor}
+                            storeAccentColor={thread?.accentColor}
+                            storeEmphasisColor={thread?.emphasisColor}
                             collapsed={!isLatestForRequest}
                             autoOpenPayment={
                               isLatestForRequest &&
@@ -1582,7 +1595,7 @@ export function Messages() {
                 </div>
                 <Tooltip label="Enviar mensaje">
                   <button
-                    disabled={busy || (!text.trim() && !file)}
+                    disabled={busy}
                     className="button primary"
                     aria-label="Enviar mensaje"
                   >

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { ArrowLeft, ArrowRight, CheckCircle2, MapPin, ShieldAlert, Store, Truck } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, FileText, MapPin, ShieldAlert, Store, Truck } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { storeBrandStyle } from "@/lib/brand-palette";
 import {
@@ -55,6 +55,7 @@ export function OrderDetail({ id }: { id: string }) {
   );
   const [claimReplacementReturn, setClaimReplacementReturn] = useState(false);
   const [disputeModalOpen, setDisputeModalOpen] = useState(false);
+  const [snapshotItemId, setSnapshotItemId] = useState<string | null>(null);
   const [existingStoreReview, setExistingStoreReview] = useState<
     { rating: number; comment: string; reviewer_id: string } | null
   >(null);
@@ -113,6 +114,7 @@ export function OrderDetail({ id }: { id: string }) {
     setClaimProposalType("full_refund_no_return");
     setClaimReplacementReturn(false);
     setDisputeModalOpen(false);
+    setSnapshotItemId(null);
   }, [id]);
   useEffect(() => {
     if (!user) return;
@@ -661,54 +663,215 @@ export function OrderDetail({ id }: { id: string }) {
             brandStyle={brandStyle}
             hasBrand={hasBrand}
           />
-          <section className="content-card order-section">
-            <h2>Productos acordados</h2>
-            {order.order_items?.map((item) => {
-              const prodReview = order.product_reviews?.find(
-                (r) =>
-                  r.product_id === item.product_id &&
-                  r.reviewer_id === user.id,
-              );
-              const canRateProduct =
-                buyer &&
-                ["delivered", "completed"].includes(order.status) &&
-                Boolean(item.product_id);
-              const itemTitle =
-                first(item.products)?.title || "Producto del pedido";
-              return (
-                <div className="order-line" key={item.id}>
-                  <div className="order-line-main">
-                    <h3>{itemTitle}</h3>
-                    <p>
-                      {[
-                        item.variant_name_snapshot,
-                        item.variant_color_snapshot,
-                        `Cantidad: ${item.quantity}`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                    <strong>{money(item.subtotal, order.currency)}</strong>
+          <details
+            className="content-card order-section order-collapsible"
+            open
+          >
+            <summary className="order-collapsible-summary">
+              <h2>
+                Productos acordados ({order.order_items?.length || 0})
+              </h2>
+              <ChevronDown
+                size={18}
+                className="order-collapsible-chevron"
+                aria-hidden="true"
+              />
+            </summary>
+            <div className="order-collapsible-body">
+              {order.order_items?.map((item) => {
+                const prodReview = order.product_reviews?.find(
+                  (r) =>
+                    r.product_id === item.product_id &&
+                    r.reviewer_id === user.id,
+                );
+                const canRateProduct =
+                  buyer &&
+                  ["delivered", "completed"].includes(order.status) &&
+                  Boolean(item.product_id);
+                const liveProduct = first(item.products);
+                const itemTitle =
+                  item.product_title_snapshot ||
+                  liveProduct?.title ||
+                  "Producto del pedido";
+                const itemImage =
+                  item.product_image_url_snapshot ||
+                  liveProduct?.product_images?.[0]?.url ||
+                  null;
+                const itemDescription =
+                  item.product_description_snapshot ??
+                  liveProduct?.description ??
+                  "";
+                return (
+                  <div className="order-line" key={item.id}>
+                    <div className="order-line-main">
+                      <div className="order-line-header">
+                        {itemImage && (
+                          <img
+                            src={itemImage}
+                            alt={itemTitle}
+                            className="order-line-thumb"
+                            loading="lazy"
+                          />
+                        )}
+                        <div className="order-line-copy">
+                          <h3>{itemTitle}</h3>
+                          <p>
+                            {[
+                              item.variant_name_snapshot,
+                              item.variant_color_snapshot,
+                              `Cantidad: ${item.quantity}`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                          {itemDescription && (
+                            <p className="order-line-desc-preview">
+                              {itemDescription}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <strong className="order-line-price">
+                        {money(item.subtotal, order.currency)}
+                      </strong>
+                    </div>
+                    <div className="order-line-actions">
+                      <button
+                        type="button"
+                        className="order-snapshot-trigger"
+                        onClick={() => setSnapshotItemId(item.id)}
+                      >
+                        <FileText size={13} aria-hidden="true" />
+                        Ver ficha al momento de la compra
+                      </button>
+                      {(canRateProduct || prodReview) && (
+                        <ProductItemReview
+                          productTitle={itemTitle}
+                          existing={prodReview}
+                          onSubmit={async (rating, comment) => {
+                            await rpc("submit_product_review", {
+                              p_order_id: order.id,
+                              p_product_id: item.product_id,
+                              p_rating: rating,
+                              p_comment: comment,
+                            });
+                            notice("Calificación del producto guardada");
+                          }}
+                        />
+                      )}
+                    </div>
                   </div>
-                  {(canRateProduct || prodReview) && (
-                    <ProductItemReview
-                      productTitle={itemTitle}
-                      existing={prodReview}
-                      onSubmit={async (rating, comment) => {
-                        await rpc("submit_product_review", {
-                          p_order_id: order.id,
-                          p_product_id: item.product_id,
-                          p_rating: rating,
-                          p_comment: comment,
-                        });
-                        notice("Calificación del producto guardada");
-                      }}
-                    />
+                );
+              })}
+            </div>
+          </details>
+          {(() => {
+            const activeSnapshot = order.order_items?.find(
+              (it) => it.id === snapshotItemId,
+            );
+            if (!activeSnapshot) return null;
+            const liveProd = first(activeSnapshot.products);
+            const snapTitle =
+              activeSnapshot.product_title_snapshot ||
+              liveProd?.title ||
+              "Producto del pedido";
+            const snapImage =
+              activeSnapshot.product_image_url_snapshot ||
+              liveProd?.product_images?.[0]?.url ||
+              null;
+            const snapDescription =
+              activeSnapshot.product_description_snapshot ??
+              liveProd?.description ??
+              "";
+            const rawCondition =
+              activeSnapshot.product_condition_snapshot ||
+              liveProd?.condition ||
+              "";
+            const snapCondition =
+              (
+                {
+                  new: "Nuevo",
+                  used: "Usado",
+                  refurbished: "Como nuevo",
+                } as Record<string, string>
+              )[rawCondition] || rawCondition;
+            return (
+              <Dialog
+                open
+                onClose={() => setSnapshotItemId(null)}
+                title="Publicación al momento de la compra"
+                className="snapshot-modal-dialog"
+              >
+                <div className="snapshot-modal-body">
+                  <div className="snapshot-modal-hero">
+                    {snapImage && (
+                      <img
+                        src={snapImage}
+                        alt={snapTitle}
+                        className="snapshot-modal-img"
+                      />
+                    )}
+                    <div className="snapshot-modal-meta">
+                      <span className="snapshot-modal-badge">
+                        Registro congelado ·{" "}
+                        {new Date(order.created_at).toLocaleDateString(
+                          "es-419",
+                          {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          },
+                        )}
+                      </span>
+                      <h3>{snapTitle}</h3>
+                      <div className="snapshot-modal-chips">
+                        {snapCondition && <span>Estado: {snapCondition}</span>}
+                        {activeSnapshot.variant_name_snapshot && (
+                          <span>
+                            Variante: {activeSnapshot.variant_name_snapshot}
+                          </span>
+                        )}
+                        {activeSnapshot.variant_color_snapshot && (
+                          <span>
+                            Color: {activeSnapshot.variant_color_snapshot}
+                          </span>
+                        )}
+                        <span>Cantidad: {activeSnapshot.quantity}</span>
+                      </div>
+                      <strong className="snapshot-modal-price">
+                        {money(activeSnapshot.unit_price, order.currency)} c/u ·
+                        Subtotal:{" "}
+                        {money(activeSnapshot.subtotal, order.currency)}
+                      </strong>
+                    </div>
+                  </div>
+                  <div className="snapshot-modal-desc">
+                    <h4>Descripción registrada al comprar</h4>
+                    <p>
+                      {snapDescription.trim() ||
+                        "Esta publicación no incluía una descripción al momento de la compra."}
+                    </p>
+                  </div>
+                  <p className="field-hint" style={{ margin: 0 }}>
+                    Esta ficha conserva el título, foto, condición y descripción
+                    exactos que tenía el producto al generarse el pedido. Las
+                    ediciones posteriores del vendedor no alteran este registro.
+                  </p>
+                  {activeSnapshot.product_id && (
+                    <div className="snapshot-modal-footer">
+                      <Link
+                        href={`/producto/${activeSnapshot.product_id}`}
+                        className="text-link"
+                        onClick={() => setSnapshotItemId(null)}
+                      >
+                        Ver publicación actual en el catálogo ↗
+                      </Link>
+                    </div>
                   )}
                 </div>
-              );
-            })}
-          </section>
+              </Dialog>
+            );
+          })()}
           <OrderDelivery order={order} />
           {!terminal &&
             !dispute &&
