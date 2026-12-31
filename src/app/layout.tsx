@@ -19,8 +19,8 @@ export const metadata: Metadata = {
   applicationName: SITE_NAME,
   manifest: "/manifest.webmanifest",
   title: {
-    default: "Vendame · Encuentra eso que va contigo",
-    template: "%s | Vendame",
+    default: "Véndame · Encuentra eso que va contigo",
+    template: "%s | Véndame",
   },
   description: DEFAULT_DESCRIPTION,
   keywords: [
@@ -56,7 +56,7 @@ export const metadata: Metadata = {
     locale: "es_BO",
     url: SITE_URL,
     siteName: SITE_NAME,
-    title: "Vendame · Encuentra eso que va contigo",
+    title: "Véndame · Encuentra eso que va contigo",
     description: DEFAULT_DESCRIPTION,
     images: [
       {
@@ -69,7 +69,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Vendame · Encuentra eso que va contigo",
+    title: "Véndame · Encuentra eso que va contigo",
     description: DEFAULT_DESCRIPTION,
     images: [DEFAULT_OG_IMAGE],
   },

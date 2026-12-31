@@ -166,7 +166,7 @@ export function Brand({ onDark = false }: { onDark?: boolean }) {
       aria-label="Véndame"
     >
       <img src="/brand/isotipo.webp" alt="" width={40} height={40} />
-      <span className="brand-wordmark">véndame</span>
+      <span className="brand-wordmark">Véndame</span>
     </span>
   );
 }

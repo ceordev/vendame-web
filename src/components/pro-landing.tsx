@@ -149,7 +149,7 @@ export function ProLanding({
             <ScrollReveal variant="up">
               <span className="pro-public-brand">
                 <img src="/brand/isotipo-pro.webp" alt="" width={44} height={44} />
-                véndame <b>PRO</b>
+                Véndame <b>PRO</b>
               </span>
               <h1>
                 Tu negocio tiene potencial.
